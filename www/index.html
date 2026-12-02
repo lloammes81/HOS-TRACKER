@@ -12803,75 +12803,104 @@ async function fetchRoadSpeedLimit(lat, lon) {
   }
 
   const isMetric = ['ON', 'BC', 'AB', 'QC', 'MX'].includes(currentStateCode);
-  try {
-    // Find ways within 50 m that carry road traffic (not footpaths, etc.)
-    const query =
-      `[out:json][timeout:5];` +
-      `way(around:50,${lat},${lon})` +
-      `[highway~"^(motorway|motorway_link|trunk|trunk_link|primary|primary_link|` +
-      `secondary|secondary_link|tertiary|tertiary_link|unclassified|residential)$"];` +
-      `out tags 8;`;
-    const r = await fetch('https://overpass-api.de/api/interpreter', {
+
+  // Timeout manual: AbortSignal.timeout no existe en iOS < 16 y lanzaba
+  // TypeError antes de hacer la petición (el límite nunca se actualizaba).
+  const _fetchT = (url, opts, ms) => {
+    const ctrl = new AbortController();
+    const tid = setTimeout(() => ctrl.abort(), ms);
+    return fetch(url, { ...(opts || {}), signal: ctrl.signal }).finally(() => clearTimeout(tid));
+  };
+
+  // Dos fuentes en paralelo:
+  //  • TomTom reverseGeocode → límite publicado de la vía (rápido y fiable)
+  //  • Overpass (OSM)        → límites específicos para camiones (maxspeed:hgv) y tipo de vía
+  // Antes solo se usaba Overpass: si el servidor público estaba saturado o no
+  // respondía, se quedaba el límite general del estado.
+  const query =
+    `[out:json][timeout:5];` +
+    `way(around:50,${lat},${lon})` +
+    `[highway~"^(motorway|motorway_link|trunk|trunk_link|primary|primary_link|` +
+    `secondary|secondary_link|tertiary|tertiary_link|unclassified|residential)$"];` +
+    `out tags 8;`;
+  const [ttRes, osmRes] = await Promise.allSettled([
+    _fetchT(`https://api.tomtom.com/search/2/reverseGeocode/${lat.toFixed(5)},${lon.toFixed(5)}.json?key=${TOMTOM_API_KEY}&returnSpeedLimit=true&roadUse=true`, {}, 6000)
+      .then(r => r.ok ? r.json() : null),
+    _fetchT('https://overpass-api.de/api/interpreter', {
       method: 'POST',
-      body: 'data=' + encodeURIComponent(query),
-      signal: AbortSignal.timeout(6000)
-    });
-    if (!r.ok) return;
-    const d = await r.json();
+      body: 'data=' + encodeURIComponent(query)
+    }, 7000).then(r => r.ok ? r.json() : null)
+  ]);
 
-    // Sort by road importance so we read the trunk/primary before a residential
-    const prio = ['motorway','motorway_link','trunk','trunk_link',
-                  'primary','primary_link','secondary','secondary_link',
-                  'tertiary','tertiary_link','unclassified','residential'];
-    const els = (d.elements || []).sort((a, b) =>
-      prio.indexOf(a.tags?.highway) - prio.indexOf(b.tags?.highway));
+  // Límite publicado según TomTom (p. ej. "65.00MPH" o "105.00KPH")
+  let ttMph = null;
+  const ttRaw = ttRes.status === 'fulfilled' && ttRes.value
+    ? ttRes.value.addresses?.[0]?.address?.speedLimit : null;
+  if (ttRaw) {
+    const m = String(ttRaw).match(/^([\d.]+)\s*(MPH|KPH|KMH)$/i);
+    if (m) {
+      const v = parseFloat(m[1]);
+      ttMph = /MPH/i.test(m[2]) ? Math.round(v) : Math.round(v / 1.60934);
+    }
+  }
 
-    for (const el of els) {
-      // Prefer truck-specific limits, then fall back to general maxspeed
-      const raw = el.tags?.['maxspeed:hgv']
-               || el.tags?.['maxspeed:hgv:forward']
-               || el.tags?.['maxspeed:goods']
-               || el.tags?.['maxspeed:truck']
-               || el.tags?.maxspeed;
-      if (!raw) continue;
-      const mph = parseOsmMaxspeed(raw, isMetric);
-      if (mph && mph >= 5 && mph <= 120) {
-        if (mph !== currentTruckSpeedLimit) {
-          currentTruckSpeedLimit = mph;
-          const _dl = document.getElementById('dashLimitNum');
-          if (_dl) _dl.textContent = mph;
-        }
-        return;
+  // Vías OSM ordenadas por importancia (troncal/primaria antes que residencial)
+  const prio = ['motorway','motorway_link','trunk','trunk_link',
+                'primary','primary_link','secondary','secondary_link',
+                'tertiary','tertiary_link','unclassified','residential'];
+  const osmOk = osmRes.status === 'fulfilled' && osmRes.value;
+  const els = osmOk ? (osmRes.value.elements || []).sort((a, b) =>
+    prio.indexOf(a.tags?.highway) - prio.indexOf(b.tags?.highway)) : [];
+
+  if (!ttMph && !osmOk) {
+    // Ninguna fuente respondió — reintentar en el próximo fix
+    lastRoadSpeedCheck = 0;
+    return;
+  }
+
+  const valid = v => v && v >= 5 && v <= 120;
+  let hgvMph = null, osmMph = null;
+  for (const el of els) {
+    const t = el.tags || {};
+    const h = parseOsmMaxspeed(t['maxspeed:hgv'] || t['maxspeed:hgv:forward'] || t['maxspeed:goods'] || t['maxspeed:truck'], isMetric);
+    if (valid(h)) { hgvMph = h; break; }
+    const g = parseOsmMaxspeed(t.maxspeed, isMetric);
+    if (valid(g) && !osmMph) osmMph = g;
+  }
+
+  const stateLimits = STATE_SPEED_LIMITS[currentStateCode];
+  let truckMph;
+  if (valid(hgvMph)) {
+    // Límite específico para camiones marcado en la vía
+    truckMph = hgvMph;
+  } else {
+    const posted = valid(osmMph) ? osmMph : (valid(ttMph) ? ttMph : null);
+    if (posted) {
+      // Camiones: nunca más que el límite publicado ni que el máximo
+      // para camiones del estado (p. ej. CA 55 aunque la vía marque 70)
+      truckMph = stateLimits?.truck ? Math.min(posted, stateLimits.truck) : posted;
+    } else {
+      // Sin límite publicado — derivar por tipo de vía
+      const topType = els[0]?.tags?.highway || '';
+      if (!topType || ['motorway','motorway_link','trunk','trunk_link'].includes(topType)) {
+        truckMph = stateLimits?.truck;                       // Interestatal / autopista
+      } else if (['primary','primary_link'].includes(topType)) {
+        truckMph = Math.min(stateLimits?.truck || 65, 55);   // Arterial
+      } else if (['secondary','secondary_link'].includes(topType)) {
+        truckMph = 45;                                       // Colectora suburbana
+      } else if (['tertiary','tertiary_link'].includes(topType)) {
+        truckMph = 35;                                       // Arterial urbana
+      } else {
+        truckMph = 25;                                       // Residencial
       }
     }
+  }
 
-    // No road-level maxspeed found — derive limit from road type for trucks
-    const stateLimits = STATE_SPEED_LIMITS[currentStateCode];
-    const topType = els[0]?.tags?.highway || '';
-    let fallbackMph;
-    if (!topType || ['motorway','motorway_link','trunk','trunk_link'].includes(topType)) {
-      // Interstate / highway → state truck limit
-      fallbackMph = stateLimits?.truck;
-    } else if (['primary','primary_link'].includes(topType)) {
-      // Arterial road → lower of state limit or 55 mph
-      fallbackMph = Math.min(stateLimits?.truck || 65, 55);
-    } else if (['secondary','secondary_link'].includes(topType)) {
-      // Suburban / collector road
-      fallbackMph = 45;
-    } else if (['tertiary','tertiary_link'].includes(topType)) {
-      // Urban arterial
-      fallbackMph = 35;
-    } else {
-      // Residential / unclassified — trucks typically 25 mph in cities
-      fallbackMph = 25;
+  if (truckMph) {
+    if (truckMph !== currentTruckSpeedLimit) {
+      updateMapSpeedSign(truckMph, stateLimits?.car || truckMph, currentStateCode, currentStateCode);
     }
-    if (fallbackMph && currentTruckSpeedLimit !== fallbackMph) {
-      updateMapSpeedSign(fallbackMph, stateLimits?.car || fallbackMph, currentStateCode, currentStateCode);
-    } else if (!currentStateCode) {
-      lastRoadSpeedCheck = 0;
-    }
-  } catch(e) {
-    // Reset timer so Overpass is retried on next GPS tick
+  } else if (!currentStateCode) {
     lastRoadSpeedCheck = 0;
   }
 }
