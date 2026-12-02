@@ -32754,9 +32754,24 @@ setInterval(function() {
     arm();
   }
 
+  // Mantener la pantalla encendida mientras la app está abierta, para que el
+  // teléfono no se apague antes de que aparezca el velocímetro (ni con él en
+  // pantalla). Wake lock propio: no toca el de la navegación (fmWakeLock).
+  let wakeLock = null;
+  function keepAwake() {
+    if (document.hidden || wakeLock || !('wakeLock' in navigator)) return;
+    navigator.wakeLock.request('screen').then(wl => {
+      wakeLock = wl;
+      wl.addEventListener('release', () => { wakeLock = null; });
+    }).catch(() => {});
+  }
+
   ['pointerdown', 'touchstart', 'keydown', 'wheel'].forEach(t =>
     document.addEventListener(t, activity, { capture: true, passive: false }));
-  document.addEventListener('visibilitychange', () => { if (document.hidden) hide(); arm(); });
+  // iOS solo concede el wake lock tras un gesto del usuario: reintentar al tocar
+  document.addEventListener('pointerdown', keepAwake, { passive: true });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) hide(); else keepAwake(); arm(); });
+  keepAwake();
   arm();
 })();
 </script>
