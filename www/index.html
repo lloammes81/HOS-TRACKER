@@ -32647,10 +32647,42 @@ setInterval(function() {
 ═══════════════════════════════════════════════════════════ -->
 <style>
   #idleSpeedo{position:fixed;inset:0;z-index:2147483000;display:none;flex-direction:column;align-items:center;justify-content:space-between;
-    background:#05080f;background-image:radial-gradient(120% 70% at 50% 42%,#0f1a2e 0%,#05080f 70%);color:#f3f4f6;
+    background-color:#04070d;
+    background-image:
+      radial-gradient(60% 38% at 50% 44%,rgba(16,185,129,.10) 0%,rgba(16,185,129,0) 70%),
+      radial-gradient(130% 80% at 50% 0%,#14213a 0%,rgba(20,33,58,0) 60%),
+      linear-gradient(180deg,#0a1222 0%,#04070d 100%);
+    color:#f3f4f6;overflow:hidden;
     padding:calc(env(safe-area-inset-top) + 18px) 16px calc(env(safe-area-inset-bottom) + 18px);text-align:center;cursor:pointer;
     -webkit-user-select:none;user-select:none;font-family:'DM Sans',Arial,sans-serif;}
   #idleSpeedo.show{display:flex;animation:isFade .45s ease;}
+  #idleSpeedo > *{position:relative;z-index:1;}
+  /* Retícula fina + viñeta (fondo profesional) */
+  #idleSpeedo::before{content:'';position:absolute;inset:0;z-index:0;pointer-events:none;
+    background-image:linear-gradient(rgba(148,163,184,.055) 1px,transparent 1px),linear-gradient(90deg,rgba(148,163,184,.055) 1px,transparent 1px);
+    background-size:28px 28px;-webkit-mask-image:radial-gradient(80% 60% at 50% 45%,#000 30%,transparent 100%);mask-image:radial-gradient(80% 60% at 50% 45%,#000 30%,transparent 100%);}
+  #idleSpeedo::after{content:'';position:absolute;inset:0;z-index:0;pointer-events:none;
+    box-shadow:inset 0 0 120px 30px rgba(0,0,0,.75);}
+  #idleSpeedo.over{background-image:radial-gradient(60% 38% at 50% 44%,rgba(239,68,68,.16) 0%,rgba(239,68,68,0) 70%),radial-gradient(130% 80% at 50% 0%,#14213a 0%,rgba(20,33,58,0) 60%),linear-gradient(180deg,#0a1222 0%,#04070d 100%);}
+  /* Alerta en vivo (franja superior) */
+  #isAlert{position:absolute;left:12px;right:12px;top:calc(env(safe-area-inset-top) + 10px);z-index:3;display:flex;gap:12px;align-items:flex-start;text-align:left;
+    background:rgba(17,24,39,.92);border:1px solid rgba(255,255,255,.08);border-left:4px solid #3b82f6;border-radius:14px;padding:12px 14px;
+    box-shadow:0 12px 32px rgba(0,0,0,.55);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
+    transform:translateY(-140%);opacity:0;transition:transform .35s ease,opacity .35s ease;}
+  #isAlert.show{transform:none;opacity:1;}
+  #isAlert .ic{font-size:24px;line-height:1;}
+  #isAlert .tt{font-size:15px;font-weight:800;letter-spacing:.3px;}
+  #isAlert .mm{font-size:13px;color:#cbd5e1;margin-top:3px;line-height:1.35;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;}
+  /* Panel de notificaciones recientes */
+  #isNotifs{flex:1;max-width:230px;min-width:0;text-align:left;background:rgba(15,23,42,.6);border:1px solid rgba(255,255,255,.07);border-radius:14px;padding:10px 12px;}
+  #isNotifs .hd{display:flex;align-items:center;justify-content:space-between;font-size:11px;font-weight:700;letter-spacing:2px;color:#8b95a7;margin-bottom:6px;}
+  #isNotifs .bd{background:#ef4444;color:#fff;border-radius:999px;font-size:10px;padding:1px 7px;letter-spacing:0;}
+  #isNotifs .it{display:flex;gap:8px;align-items:flex-start;padding:6px 0;border-top:1px solid rgba(255,255,255,.05);}
+  #isNotifs .it:first-of-type{border-top:0;}
+  #isNotifs .it .i{font-size:15px;line-height:1.2;}
+  #isNotifs .it .t{font-size:12.5px;font-weight:600;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  #isNotifs .it .a{font-size:10.5px;color:#6b7280;margin-top:1px;}
+  #isNotifs .empty{font-size:12px;color:#6b7280;padding:4px 0;}
   @keyframes isFade{from{opacity:0}to{opacity:1}}
   #isTop{width:100%;display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:600;letter-spacing:2px;color:#8b95a7;}
   #isTop .live{display:flex;align-items:center;gap:7px;}
@@ -32684,6 +32716,7 @@ setInterval(function() {
   #isHint{font-size:11px;font-weight:600;letter-spacing:3px;color:#4b5563;}
 </style>
 <div id="idleSpeedo" role="dialog" aria-label="Speedometer">
+  <div id="isAlert" role="alert" aria-live="assertive"><div class="ic"></div><div><div class="tt"></div><div class="mm"></div></div></div>
   <div id="isTop"><span class="live"><i></i>GPS</span><span id="isClock">--:--</span></div>
   <div id="isLoc">
     <div id="isShield"></div>
@@ -32704,6 +32737,7 @@ setInterval(function() {
       <div id="isSign"><div class="in"><span class="t">SPEED</span><span class="t">LIMIT</span><span id="isLimit">--</span></div></div>
       <div id="isTrucks"><span>TRUCKS</span></div>
     </div>
+    <div id="isNotifs"></div>
   </div>
   <div id="isHint">TOCA PARA VOLVER</div>
 </div>
@@ -32775,6 +32809,59 @@ setInterval(function() {
     geocode(fix.lat, fix.lon);
   }
 
+  // ── Alertas y notificaciones ──────────────────────────────
+  // El velocímetro tapa los toasts de la app; se reenvían aquí sin
+  // modificar showToast/addNotif (se envuelven y se llama al original).
+  const ALERT_COLOR = { danger: '#ef4444', warning: '#f59e0b', success: '#10b981', info: '#3b82f6' };
+  let alertTimer = null;
+  function esc(t) { return String(t == null ? '' : t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+
+  function showAlert(type, icon, title, msg, ms) {
+    if (!el.classList.contains('show')) return;
+    const a = $('isAlert');
+    a.style.borderLeftColor = ALERT_COLOR[type] || '#6366f1';
+    a.querySelector('.ic').textContent = icon || '🔔';
+    a.querySelector('.tt').textContent = title || '';
+    a.querySelector('.mm').textContent = msg || '';
+    a.classList.add('show');
+    clearTimeout(alertTimer);
+    alertTimer = setTimeout(() => a.classList.remove('show'), Math.max(ms || 0, 8000));
+  }
+
+  function renderNotifs() {
+    const box = $('isNotifs');
+    let list = [], unread = 0;
+    try { list = (typeof _notifList !== 'undefined' && Array.isArray(_notifList)) ? _notifList : []; } catch (e) {}
+    try { unread = (typeof _notifUnread !== 'undefined') ? _notifUnread : 0; } catch (e) {}
+    const ago = ts => { try { return typeof _notifTimeAgo === 'function' ? _notifTimeAgo(ts) : ''; } catch (e) { return ''; } };
+    let h = `<div class="hd"><span>${isEs() ? 'ALERTAS' : 'ALERTS'}</span>${unread > 0 ? `<span class="bd">${unread > 9 ? '9+' : unread}</span>` : ''}</div>`;
+    const items = list.slice(0, 3);
+    if (!items.length) h += `<div class="empty">${isEs() ? 'Sin alertas' : 'No alerts'}</div>`;
+    for (const n of items) {
+      h += `<div class="it"><span class="i">${esc(n.icon || '🔔')}</span><div style="min-width:0"><div class="t">${esc(n.title)}</div><div class="a">${esc(ago(n.ts))}</div></div></div>`;
+    }
+    box.innerHTML = h;
+  }
+
+  try {
+    if (typeof window.showToast === 'function') {
+      const _origToast = window.showToast;
+      window.showToast = function (type, icon, title, msg, autoDismiss) {
+        const r = _origToast.apply(this, arguments);
+        try { showAlert(type, icon, title, msg, autoDismiss); } catch (e) {}
+        return r;
+      };
+    }
+    if (typeof window.addNotif === 'function') {
+      const _origAdd = window.addNotif;
+      window.addNotif = function () {
+        const r = _origAdd.apply(this, arguments);
+        try { if (el.classList.contains('show')) renderNotifs(); } catch (e) {}
+        return r;
+      };
+    }
+  } catch (e) {}
+
   function show() {
     if (el.classList.contains('show') || document.hidden) return;
     // No tapar la navegación activa: ya tiene su propio velocímetro
@@ -32782,7 +32869,8 @@ setInterval(function() {
     $('isHint').textContent = isEs() ? 'TOCA PARA VOLVER' : 'TAP TO RETURN';
     $('isOverTag').textContent = isEs() ? 'REDUCE VELOCIDAD' : 'SLOW DOWN';
     el.classList.add('show');
-    tickClock(); clockTimer = setInterval(tickClock, 10000);
+    renderNotifs();
+    tickClock(); clockTimer = setInterval(() => { tickClock(); renderNotifs(); }, 10000);
     render(typeof fmCurrentSpeed !== 'undefined' ? fmCurrentSpeed : 0);
     if (window.HOSGps) {
       unsub = window.HOSGps.onFix(onFix);
@@ -32793,6 +32881,7 @@ setInterval(function() {
 
   function hide() {
     el.classList.remove('show');
+    $('isAlert').classList.remove('show'); clearTimeout(alertTimer);
     clearInterval(clockTimer); clockTimer = null;
     if (unsub) { unsub(); unsub = null; }
   }
