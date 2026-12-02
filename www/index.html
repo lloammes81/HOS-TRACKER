@@ -10392,9 +10392,29 @@ function getGPSPosition(maxAgeMs = 4000, timeoutMs = 12000) {
 ════════════════════════════════════════════════════════════ */
 let toastTimer = null;
 /* ── Sonidos de notificación (Web Audio API) ── */
+// Un solo AudioContext compartido, desbloqueado con el primer toque. Antes se
+// creaba uno nuevo en cada aviso: iOS lo deja suspendido si no nace de un
+// gesto del usuario, y las alertas disparadas por el GPS sonaban mudas.
+let _notifAudioCtx = null;
+function _getNotifAudioCtx() {
+  try {
+    if (!_notifAudioCtx) _notifAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (_notifAudioCtx.state === 'suspended') _notifAudioCtx.resume().catch(() => {});
+  } catch (e) {}
+  return _notifAudioCtx;
+}
+['pointerdown', 'touchend', 'keydown'].forEach(t =>
+  document.addEventListener(t, () => {
+    const c = _getNotifAudioCtx();
+    // iOS: reproducir un buffer vacío dentro del gesto deja el audio desbloqueado
+    try { const b = c.createBuffer(1, 1, 22050), src = c.createBufferSource(); src.buffer = b; src.connect(c.destination); src.start(0); } catch (e) {}
+  }, { capture: true, passive: true }));
+document.addEventListener('visibilitychange', () => { if (!document.hidden) _getNotifAudioCtx(); });
+
 function playNotifSound(type) {
   try {
-    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const ctx = _getNotifAudioCtx();
+    if (!ctx) return;
     const play = (freq, start, dur, vol = 0.28) => {
       const osc  = ctx.createOscillator();
       const gain = ctx.createGain();
@@ -12909,6 +12929,31 @@ function updateMapSpeedSign(truckMph, carMph, code, stateName) {
   currentTruckSpeedLimit = Number(truckMph) || null;
   const _dl = document.getElementById('dashLimitNum');
   if (_dl && currentTruckSpeedLimit) _dl.textContent = currentTruckSpeedLimit;
+  _scheduleLimitChangeAlert();
+}
+
+// ── Aviso de cambio de límite de velocidad (con sonido) ─────────────────────
+// Se confirma tras 6 s para no avisar por saltos momentáneos (rampas, vías
+// paralelas). El primer límite detectado al abrir la app no se anuncia.
+let _limitAnnounced = null, _limitAlertTimer = null;
+function _scheduleLimitChangeAlert() {
+  const lim = currentTruckSpeedLimit;
+  if (!lim || !speedLimitActive) return;
+  if (_limitAnnounced == null) { _limitAnnounced = lim; return; }
+  if (lim === _limitAnnounced) { clearTimeout(_limitAlertTimer); return; }
+  clearTimeout(_limitAlertTimer);
+  _limitAlertTimer = setTimeout(() => {
+    const now = currentTruckSpeedLimit;
+    if (!now || now === _limitAnnounced) return;
+    const down = now < _limitAnnounced;
+    _limitAnnounced = now;
+    const es = (typeof lang === 'undefined') || lang === 'es';
+    showToast(down ? 'warning' : 'success', '🚛',
+      es ? `Nuevo límite: ${now} mph` : `New speed limit: ${now} mph`,
+      es ? (down ? 'El límite para camiones bajó. Reduce la velocidad.' : 'El límite para camiones subió.')
+         : (down ? 'Truck speed limit dropped. Slow down.' : 'Truck speed limit increased.'),
+      6000);
+  }, 6000);
 }
 
 function showPoliceAlert(gpsSpeed, limit) {
