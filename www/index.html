@@ -32764,7 +32764,7 @@ setInterval(function() {
   #isClock{font-variant-numeric:tabular-nums;color:#e5e7eb;}
   #isLoc{display:flex;align-items:center;justify-content:center;gap:12px;max-width:100%;}
   #isShield:empty{display:none;}
-  #isShield svg{width:38px;height:auto;display:block;}
+  #isShield svg{width:44px;height:auto;display:block;}
   #isLocTxt{text-align:left;min-width:0;}
   #isRoad{font-size:clamp(22px,6.4vw,34px);font-weight:700;letter-spacing:.3px;line-height:1.15;overflow-wrap:anywhere;}
   #isCity{font-size:clamp(12px,3.4vw,15px);font-weight:600;letter-spacing:2.5px;color:#8b95a7;margin-top:4px;text-transform:uppercase;}
@@ -32861,6 +32861,48 @@ setInterval(function() {
     arc.setAttribute('stroke', over ? '#ef4444' : '#10b981');
   }
 
+  // ── Icono de la vía ──────────────────────────────────────────
+  // TomTom suele dar el nombre local en streetName ("Rossville Blvd") y el
+  // número de la carretera aparte en routeNumbers ("US-27 North",
+  // "Tennessee 8", "I-24 East"). Se busca escudo en ambos, con prioridad
+  // Interestatal > US > estatal; si la vía no tiene número, se muestra un
+  // letrero verde de calle con su tipo (AVE, BLVD, ST, RD…).
+  const STATES_RE = /^(Alabama|Alaska|Arizona|Arkansas|California|Colorado|Connecticut|Delaware|Florida|Georgia|Hawaii|Idaho|Illinois|Indiana|Iowa|Kansas|Kentucky|Louisiana|Maine|Maryland|Massachusetts|Michigan|Minnesota|Mississippi|Missouri|Montana|Nebraska|Nevada|New Hampshire|New Jersey|New Mexico|New York|North Carolina|North Dakota|Ohio|Oklahoma|Oregon|Pennsylvania|Rhode Island|South Carolina|South Dakota|Tennessee|Texas|Utah|Vermont|Virginia|Washington|West Virginia|Wisconsin|Wyoming)\s+(\d+)/i;
+  function shieldFor(name) {
+    if (!name || typeof _renderRoadShield !== 'function') return null;
+    let n = String(name).trim();
+    const st = n.match(STATES_RE);
+    if (st) n = 'SR ' + st[2];               // "Tennessee 8" → ruta estatal 8
+    try { return _renderRoadShield(n); } catch (e) { return null; }
+  }
+  function rank(name) {
+    const n = String(name || '').trim();
+    if (/^(?:Interstate\s+|I[-\s]?)\d+/i.test(n)) return 0;
+    if (/^US[-\s]?(?:Highway\s*|Hwy\s*)?\d+/i.test(n)) return 1;
+    return 2;
+  }
+  const SUFFIX = [
+    [/\b(Avenue|Ave)\b/i, 'AVE'], [/\b(Boulevard|Blvd)\b/i, 'BLVD'], [/\b(Street|St)\b/i, 'ST'],
+    [/\b(Road|Rd)\b/i, 'RD'], [/\b(Drive|Dr)\b/i, 'DR'], [/\b(Highway|Hwy)\b/i, 'HWY'],
+    [/\b(Parkway|Pkwy)\b/i, 'PKWY'], [/\b(Lane|Ln)\b/i, 'LN'], [/\b(Way)\b/i, 'WAY'],
+    [/\b(Pike)\b/i, 'PIKE'], [/\b(Expressway|Expy)\b/i, 'EXPY'], [/\b(Freeway|Fwy)\b/i, 'FWY'],
+    [/\b(Court|Ct)\b/i, 'CT'], [/\b(Place|Pl)\b/i, 'PL'], [/\b(Circle|Cir)\b/i, 'CIR'], [/\b(Trail|Trl)\b/i, 'TRL']
+  ];
+  function streetSign(road) {
+    let lbl = 'ST';
+    for (const [re, t] of SUFFIX) { if (re.test(road || '')) { lbl = t; break; } }
+    const fs = lbl.length >= 4 ? 11 : 13;
+    return `<svg viewBox="0 0 44 30" width="44" height="30" style="display:block;filter:drop-shadow(0 2px 5px rgba(0,0,0,.6))">
+      <rect x="1" y="1" width="42" height="28" rx="4" fill="#00703C" stroke="#fff" stroke-width="2"/>
+      <text x="22" y="15.5" text-anchor="middle" dominant-baseline="central" fill="#fff" font-size="${fs}" font-weight="800" font-family="'DM Sans',Arial,sans-serif">${lbl}</text>
+    </svg>`;
+  }
+  function roadIcon(road, routes) {
+    const cands = [road].concat(routes || []).filter(Boolean).sort((x, y) => rank(x) - rank(y));
+    for (const c of cands) { const svg = shieldFor(c); if (svg) return svg; }
+    return road ? streetSign(road) : '';
+  }
+
   async function geocode(lat, lon) {
     const now = Date.now();
     const moved = geoLat == null ? Infinity : haversine(lat, lon, geoLat, geoLon);
@@ -32875,9 +32917,7 @@ setInterval(function() {
       const st = a.countrySubdivisionCode || a.countrySubdivision || '';
       $('isRoad').textContent = road || (isEs() ? 'Vía sin nombre' : 'Unnamed road');
       $('isCity').textContent = [city, st].filter(Boolean).join(', ');
-      let shield = null;
-      try { if (typeof _renderRoadShield === 'function') shield = _renderRoadShield(road); } catch (e) {}
-      $('isShield').innerHTML = shield || '';
+      $('isShield').innerHTML = roadIcon(road, a.routeNumbers || []);
     } catch (e) { geoTs = 0; }
   }
 
