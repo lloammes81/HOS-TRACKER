@@ -32638,5 +32638,127 @@ setInterval(function() {
     </div>
   </div>
 </div>
+<!-- ═══════════════════════════════════════════════════════════
+     🚛 MODO VELOCÍMETRO EN REPOSO
+     Si la app está abierta y nadie la toca durante 60 s, se muestra
+     a pantalla completa: velocidad actual, límite de velocidad para
+     camiones de la vía, avenida/calle y ciudad. Un toque la cierra.
+     Solo lee datos existentes (HOSGps, currentTruckSpeedLimit).
+═══════════════════════════════════════════════════════════ -->
+<style>
+  #idleSpeedo{position:fixed;inset:0;z-index:2147483000;display:none;flex-direction:column;align-items:center;justify-content:center;gap:4vh;
+    background:radial-gradient(circle at 50% 40%,#16213a 0%,#070b14 75%);color:#fff;
+    padding:calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 16px);text-align:center;cursor:pointer;
+    -webkit-user-select:none;user-select:none;}
+  #idleSpeedo.show{display:flex;}
+  #isRoad{font-family:'Bebas Neue',sans-serif;font-size:clamp(28px,8vw,48px);letter-spacing:2px;line-height:1.05;max-width:100%;overflow-wrap:anywhere;}
+  #isCity{font-family:'Share Tech Mono',monospace;font-size:clamp(13px,3.6vw,18px);letter-spacing:3px;color:#9ca3af;margin-top:6px;text-transform:uppercase;}
+  #isRow{display:flex;align-items:center;justify-content:center;gap:6vw;flex-wrap:wrap;}
+  #isSpeedWrap{display:flex;flex-direction:column;align-items:center;}
+  #isSpeed{font-family:'Bebas Neue',sans-serif;font-size:clamp(120px,42vw,260px);line-height:.85;color:#10b981;transition:color .3s;}
+  #isUnit{font-family:'Share Tech Mono',monospace;letter-spacing:6px;color:#9ca3af;font-size:clamp(14px,4vw,20px);}
+  #idleSpeedo.over #isSpeed{color:#ef4444;}
+  #isSign{background:#fff;color:#111;border:4px solid #111;outline:3px solid #fff;border-radius:12px;padding:10px 14px 8px;min-width:clamp(96px,26vw,140px);
+    display:flex;flex-direction:column;align-items:center;font-family:'DM Sans',Arial,sans-serif;font-weight:900;}
+  #isSign .l1{font-size:clamp(11px,3vw,15px);letter-spacing:1px;line-height:1.1;}
+  #isSign .num{font-size:clamp(54px,16vw,90px);line-height:1;}
+  #isSign .l3{font-size:clamp(10px,2.6vw,13px);letter-spacing:1px;}
+  #idleSpeedo.over #isSign{border-color:#ef4444;}
+  #isHint{font-family:'Share Tech Mono',monospace;font-size:12px;letter-spacing:2px;color:#4b5563;}
+</style>
+<div id="idleSpeedo" role="dialog" aria-label="Speedometer">
+  <div>
+    <div id="isRoad">—</div>
+    <div id="isCity"></div>
+  </div>
+  <div id="isRow">
+    <div id="isSpeedWrap"><div id="isSpeed">0</div><div id="isUnit">MPH</div></div>
+    <div id="isSign"><span class="l1">SPEED</span><span class="l1">LIMIT</span><span class="num" id="isLimit">--</span><span class="l3">TRUCKS</span></div>
+  </div>
+  <div id="isHint">TOCA PARA VOLVER</div>
+</div>
+<script>
+(function () {
+  const IDLE_MS = 60000;           // 60 s sin tocar la app
+  const el = document.getElementById('idleSpeedo');
+  if (!el) return;
+  const $ = id => document.getElementById(id);
+  let idleTimer = null, geoTs = 0, geoLat = null, geoLon = null, unsub = null;
+
+  function isEs() { return (typeof lang === 'undefined') || lang === 'es'; }
+
+  function render(mph) {
+    const lim = (typeof currentTruckSpeedLimit !== 'undefined' && currentTruckSpeedLimit) ? currentTruckSpeedLimit : null;
+    if (mph != null) $('isSpeed').textContent = Math.max(0, Math.round(mph));
+    $('isLimit').textContent = lim || '--';
+    const cur = parseInt($('isSpeed').textContent, 10) || 0;
+    el.classList.toggle('over', !!lim && cur > lim);
+  }
+
+  async function geocode(lat, lon) {
+    const now = Date.now();
+    const moved = geoLat == null ? Infinity : haversine(lat, lon, geoLat, geoLon);
+    if (now - geoTs < 15000 && moved < 0.1) return;   // máx. cada 15 s o si se movió >0.1 mi
+    geoTs = now; geoLat = lat; geoLon = lon;
+    try {
+      const r = await fetch(`https://api.tomtom.com/search/2/reverseGeocode/${lat.toFixed(5)},${lon.toFixed(5)}.json?key=${TOMTOM_API_KEY}&roadUse=true`);
+      const d = await r.json();
+      const a = (d.addresses && d.addresses[0] && d.addresses[0].address) || {};
+      const road = a.streetName || a.street || a.routeNumbers && a.routeNumbers[0] || '';
+      const city = a.municipality || a.municipalitySubdivision || a.countrySecondarySubdivision || '';
+      const st = a.countrySubdivisionCode || a.countrySubdivision || '';
+      $('isRoad').textContent = road || (isEs() ? 'Vía sin nombre' : 'Unnamed road');
+      $('isCity').textContent = [city, st].filter(Boolean).join(', ');
+    } catch (e) { geoTs = 0; }
+  }
+
+  function onFix(fix, mph) {
+    render(mph);
+    if (!fix) return;
+    // Pedir el límite aunque el camión esté parado (las funciones tienen su propio throttle)
+    try { if (typeof detectStateAndUpdateLimit === 'function') detectStateAndUpdateLimit(fix.lat, fix.lon); } catch (e) {}
+    try { if (typeof fetchRoadSpeedLimit === 'function') fetchRoadSpeedLimit(fix.lat, fix.lon); } catch (e) {}
+    geocode(fix.lat, fix.lon);
+  }
+
+  function show() {
+    if (el.classList.contains('show') || document.hidden) return;
+    // No tapar la navegación activa: ya tiene su propio velocímetro
+    if (document.body.classList.contains('map-active')) { arm(); return; }
+    $('isHint').textContent = isEs() ? 'TOCA PARA VOLVER' : 'TAP TO RETURN';
+    el.classList.add('show');
+    render(typeof fmCurrentSpeed !== 'undefined' ? fmCurrentSpeed : 0);
+    if (window.HOSGps) {
+      unsub = window.HOSGps.onFix(onFix);
+      const f = window.HOSGps.lastFix();
+      if (f) onFix(f, typeof fmCurrentSpeed !== 'undefined' ? fmCurrentSpeed : null);
+    }
+  }
+
+  function hide() {
+    el.classList.remove('show');
+    if (unsub) { unsub(); unsub = null; }
+  }
+
+  function arm() {
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(show, IDLE_MS);
+  }
+
+  function activity(ev) {
+    if (el.classList.contains('show')) {
+      // El toque que cierra el velocímetro no debe "atravesar" a la app
+      if (ev && ev.cancelable) { ev.preventDefault(); ev.stopPropagation(); }
+      hide();
+    }
+    arm();
+  }
+
+  ['pointerdown', 'touchstart', 'keydown', 'wheel'].forEach(t =>
+    document.addEventListener(t, activity, { capture: true, passive: false }));
+  document.addEventListener('visibilitychange', () => { if (document.hidden) hide(); arm(); });
+  arm();
+})();
+</script>
 </body>
 </html>
