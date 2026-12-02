@@ -32646,53 +32646,104 @@ setInterval(function() {
      Solo lee datos existentes (HOSGps, currentTruckSpeedLimit).
 ═══════════════════════════════════════════════════════════ -->
 <style>
-  #idleSpeedo{position:fixed;inset:0;z-index:2147483000;display:none;flex-direction:column;align-items:center;justify-content:center;gap:4vh;
-    background:radial-gradient(circle at 50% 40%,#16213a 0%,#070b14 75%);color:#fff;
-    padding:calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 16px);text-align:center;cursor:pointer;
-    -webkit-user-select:none;user-select:none;}
-  #idleSpeedo.show{display:flex;}
-  #isRoad{font-family:'Bebas Neue',sans-serif;font-size:clamp(28px,8vw,48px);letter-spacing:2px;line-height:1.05;max-width:100%;overflow-wrap:anywhere;}
-  #isCity{font-family:'Share Tech Mono',monospace;font-size:clamp(13px,3.6vw,18px);letter-spacing:3px;color:#9ca3af;margin-top:6px;text-transform:uppercase;}
-  #isRow{display:flex;align-items:center;justify-content:center;gap:6vw;flex-wrap:wrap;}
-  #isSpeedWrap{display:flex;flex-direction:column;align-items:center;}
-  #isSpeed{font-family:'Bebas Neue',sans-serif;font-size:clamp(120px,42vw,260px);line-height:.85;color:#10b981;transition:color .3s;}
-  #isUnit{font-family:'Share Tech Mono',monospace;letter-spacing:6px;color:#9ca3af;font-size:clamp(14px,4vw,20px);}
+  #idleSpeedo{position:fixed;inset:0;z-index:2147483000;display:none;flex-direction:column;align-items:center;justify-content:space-between;
+    background:#05080f;background-image:radial-gradient(120% 70% at 50% 42%,#0f1a2e 0%,#05080f 70%);color:#f3f4f6;
+    padding:calc(env(safe-area-inset-top) + 18px) 16px calc(env(safe-area-inset-bottom) + 18px);text-align:center;cursor:pointer;
+    -webkit-user-select:none;user-select:none;font-family:'DM Sans',Arial,sans-serif;}
+  #idleSpeedo.show{display:flex;animation:isFade .45s ease;}
+  @keyframes isFade{from{opacity:0}to{opacity:1}}
+  #isTop{width:100%;display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:600;letter-spacing:2px;color:#8b95a7;}
+  #isTop .live{display:flex;align-items:center;gap:7px;}
+  #isTop .live i{width:7px;height:7px;border-radius:50%;background:#10b981;box-shadow:0 0 8px #10b981;}
+  #isClock{font-variant-numeric:tabular-nums;color:#e5e7eb;}
+  #isLoc{display:flex;align-items:center;justify-content:center;gap:12px;max-width:100%;}
+  #isShield:empty{display:none;}
+  #isShield svg{width:38px;height:auto;display:block;}
+  #isLocTxt{text-align:left;min-width:0;}
+  #isRoad{font-size:clamp(22px,6.4vw,34px);font-weight:700;letter-spacing:.3px;line-height:1.15;overflow-wrap:anywhere;}
+  #isCity{font-size:clamp(12px,3.4vw,15px);font-weight:600;letter-spacing:2.5px;color:#8b95a7;margin-top:4px;text-transform:uppercase;}
+  #isGauge{position:relative;width:min(78vw,340px);aspect-ratio:1;}
+  #isGauge svg{position:absolute;inset:0;width:100%;height:100%;}
+  #isArc{transition:stroke-dashoffset .6s ease,stroke .3s;}
+  #isGaugeTxt{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;}
+  #isSpeed{font-size:clamp(96px,30vw,150px);font-weight:700;line-height:.9;letter-spacing:-3px;font-variant-numeric:tabular-nums;}
+  #isUnit{font-size:13px;font-weight:700;letter-spacing:5px;color:#8b95a7;margin-top:8px;}
+  #isOverTag{margin-top:10px;font-size:11px;font-weight:800;letter-spacing:2px;color:#fff;background:#dc2626;border-radius:999px;padding:4px 12px;visibility:hidden;}
   #idleSpeedo.over #isSpeed{color:#ef4444;}
-  #isSign{background:#fff;color:#111;border:4px solid #111;outline:3px solid #fff;border-radius:12px;padding:10px 14px 8px;min-width:clamp(96px,26vw,140px);
-    display:flex;flex-direction:column;align-items:center;font-family:'DM Sans',Arial,sans-serif;font-weight:900;}
-  #isSign .l1{font-size:clamp(11px,3vw,15px);letter-spacing:1px;line-height:1.1;}
-  #isSign .num{font-size:clamp(54px,16vw,90px);line-height:1;}
-  #isSign .l3{font-size:clamp(10px,2.6vw,13px);letter-spacing:1px;}
-  #idleSpeedo.over #isSign{border-color:#ef4444;}
-  #isHint{font-family:'Share Tech Mono',monospace;font-size:12px;letter-spacing:2px;color:#4b5563;}
+  #idleSpeedo.over #isOverTag{visibility:visible;}
+  /* Señal R2-1 + placa TRUCKS (estilo MUTCD) */
+  #isSignWrap{display:flex;flex-direction:column;align-items:center;gap:5px;}
+  #isSign{background:#fff;color:#000;border-radius:9px;padding:4px;box-shadow:0 8px 24px rgba(0,0,0,.5);}
+  #isSign .in{border:3px solid #000;border-radius:6px;width:clamp(84px,22vw,104px);padding:7px 0 5px;display:flex;flex-direction:column;align-items:center;}
+  #isSign .t{font-size:clamp(12px,3.3vw,15px);font-weight:800;line-height:1.05;letter-spacing:.5px;}
+  #isLimit{font-size:clamp(44px,12vw,58px);font-weight:800;line-height:1;margin-top:3px;font-variant-numeric:tabular-nums;}
+  #isTrucks{background:#fff;color:#000;border-radius:6px;padding:3px;box-shadow:0 8px 24px rgba(0,0,0,.5);}
+  #isTrucks span{display:block;border:2px solid #000;border-radius:4px;font-size:12px;font-weight:800;letter-spacing:1.5px;padding:2px 12px;}
+  #idleSpeedo.over #isSign{box-shadow:0 0 0 3px #ef4444,0 0 28px rgba(239,68,68,.55);}
+  #isBottom{display:flex;align-items:center;justify-content:center;gap:clamp(18px,7vw,40px);width:100%;}
+  #isHint{font-size:11px;font-weight:600;letter-spacing:3px;color:#4b5563;}
 </style>
 <div id="idleSpeedo" role="dialog" aria-label="Speedometer">
-  <div>
-    <div id="isRoad">—</div>
-    <div id="isCity"></div>
+  <div id="isTop"><span class="live"><i></i>GPS</span><span id="isClock">--:--</span></div>
+  <div id="isLoc">
+    <div id="isShield"></div>
+    <div id="isLocTxt"><div id="isRoad">—</div><div id="isCity"></div></div>
   </div>
-  <div id="isRow">
-    <div id="isSpeedWrap"><div id="isSpeed">0</div><div id="isUnit">MPH</div></div>
-    <div id="isSign"><span class="l1">SPEED</span><span class="l1">LIMIT</span><span class="num" id="isLimit">--</span><span class="l3">TRUCKS</span></div>
+  <div id="isGauge">
+    <svg viewBox="0 0 200 200" aria-hidden="true">
+      <circle cx="100" cy="100" r="88" fill="none" stroke="#1c2537" stroke-width="10" stroke-linecap="round"
+              stroke-dasharray="414.69 552.92" transform="rotate(135 100 100)"/>
+      <circle id="isArc" cx="100" cy="100" r="88" fill="none" stroke="#10b981" stroke-width="10" stroke-linecap="round"
+              stroke-dasharray="414.69 552.92" stroke-dashoffset="414.69" transform="rotate(135 100 100)"/>
+      <g id="isTicks"></g>
+    </svg>
+    <div id="isGaugeTxt"><div id="isSpeed">0</div><div id="isUnit">MPH</div><div id="isOverTag">SLOW DOWN</div></div>
+  </div>
+  <div id="isBottom">
+    <div id="isSignWrap">
+      <div id="isSign"><div class="in"><span class="t">SPEED</span><span class="t">LIMIT</span><span id="isLimit">--</span></div></div>
+      <div id="isTrucks"><span>TRUCKS</span></div>
+    </div>
   </div>
   <div id="isHint">TOCA PARA VOLVER</div>
 </div>
 <script>
 (function () {
   const IDLE_MS = 60000;           // 60 s sin tocar la app
+  const MAX_MPH = 90;              // fondo de escala del arco
+  const ARC = 414.69;              // 270° de una circunferencia r=88
   const el = document.getElementById('idleSpeedo');
   if (!el) return;
   const $ = id => document.getElementById(id);
-  let idleTimer = null, geoTs = 0, geoLat = null, geoLon = null, unsub = null;
+  let idleTimer = null, clockTimer = null, geoTs = 0, geoLat = null, geoLon = null, unsub = null;
 
   function isEs() { return (typeof lang === 'undefined') || lang === 'es'; }
+
+  // Marcas del arco cada 10 mph
+  (function ticks() {
+    let g = '';
+    for (let v = 0; v <= MAX_MPH; v += 10) {
+      const a = (135 + 270 * v / MAX_MPH) * Math.PI / 180;
+      const r1 = 74, r2 = v % 30 === 0 ? 66 : 70;
+      g += `<line x1="${100 + r1 * Math.cos(a)}" y1="${100 + r1 * Math.sin(a)}" x2="${100 + r2 * Math.cos(a)}" y2="${100 + r2 * Math.sin(a)}" stroke="#3a4558" stroke-width="2" stroke-linecap="round"/>`;
+    }
+    $('isTicks').innerHTML = g;
+  })();
+
+  function tickClock() {
+    $('isClock').textContent = new Date().toLocaleTimeString(isEs() ? 'es-US' : 'en-US', { hour: 'numeric', minute: '2-digit' });
+  }
 
   function render(mph) {
     const lim = (typeof currentTruckSpeedLimit !== 'undefined' && currentTruckSpeedLimit) ? currentTruckSpeedLimit : null;
     if (mph != null) $('isSpeed').textContent = Math.max(0, Math.round(mph));
     $('isLimit').textContent = lim || '--';
     const cur = parseInt($('isSpeed').textContent, 10) || 0;
-    el.classList.toggle('over', !!lim && cur > lim);
+    const over = !!lim && cur > lim;
+    el.classList.toggle('over', over);
+    const arc = $('isArc');
+    arc.setAttribute('stroke-dashoffset', ARC * (1 - Math.min(cur, MAX_MPH) / MAX_MPH));
+    arc.setAttribute('stroke', over ? '#ef4444' : '#10b981');
   }
 
   async function geocode(lat, lon) {
@@ -32709,6 +32760,9 @@ setInterval(function() {
       const st = a.countrySubdivisionCode || a.countrySubdivision || '';
       $('isRoad').textContent = road || (isEs() ? 'Vía sin nombre' : 'Unnamed road');
       $('isCity').textContent = [city, st].filter(Boolean).join(', ');
+      let shield = null;
+      try { if (typeof _renderRoadShield === 'function') shield = _renderRoadShield(road); } catch (e) {}
+      $('isShield').innerHTML = shield || '';
     } catch (e) { geoTs = 0; }
   }
 
@@ -32726,7 +32780,9 @@ setInterval(function() {
     // No tapar la navegación activa: ya tiene su propio velocímetro
     if (document.body.classList.contains('map-active')) { arm(); return; }
     $('isHint').textContent = isEs() ? 'TOCA PARA VOLVER' : 'TAP TO RETURN';
+    $('isOverTag').textContent = isEs() ? 'REDUCE VELOCIDAD' : 'SLOW DOWN';
     el.classList.add('show');
+    tickClock(); clockTimer = setInterval(tickClock, 10000);
     render(typeof fmCurrentSpeed !== 'undefined' ? fmCurrentSpeed : 0);
     if (window.HOSGps) {
       unsub = window.HOSGps.onFix(onFix);
@@ -32737,6 +32793,7 @@ setInterval(function() {
 
   function hide() {
     el.classList.remove('show');
+    clearInterval(clockTimer); clockTimer = null;
     if (unsub) { unsub(); unsub = null; }
   }
 
