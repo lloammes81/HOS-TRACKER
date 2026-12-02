@@ -33064,8 +33064,8 @@ setInterval(function() {
     a.querySelector('.tt').textContent = title || '';
     a.querySelector('.mm').textContent = msg || '';
     a.classList.add('show');
+    // Se queda fija hasta que el chofer la toque (ver activity)
     clearTimeout(alertTimer);
-    alertTimer = setTimeout(() => a.classList.remove('show'), Math.max(ms || 0, 8000));
   }
 
   function renderNotifs() {
@@ -33135,6 +33135,12 @@ setInterval(function() {
     if (el.classList.contains('show')) {
       // El toque que cierra el velocímetro no debe "atravesar" a la app
       if (ev && ev.cancelable) { ev.preventDefault(); ev.stopPropagation(); }
+      // Tocar la alerta solo la cierra; el velocímetro sigue en pantalla
+      const al = $('isAlert');
+      if (ev && ev.target && al.contains(ev.target)) {
+        al.classList.remove('show');
+        arm(); return;
+      }
       hide();
     }
     arm();
