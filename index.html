@@ -15249,7 +15249,18 @@ async function _applyOriginFromFix(latitude, longitude, lbl, acc) {
     else if (city) name = city;
     // Road shield — scan all returned addresses for a numbered highway
     const _shieldEl = document.getElementById('originRoadShield');
-    if (_shieldEl) {
+    if (_shieldEl && typeof window._hosRoadIcon === 'function') {
+      // Mismos escudos oficiales que el velocímetro (Interestatal / US /
+      // estatal, o letrero de calle), buscando en streetName y routeNumbers
+      const _a0 = addresses[0]?.address || {};
+      const _svgNew = window._hosRoadIcon(_a0.streetName || _a0.street || '', _a0.routeNumbers || []);
+      if (_svgNew) {
+        _shieldEl.innerHTML = _svgNew;
+        const _sv = _shieldEl.querySelector('svg');
+        if (_sv) { _sv.setAttribute('width', '32'); _sv.removeAttribute('height'); _sv.style.height = 'auto'; }
+        _shieldEl.style.display = 'block';
+      } else { _shieldEl.innerHTML = ''; _shieldEl.style.display = 'none'; }
+    } else if (_shieldEl) {
       let _svg = null;
       // 1) streetName from each address entry
       for (const a of addresses) {
@@ -32941,6 +32952,8 @@ setInterval(function() {
     for (const c of cands) { const svg = shieldFor(c); if (svg) return svg; }
     return road ? streetSign(road) : '';
   }
+  // Compartido con la tarjeta de Locación actual (_applyOriginFromFix)
+  window._hosRoadIcon = roadIcon;
 
   async function geocode(lat, lon) {
     const now = Date.now();
