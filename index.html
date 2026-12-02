@@ -32777,7 +32777,8 @@ setInterval(function() {
   /* Brújula (rumbo del GPS) */
   #isCompass{display:flex;align-items:center;justify-content:center;}
   #isCompass svg{width:clamp(64px,18vw,80px);height:clamp(64px,18vw,80px);display:block;}
-  #isCompassNeedle{transition:transform .6s ease;transform-origin:40px 40px;}
+  #isCompassDial{transition:transform .6s ease;transform-origin:40px 40px;}
+  #isCompassDial .cl{transition:transform .6s ease,fill .3s;transform-box:fill-box;transform-origin:center;}
   #isCompass .cl{font-family:-apple-system,Helvetica,Arial,sans-serif;font-size:12px;font-weight:800;fill:#8b95a7;transition:fill .3s;}
   #isCompass .cl.on{fill:#ffffff;}
   #isLoc{display:flex;align-items:center;justify-content:center;gap:12px;max-width:100%;}
@@ -32818,11 +32819,16 @@ setInterval(function() {
   <span id="isCompass" aria-label="Compass">
       <svg viewBox="0 0 80 80" aria-hidden="true">
         <circle cx="40" cy="40" r="37" fill="rgba(17,24,39,.85)" stroke="#3b4a63" stroke-width="2.5"/>
-        <text class="cl" id="isCmpN" x="40" y="17" text-anchor="middle" dominant-baseline="central" style="fill:#ef4444">N</text>
-        <text class="cl" id="isCmpE" x="63" y="40" text-anchor="middle" dominant-baseline="central">E</text>
-        <text class="cl" id="isCmpS" x="40" y="63" text-anchor="middle" dominant-baseline="central">S</text>
-        <text class="cl" id="isCmpW" x="17" y="40" text-anchor="middle" dominant-baseline="central">O</text>
-        <g id="isCompassNeedle"><path d="M40 25 L45.5 41 L40 38.5 L34.5 41 Z" fill="#ef4444"/><path d="M40 55 L45.5 39 L40 41.5 L34.5 39 Z" fill="#94a3b8"/><circle cx="40" cy="40" r="2.5" fill="#e5e7eb"/></g>
+        <!-- Disco que gira: arriba siempre es hacia donde va el camión -->
+        <g id="isCompassDial">
+          <text class="cl" id="isCmpN" x="40" y="17" text-anchor="middle" dominant-baseline="central" style="fill:#ef4444">N</text>
+          <text class="cl" id="isCmpE" x="63" y="40" text-anchor="middle" dominant-baseline="central">E</text>
+          <text class="cl" id="isCmpS" x="40" y="63" text-anchor="middle" dominant-baseline="central">S</text>
+          <text class="cl" id="isCmpW" x="17" y="40" text-anchor="middle" dominant-baseline="central">O</text>
+        </g>
+        <!-- Flecha fija hacia arriba = dirección de marcha -->
+        <path d="M40 4.5 L44.5 11 L35.5 11 Z" fill="#10b981"/>
+        <path d="M40 27 L46 45 L40 41.5 L34 45 Z" fill="#10b981"/><circle cx="40" cy="40" r="2.5" fill="#e5e7eb"/>
       </svg>
   </span>
   <div id="isGauge">
@@ -33073,7 +33079,9 @@ setInterval(function() {
     ['isCmpN','isCmpE','isCmpS','isCmpW'].forEach((id, i) => $(id).classList.toggle('on', i === idx));
     // Girar por el camino más corto (359° → 1° sin dar la vuelta entera)
     cmpRot = cmpRot == null ? h : cmpRot + ((((h - cmpRot) % 360) + 540) % 360 - 180);
-    $('isCompassNeedle').style.transform = 'rotate(' + cmpRot + 'deg)';
+    // Girar el disco al revés del rumbo y mantener cada letra derecha
+    $('isCompassDial').style.transform = 'rotate(' + (-cmpRot) + 'deg)';
+    ['isCmpN','isCmpE','isCmpS','isCmpW'].forEach(id => { $(id).style.transform = 'rotate(' + cmpRot + 'deg)'; });
   }
 
   function onFix(fix, mph) {
