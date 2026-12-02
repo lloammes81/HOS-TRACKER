@@ -15253,7 +15253,7 @@ async function _applyOriginFromFix(latitude, longitude, lbl, acc) {
       // Mismos escudos oficiales que el velocímetro (Interestatal / US /
       // estatal, o letrero de calle), buscando en streetName y routeNumbers
       const _a0 = addresses[0]?.address || {};
-      const _svgNew = window._hosRoadIcon(_a0.streetName || _a0.street || '', _a0.routeNumbers || []);
+      const _svgNew = window._hosRoadIcon(_a0.streetName || _a0.street || '', _a0.routeNumbers || [], _a0.countrySubdivisionCode);
       if (_svgNew) {
         _shieldEl.innerHTML = _svgNew;
         const _sv = _shieldEl.querySelector('svg');
@@ -32912,17 +32912,85 @@ setInterval(function() {
       <text x="50" y="${wide ? 61 : 64}" text-anchor="middle" fill="#000" font-size="${fs}" ${FONT}>${num}</text>
     </svg>`;
   }
-  function shieldFor(name) {
+  // ── Escudos con la forma propia de cada estado ─────────────────
+  // Estados con diseño propio conocido; el resto usa el genérico
+  // MUTCD M1-5 (círculo / óvalo blanco sobre cuadro negro).
+  const ST_NAMES = {Alabama:'AL',Alaska:'AK',Arizona:'AZ',Arkansas:'AR',California:'CA',Colorado:'CO',Connecticut:'CT',Delaware:'DE',Florida:'FL',Georgia:'GA',Hawaii:'HI',Idaho:'ID',Illinois:'IL',Indiana:'IN',Iowa:'IA',Kansas:'KS',Kentucky:'KY',Louisiana:'LA',Maine:'ME',Maryland:'MD',Massachusetts:'MA',Michigan:'MI',Minnesota:'MN',Mississippi:'MS',Missouri:'MO',Montana:'MT',Nebraska:'NE',Nevada:'NV','New Hampshire':'NH','New Jersey':'NJ','New Mexico':'NM','New York':'NY','North Carolina':'NC','North Dakota':'ND',Ohio:'OH',Oklahoma:'OK',Oregon:'OR',Pennsylvania:'PA','Rhode Island':'RI','South Carolina':'SC','South Dakota':'SD',Tennessee:'TN',Texas:'TX',Utah:'UT',Vermont:'VT',Virginia:'VA',Washington:'WA','West Virginia':'WV',Wisconsin:'WI',Wyoming:'WY'};
+  const SVG_OPEN = '<svg viewBox="0 0 100 100" width="44" height="44" style="display:block;filter:drop-shadow(0 2px 5px rgba(0,0,0,.6))">';
+  const BLACK_BG = '<rect x="1" y="1" width="98" height="98" rx="8" fill="#000" stroke="#fff" stroke-width="2"/>';
+  const numTxt = (num, y, fill, big, small, x) =>
+    `<text x="${x || 50}" y="${y}" text-anchor="middle" fill="${fill}" font-size="${num.length >= 3 ? small : big}" ${FONT}>${num}</text>`;
+  const hdrTxt = (t, y, fill, fs) => `<text x="50" y="${y}" text-anchor="middle" fill="${fill}" font-size="${fs || 9}" ${FONT}>${t}</text>`;
+  // Silueta simplificada del estado (blanca sobre cuadro negro)
+  const outline = (pts, num, y, x) => SVG_OPEN + BLACK_BG + `<polygon points="${pts}" fill="#fff"/>` + numTxt(num, y || 64, '#000', 34, 24, x) + '</svg>';
+  const STATE_SHIELD = {
+    // Texas: cuadro blanco con filete negro
+    TX: n => SVG_OPEN + BLACK_BG + '<rect x="8" y="8" width="84" height="84" rx="4" fill="#fff"/><rect x="14" y="14" width="72" height="72" rx="3" fill="none" stroke="#000" stroke-width="3"/>' + numTxt(n, 64, '#000', 40, 30) + '</svg>',
+    // Florida: rectángulo blanco
+    FL: n => SVG_OPEN + BLACK_BG + '<rect x="10" y="12" width="80" height="76" rx="3" fill="#fff"/>' + numTxt(n, 64, '#000', 42, 32) + '</svg>',
+    // California: pala minera verde
+    CA: n => SVG_OPEN + '<path d="M50,3 C60,13 80,13 95,11 C97,40 90,70 50,98 C10,70 3,40 5,11 C20,13 40,13 50,3 Z" fill="#fff"/><path d="M50,9 C60,18 78,18 90,16 C91,42 85,67 50,92 C15,67 9,42 10,16 C22,18 40,18 50,9 Z" fill="#00703C"/>' + hdrTxt('CALIFORNIA', 31, '#fff', 8.5) + numTxt(n, 70, '#fff', 36, 28) + '</svg>',
+    // Pennsylvania: keystone
+    PA: n => SVG_OPEN + BLACK_BG + '<polygon points="12,8 88,8 82,24 92,28 78,94 22,94 8,28 18,24" fill="#fff"/>' + numTxt(n, 68, '#000', 38, 28) + '</svg>',
+    // Michigan: diamante con "M"
+    MI: n => SVG_OPEN + BLACK_BG + '<polygon points="50,4 96,50 50,96 4,50" fill="#fff"/>' + hdrTxt('M', 30, '#000', 14) + numTxt(n, 66, '#000', 30, 22) + '</svg>',
+    // North Carolina: diamante
+    NC: n => SVG_OPEN + BLACK_BG + '<polygon points="50,4 96,50 50,96 4,50" fill="#fff"/>' + numTxt(n, 62, '#000', 34, 24) + '</svg>',
+    // Utah: colmena
+    UT: n => SVG_OPEN + BLACK_BG + '<path d="M18,92 H82 C88,72 86,52 76,38 C70,22 61,12 50,10 C39,12 30,22 24,38 C14,52 12,72 18,92 Z" fill="#fff"/><path d="M26,40 H74 M20,58 H80 M18,76 H82" stroke="#000" stroke-width="1.5" opacity=".35"/>' + numTxt(n, 72, '#000', 34, 26) + '</svg>',
+    // Kansas: girasol
+    KS: n => {
+      let petals = '';
+      for (let i = 0; i < 16; i++) petals += `<ellipse cx="50" cy="16" rx="7" ry="15" fill="#F5C400" stroke="#8a6a00" stroke-width="1" transform="rotate(${i * 22.5} 50 50)"/>`;
+      return SVG_OPEN + petals + '<circle cx="50" cy="50" r="27" fill="#fff" stroke="#5a3a00" stroke-width="3"/>' + numTxt(n, 61, '#000', 30, 22) + '</svg>';
+    },
+    // Alabama: escudo con "ALABAMA"
+    AL: n => SVG_OPEN + BLACK_BG + '<path d="M10,8 H90 V48 C90,74 70,89 50,96 C30,89 10,74 10,48 Z" fill="#fff"/>' + hdrTxt('ALABAMA', 23, '#000', 10) + numTxt(n, 66, '#000', 34, 26) + '</svg>',
+    // Wisconsin: escudo con "WISCONSIN"
+    WI: n => SVG_OPEN + BLACK_BG + '<path d="M8,8 H92 V22 C92,60 72,82 50,96 C28,82 8,60 8,22 Z" fill="#fff"/>' + hdrTxt('WISCONSIN', 22, '#000', 9) + numTxt(n, 64, '#000', 34, 26) + '</svg>',
+    // Indiana: rectángulo con "INDIANA"
+    IN: n => SVG_OPEN + BLACK_BG + '<rect x="7" y="7" width="86" height="86" rx="4" fill="#fff"/>' + hdrTxt('INDIANA', 24, '#000', 11) + numTxt(n, 70, '#000', 38, 28) + '</svg>',
+    // Minnesota: escudo azul y dorado
+    MN: n => SVG_OPEN + '<path d="M50,4 C38,10 20,10 6,6 C6,40 8,70 50,97 C92,70 94,40 94,6 C80,10 62,10 50,4 Z" fill="#F2B705"/><path d="M50,11 C39,16 24,16 13,13 C13,42 16,66 50,89 C84,66 87,42 87,13 C76,16 61,16 50,11 Z" fill="#003DA5"/>' + hdrTxt('MINNESOTA', 29, '#F2B705', 8.5) + numTxt(n, 68, '#fff', 34, 26) + '</svg>',
+    // Montana: punta de flecha
+    MT: n => SVG_OPEN + BLACK_BG + '<polygon points="50,5 90,42 78,95 22,95 10,42" fill="#fff"/>' + numTxt(n, 70, '#000', 34, 26) + '</svg>',
+    // New Mexico: símbolo Zia
+    NM: n => {
+      let rays = '';
+      [0, 90, 180, 270].forEach(r => { for (let k = -1.5; k <= 1.5; k++) rays += `<rect x="${48 + k * 6}" y="4" width="3.2" height="20" fill="#BF0A30" transform="rotate(${r} 50 50)"/>`; });
+      return SVG_OPEN + '<rect x="1" y="1" width="98" height="98" rx="8" fill="#FFD700" stroke="#fff" stroke-width="2"/>' + rays + '<circle cx="50" cy="50" r="24" fill="#FFD700" stroke="#BF0A30" stroke-width="4"/>' + numTxt(n, 60, '#000', 26, 19) + '</svg>';
+    },
+    // Siluetas del estado
+    OH: n => outline('12,12 40,16 54,12 66,6 90,10 92,52 84,72 72,90 52,86 32,90 14,80', n),
+    OK: n => outline('4,14 62,14 62,32 96,32 96,90 80,86 62,90 44,84 30,80 30,32 4,32', n, 66, 63),
+    MO: n => outline('12,8 80,8 78,20 92,40 96,78 88,92 84,96 80,88 16,88 16,30', n),
+    NV: n => outline('8,6 92,6 92,96 82,98 78,84 8,40', n, 42, 60),
+    SD: n => outline('6,16 94,16 90,32 94,84 72,82 60,78 6,82', n, 60),
+    ID: n => outline('22,4 36,4 36,28 44,40 40,48 52,56 56,62 94,62 94,96 8,96 8,50 22,30', n, 86)
+  };
+  function svgStateFor(code, num) {
+    const f = code && STATE_SHIELD[code];
+    try { if (f) return f(num); } catch (e) {}
+    return svgState(num);
+  }
+  function shieldFor(name, stateCode) {
     if (!name) return null;
     const n = String(name).trim();
     let m = n.match(/^(?:Interstate\s+|I[-\s]?)(\d{1,3})\b/i);
     if (m) return svgInterstate(m[1]);
     m = n.match(/^U\.?S\.?[-\s]?(?:Route\s*|Highway\s*|Hwy\s*)?(\d{1,3})\b/i);
     if (m) return svgUS(m[1]);
-    m = n.match(STATES_RE) ;
-    if (m) return svgState(m[2]);
-    m = n.match(/^(?:State\s+(?:Route|Road|Highway|Hwy)|SR|SH|AL|AK|AZ|AR|CA|CO|CT|DE|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY)[-\s]?(\d{1,3})\b(?!\s*(?:st|nd|rd|th|street|avenue|ave)\b)/i);
-    if (m) return svgState(m[1]);
+    m = n.match(STATES_RE);
+    if (m) {
+      const nm = Object.keys(ST_NAMES).find(k => k.toLowerCase() === m[1].toLowerCase());
+      return svgStateFor(nm ? ST_NAMES[nm] : stateCode, m[2]);
+    }
+    m = n.match(/^(State\s+(?:Route|Road|Highway|Hwy)|SR|SH|AL|AK|AZ|AR|CA|CO|CT|DE|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY)[-\s]?(\d{1,3})\b(?!\s*(?:st|nd|rd|th|street|avenue|ave)\b)/i);
+    if (m) {
+      const pre = m[1].toUpperCase();
+      const code = /^(STATE|SR|SH)/.test(pre) ? stateCode : pre;
+      return svgStateFor(code, m[2]);
+    }
     return null;
   }
   function rank(name) {
@@ -32947,9 +33015,10 @@ setInterval(function() {
       <text x="22" y="15.5" text-anchor="middle" dominant-baseline="central" fill="#fff" font-size="${fs}" font-weight="800" font-family="'DM Sans',Arial,sans-serif">${lbl}</text>
     </svg>`;
   }
-  function roadIcon(road, routes) {
+  function roadIcon(road, routes, stateCode) {
+    const st = String(stateCode || '').toUpperCase();
     const cands = [road].concat(routes || []).filter(Boolean).sort((x, y) => rank(x) - rank(y));
-    for (const c of cands) { const svg = shieldFor(c); if (svg) return svg; }
+    for (const c of cands) { const svg = shieldFor(c, st); if (svg) return svg; }
     return road ? streetSign(road) : '';
   }
   // Compartido con la tarjeta de Locación actual (_applyOriginFromFix)
@@ -32969,7 +33038,7 @@ setInterval(function() {
       const st = a.countrySubdivisionCode || a.countrySubdivision || '';
       $('isRoad').textContent = road || (isEs() ? 'Vía sin nombre' : 'Unnamed road');
       $('isCity').textContent = [city, st].filter(Boolean).join(', ');
-      $('isShield').innerHTML = roadIcon(road, a.routeNumbers || []);
+      $('isShield').innerHTML = roadIcon(road, a.routeNumbers || [], a.countrySubdivisionCode);
     } catch (e) { geoTs = 0; }
   }
 
