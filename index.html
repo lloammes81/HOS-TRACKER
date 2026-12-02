@@ -32772,9 +32772,9 @@ setInterval(function() {
   #isGauge svg{position:absolute;inset:0;width:100%;height:100%;}
   #isArc{transition:stroke-dashoffset .6s ease,stroke .3s;}
   #isGaugeTxt{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;}
-  #isSpeed{font-size:clamp(96px,30vw,150px);font-weight:700;line-height:.9;letter-spacing:-3px;font-variant-numeric:tabular-nums;}
-  #isUnit{font-size:13px;font-weight:700;letter-spacing:5px;color:#8b95a7;margin-top:8px;}
-  #isOverTag{margin-top:10px;font-size:11px;font-weight:800;letter-spacing:2px;color:#fff;background:#dc2626;border-radius:999px;padding:4px 12px;visibility:hidden;}
+  #isSpeed{font-size:clamp(72px,21vw,104px);font-weight:700;line-height:.9;letter-spacing:-3px;font-variant-numeric:tabular-nums;}
+  #isUnit{font-size:12px;font-weight:700;letter-spacing:5px;color:#8b95a7;margin-top:4px;}
+  #isOverTag{position:absolute;bottom:3%;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:10px;font-weight:800;letter-spacing:2px;color:#fff;background:#dc2626;border-radius:999px;padding:4px 12px;visibility:hidden;}
   #idleSpeedo.over #isSpeed{color:#ef4444;}
   #idleSpeedo.over #isOverTag{visibility:visible;}
   /* Señal R2-1 + placa TRUCKS (estilo MUTCD) */
@@ -32827,13 +32827,20 @@ setInterval(function() {
 
   function isEs() { return (typeof lang === 'undefined') || lang === 'es'; }
 
-  // Marcas del arco cada 10 mph
+  // Marcas del arco como un velocímetro real: menores cada 5 mph,
+  // mayores cada 10 mph con su número (0, 10, 20 … 90)
   (function ticks() {
     let g = '';
-    for (let v = 0; v <= MAX_MPH; v += 10) {
+    const p = (r, a) => `${(100 + r * Math.cos(a)).toFixed(2)}`;
+    const q = (r, a) => `${(100 + r * Math.sin(a)).toFixed(2)}`;
+    for (let v = 0; v <= MAX_MPH; v += 5) {
       const a = (135 + 270 * v / MAX_MPH) * Math.PI / 180;
-      const r1 = 74, r2 = v % 30 === 0 ? 66 : 70;
-      g += `<line x1="${100 + r1 * Math.cos(a)}" y1="${100 + r1 * Math.sin(a)}" x2="${100 + r2 * Math.cos(a)}" y2="${100 + r2 * Math.sin(a)}" stroke="#3a4558" stroke-width="2" stroke-linecap="round"/>`;
+      const major = v % 10 === 0;
+      const r1 = 77, r2 = major ? 69 : 73;
+      g += `<line x1="${p(r1, a)}" y1="${q(r1, a)}" x2="${p(r2, a)}" y2="${q(r2, a)}" stroke="${major ? '#64748b' : '#334155'}" stroke-width="${major ? 2 : 1.2}" stroke-linecap="round"/>`;
+      if (major) {
+        g += `<text x="${p(60, a)}" y="${q(60, a)}" text-anchor="middle" dominant-baseline="central" font-family="'DM Sans',Arial,sans-serif" font-size="9" font-weight="700" fill="#8b95a7">${v}</text>`;
+      }
     }
     $('isTicks').innerHTML = g;
   })();
