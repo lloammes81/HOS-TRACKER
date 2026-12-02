@@ -32775,10 +32775,11 @@ setInterval(function() {
   #isTop .live i{width:7px;height:7px;border-radius:50%;background:#10b981;box-shadow:0 0 8px #10b981;}
   #isClock{font-variant-numeric:tabular-nums;color:#e5e7eb;}
   /* Brújula (rumbo del GPS) */
-  #isCompass{display:flex;align-items:center;gap:8px;color:#e5e7eb;letter-spacing:1px;}
-  #isCompass svg{width:30px;height:30px;display:block;}
-  #isCompassNeedle{transition:transform .6s ease;transform-origin:15px 15px;}
-  #isCompassDir{font-size:15px;font-weight:800;min-width:14px;}
+  #isCompass{display:flex;align-items:center;justify-content:center;}
+  #isCompass svg{width:clamp(64px,18vw,80px);height:clamp(64px,18vw,80px);display:block;}
+  #isCompassNeedle{transition:transform .6s ease;transform-origin:40px 40px;}
+  #isCompass .cl{font-family:-apple-system,Helvetica,Arial,sans-serif;font-size:12px;font-weight:800;fill:#8b95a7;transition:fill .3s;}
+  #isCompass .cl.on{fill:#ffffff;}
   #isLoc{display:flex;align-items:center;justify-content:center;gap:12px;max-width:100%;}
   #isShield:empty{display:none;}
   #isShield svg{width:44px;height:auto;display:block;}
@@ -32815,12 +32816,14 @@ setInterval(function() {
     <div id="isLocTxt"><div id="isRoad">—</div><div id="isCity"></div></div>
   </div>
   <span id="isCompass" aria-label="Compass">
-      <svg viewBox="0 0 30 30" aria-hidden="true">
-        <circle cx="15" cy="15" r="13.5" fill="rgba(17,24,39,.8)" stroke="#2a3447" stroke-width="1.5"/>
-        <text x="15" y="7.2" text-anchor="middle" font-size="5.5" font-weight="800" fill="#ef4444" font-family="-apple-system,Helvetica,Arial,sans-serif">N</text>
-        <g id="isCompassNeedle"><path d="M15 8.5 L18 16 L15 14.6 L12 16 Z" fill="#ef4444"/><path d="M15 21.5 L18 14 L15 15.4 L12 14 Z" fill="#64748b"/></g>
+      <svg viewBox="0 0 80 80" aria-hidden="true">
+        <circle cx="40" cy="40" r="37" fill="rgba(17,24,39,.85)" stroke="#3b4a63" stroke-width="2.5"/>
+        <text class="cl" id="isCmpN" x="40" y="17" text-anchor="middle" dominant-baseline="central" style="fill:#ef4444">N</text>
+        <text class="cl" id="isCmpE" x="63" y="40" text-anchor="middle" dominant-baseline="central">E</text>
+        <text class="cl" id="isCmpS" x="40" y="63" text-anchor="middle" dominant-baseline="central">S</text>
+        <text class="cl" id="isCmpW" x="17" y="40" text-anchor="middle" dominant-baseline="central">O</text>
+        <g id="isCompassNeedle"><path d="M40 25 L45.5 41 L40 38.5 L34.5 41 Z" fill="#ef4444"/><path d="M40 55 L45.5 39 L40 41.5 L34.5 39 Z" fill="#94a3b8"/><circle cx="40" cy="40" r="2.5" fill="#e5e7eb"/></g>
       </svg>
-      <span id="isCompassDir">-</span>
   </span>
   <div id="isGauge">
     <svg viewBox="0 0 200 200" aria-hidden="true">
@@ -33065,8 +33068,9 @@ setInterval(function() {
       cmpLat = fix.lat; cmpLon = fix.lon;
     }
     if (h == null) return;          // parado: se conserva el último rumbo
-    const dirs = isEs() ? ['N','E','S','O'] : ['N','E','S','W'];
-    $('isCompassDir').textContent = dirs[Math.round(h / 90) % 4];
+    // Resaltar la letra (N/E/S/O) hacia donde va el camión
+    const idx = Math.round(h / 90) % 4;
+    ['isCmpN','isCmpE','isCmpS','isCmpW'].forEach((id, i) => $(id).classList.toggle('on', i === idx));
     // Girar por el camino más corto (359° → 1° sin dar la vuelta entera)
     cmpRot = cmpRot == null ? h : cmpRot + ((((h - cmpRot) % 360) + 540) % 360 - 180);
     $('isCompassNeedle').style.transform = 'rotate(' + cmpRot + 'deg)';
@@ -33141,6 +33145,7 @@ setInterval(function() {
     if (document.body.classList.contains('map-active')) { arm(); return; }
     $('isHint').textContent = isEs() ? 'TOCA PARA VOLVER' : 'TAP TO RETURN';
     $('isOverTag').textContent = isEs() ? 'REDUCE VELOCIDAD' : 'SLOW DOWN';
+    $('isCmpW').textContent = isEs() ? 'O' : 'W';
     el.classList.add('show');
     renderNotifs();
     tickClock(); clockTimer = setInterval(() => { tickClock(); renderNotifs(); }, 10000);
