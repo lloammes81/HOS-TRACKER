@@ -32776,11 +32776,14 @@ setInterval(function() {
   #isClock{font-variant-numeric:tabular-nums;color:#e5e7eb;}
   /* Brújula (rumbo del GPS) */
   #isCompass{display:flex;align-items:center;justify-content:center;}
-  #isCompass svg{width:clamp(64px,18vw,80px);height:clamp(64px,18vw,80px);display:block;}
-  #isCompassDial{transition:transform .6s ease;transform-origin:40px 40px;}
-  #isCompassDial .cl{transition:transform .6s ease,fill .3s;transform-box:fill-box;transform-origin:center;}
-  #isCompass .cl{font-family:-apple-system,Helvetica,Arial,sans-serif;font-size:12px;font-weight:800;fill:#8b95a7;transition:fill .3s;}
+  #isCompass svg{width:clamp(96px,28vw,124px);height:clamp(96px,28vw,124px);display:block;}
+  #isCompassDial{transition:transform .25s ease-out;transform-origin:60px 60px;}
+  #isCompassDial text{transition:transform .25s ease-out,fill .3s;transform-box:fill-box;transform-origin:center;
+    font-family:-apple-system,Helvetica,Arial,sans-serif;text-anchor:middle;dominant-baseline:central;}
+  #isCompass .cl{font-size:15px;font-weight:800;fill:#cbd5e1;}
   #isCompass .cl.on{fill:#ffffff;}
+  #isCompass .ci{font-size:7.5px;font-weight:700;fill:#8b95a7;}
+  #isCompass .cn{font-size:7px;font-weight:600;fill:#64748b;}
   #isLoc{display:flex;align-items:center;justify-content:center;gap:12px;max-width:100%;}
   #isShield:empty{display:none;}
   #isShield svg{width:44px;height:auto;display:block;}
@@ -32817,18 +32820,16 @@ setInterval(function() {
     <div id="isLocTxt"><div id="isRoad">—</div><div id="isCity"></div></div>
   </div>
   <span id="isCompass" aria-label="Compass">
-      <svg viewBox="0 0 80 80" aria-hidden="true">
-        <circle cx="40" cy="40" r="37" fill="rgba(17,24,39,.85)" stroke="#3b4a63" stroke-width="2.5"/>
-        <!-- Disco que gira: arriba siempre es hacia donde va el camión -->
-        <g id="isCompassDial">
-          <text class="cl" id="isCmpN" x="40" y="17" text-anchor="middle" dominant-baseline="central" style="fill:#ef4444">N</text>
-          <text class="cl" id="isCmpE" x="63" y="40" text-anchor="middle" dominant-baseline="central">E</text>
-          <text class="cl" id="isCmpS" x="40" y="63" text-anchor="middle" dominant-baseline="central">S</text>
-          <text class="cl" id="isCmpW" x="17" y="40" text-anchor="middle" dominant-baseline="central">O</text>
-        </g>
-        <!-- Flecha fija hacia arriba = dirección de marcha -->
-        <path d="M40 4.5 L44.5 11 L35.5 11 Z" fill="#10b981"/>
-        <path d="M40 27 L46 45 L40 41.5 L34 45 Z" fill="#10b981"/><circle cx="40" cy="40" r="2.5" fill="#e5e7eb"/>
+      <svg viewBox="0 0 120 120" aria-hidden="true">
+        <circle cx="60" cy="60" r="58" fill="rgba(13,19,32,.9)" stroke="#3b4a63" stroke-width="2"/>
+        <!-- Disco que gira (rayitas, grados y letras se generan en el script) -->
+        <g id="isCompassDial"></g>
+        <!-- Marca fija arriba = hacia donde apunta el teléfono / va el camión -->
+        <path d="M60 0 L64.5 9 L55.5 9 Z" fill="#10b981"/>
+        <line x1="60" y1="9" x2="60" y2="20" stroke="#10b981" stroke-width="2.5" stroke-linecap="round"/>
+        <line x1="52" y1="60" x2="68" y2="60" stroke="#475569" stroke-width="1"/>
+        <line x1="60" y1="52" x2="60" y2="68" stroke="#475569" stroke-width="1"/>
+        <circle cx="60" cy="60" r="2" fill="#e5e7eb"/>
       </svg>
   </span>
   <div id="isGauge">
@@ -33064,8 +33065,80 @@ setInterval(function() {
     } catch (e) { geoTs = 0; }
   }
 
-  // ── Brújula: rumbo del GPS (o calculado entre fixes si el GPS no lo da) ──
-  let cmpLat = null, cmpLon = null, cmpRot = null;
+  // ── Brújula real: sensor magnético del teléfono (se mueve aunque el camión
+  // esté parado). Si no hay sensor o no dieron permiso, usa el rumbo del GPS.
+  (function buildDial() {
+    const NS = 'http://www.w3.org/2000/svg', g = $('isCompassDial');
+    const mk = (tag, at, txt) => { const e = document.createElementNS(NS, tag); for (const k in at) e.setAttribute(k, at[k]); if (txt != null) e.textContent = txt; g.appendChild(e); return e; };
+    const pt = (r, d) => [60 + r * Math.sin(d * Math.PI / 180), 60 - r * Math.cos(d * Math.PI / 180)];
+    for (let d = 0; d < 360; d += 5) {
+      const major = d % 30 === 0, [x1, y1] = pt(56, d), [x2, y2] = pt(major ? 48 : 52, d);
+      mk('line', { x1, y1, x2, y2, stroke: d === 0 ? '#ef4444' : (major ? '#cbd5e1' : '#475569'), 'stroke-width': major ? 1.6 : 0.8, 'stroke-linecap': 'round' });
+    }
+    for (let d = 0; d < 360; d += 30) { const [x, y] = pt(41, d); mk('text', { x, y, class: 'cn' }, d); }
+    [['isCmpN', 0, 'N'], ['isCmpE', 90, 'E'], ['isCmpS', 180, 'S'], ['isCmpW', 270, 'O']].forEach(([id, d, t]) => {
+      const [x, y] = pt(28, d); const e = mk('text', { x, y, id, class: 'cl' }, t); if (d === 0) e.style.fill = '#ef4444';
+    });
+    [[45, 'NE'], [135, 'SE'], [225, 'SO'], [315, 'NO']].forEach(([d, t]) => { const [x, y] = pt(28, d); mk('text', { x, y, class: 'ci', 'data-ic': t }, t); });
+  })();
+
+  let cmpLat = null, cmpLon = null, cmpRot = null, cmpRaf = 0, cmpPending = null;
+  let sensorH = null, sensorTs = 0, sensorOn = false, sensorPerm = false, sensorAsked = false;
+  const angDiff = (a, b) => ((((a - b) % 360) + 540) % 360) - 180;
+
+  function setHeading(h) {
+    cmpPending = h;
+    if (cmpRaf) return;
+    cmpRaf = requestAnimationFrame(() => {
+      cmpRaf = 0; const hh = cmpPending;
+      // Resaltar la letra (N/E/S/O) hacia donde apunta
+      const idx = Math.round(hh / 90) % 4;
+      ['isCmpN','isCmpE','isCmpS','isCmpW'].forEach((id, i) => $(id).classList.toggle('on', i === idx));
+      // Girar por el camino más corto (359° → 1° sin dar la vuelta entera)
+      cmpRot = cmpRot == null ? hh : cmpRot + angDiff(hh, cmpRot);
+      // El disco gira al revés del rumbo; cada texto se mantiene derecho
+      $('isCompassDial').style.transform = 'rotate(' + (-cmpRot) + 'deg)';
+      $('isCompassDial').querySelectorAll('text').forEach(t => { t.style.transform = 'rotate(' + cmpRot + 'deg)'; });
+    });
+  }
+
+  function onOrient(e) {
+    let h = null;
+    if (typeof e.webkitCompassHeading === 'number' && !isNaN(e.webkitCompassHeading)) h = e.webkitCompassHeading;   // iOS
+    else if (e.absolute && e.alpha != null) h = 360 - e.alpha;                                                   // Android
+    if (h == null) return;
+    const so = (screen.orientation && typeof screen.orientation.angle === 'number') ? screen.orientation.angle : (window.orientation || 0);
+    h = (h + so + 360) % 360;
+    // Suavizado para que la aguja no tiemble
+    sensorH = sensorH == null ? h : (sensorH + 0.3 * angDiff(h, sensorH) + 360) % 360;
+    sensorTs = Date.now();
+    setHeading(sensorH);
+  }
+  const ORIENT_EVT = ('ondeviceorientationabsolute' in window) ? 'deviceorientationabsolute' : 'deviceorientation';
+  function sensorStart() {
+    if (sensorOn || !sensorPerm || !('DeviceOrientationEvent' in window)) return;
+    window.addEventListener(ORIENT_EVT, onOrient); sensorOn = true;
+  }
+  function sensorStop() {
+    if (!sensorOn) return;
+    window.removeEventListener(ORIENT_EVT, onOrient); sensorOn = false; sensorH = null;
+  }
+  // iOS 13+ exige pedir permiso del sensor tras un toque del usuario
+  function askSensor() {
+    if (sensorAsked) return; sensorAsked = true;
+    try {
+      if (window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === 'function') {
+        DeviceOrientationEvent.requestPermission().then(r => {
+          sensorPerm = r === 'granted';
+          if (sensorPerm && el.classList.contains('show')) sensorStart();
+        }).catch(() => { sensorAsked = false; });
+      } else sensorPerm = true;
+    } catch (e) {}
+  }
+  ['touchend', 'click'].forEach(t => document.addEventListener(t, askSensor, { passive: true }));
+  if (!(window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === 'function')) sensorPerm = true;
+
+  // Respaldo: rumbo del GPS (o calculado entre fixes) si el sensor no responde
   function updateCompass(fix) {
     let h = (fix.heading != null && fix.heading >= 0 && !isNaN(fix.heading)) ? fix.heading : null;
     if (cmpLat == null) { cmpLat = fix.lat; cmpLon = fix.lon; }
@@ -33073,15 +33146,8 @@ setInterval(function() {
       if (h == null && typeof calcHeading === 'function') h = calcHeading(cmpLat, cmpLon, fix.lat, fix.lon);
       cmpLat = fix.lat; cmpLon = fix.lon;
     }
-    if (h == null) return;          // parado: se conserva el último rumbo
-    // Resaltar la letra (N/E/S/O) hacia donde va el camión
-    const idx = Math.round(h / 90) % 4;
-    ['isCmpN','isCmpE','isCmpS','isCmpW'].forEach((id, i) => $(id).classList.toggle('on', i === idx));
-    // Girar por el camino más corto (359° → 1° sin dar la vuelta entera)
-    cmpRot = cmpRot == null ? h : cmpRot + ((((h - cmpRot) % 360) + 540) % 360 - 180);
-    // Girar el disco al revés del rumbo y mantener cada letra derecha
-    $('isCompassDial').style.transform = 'rotate(' + (-cmpRot) + 'deg)';
-    ['isCmpN','isCmpE','isCmpS','isCmpW'].forEach(id => { $(id).style.transform = 'rotate(' + cmpRot + 'deg)'; });
+    if (h == null || Date.now() - sensorTs < 3000) return;   // sensor activo manda
+    setHeading(h);
   }
 
   function onFix(fix, mph) {
@@ -33154,6 +33220,8 @@ setInterval(function() {
     $('isHint').textContent = isEs() ? 'TOCA PARA VOLVER' : 'TAP TO RETURN';
     $('isOverTag').textContent = isEs() ? 'REDUCE VELOCIDAD' : 'SLOW DOWN';
     $('isCmpW').textContent = isEs() ? 'O' : 'W';
+    $('isCompassDial').querySelectorAll('[data-ic]').forEach(t => { t.textContent = isEs() ? t.dataset.ic : t.dataset.ic.replace('O', 'W'); });
+    sensorStart();
     el.classList.add('show');
     renderNotifs();
     tickClock(); clockTimer = setInterval(() => { tickClock(); renderNotifs(); }, 10000);
@@ -33170,6 +33238,7 @@ setInterval(function() {
     $('isAlert').classList.remove('show'); clearTimeout(alertTimer);
     clearInterval(clockTimer); clockTimer = null;
     if (unsub) { unsub(); unsub = null; }
+    sensorStop();
   }
 
   function arm() {
