@@ -32868,12 +32868,51 @@ setInterval(function() {
   // Interestatal > US > estatal; si la vía no tiene número, se muestra un
   // letrero verde de calle con su tipo (AVE, BLVD, ST, RD…).
   const STATES_RE = /^(Alabama|Alaska|Arizona|Arkansas|California|Colorado|Connecticut|Delaware|Florida|Georgia|Hawaii|Idaho|Illinois|Indiana|Iowa|Kansas|Kentucky|Louisiana|Maine|Maryland|Massachusetts|Michigan|Minnesota|Mississippi|Missouri|Montana|Nebraska|Nevada|New Hampshire|New Jersey|New Mexico|New York|North Carolina|North Dakota|Ohio|Oklahoma|Oregon|Pennsylvania|Rhode Island|South Carolina|South Dakota|Tennessee|Texas|Utah|Vermont|Virginia|Washington|West Virginia|Wisconsin|Wyoming)\s+(\d+)/i;
+  // Escudos con la forma oficial MUTCD:
+  //  • Interestatal (M1-1): escudo azul con franja roja "INTERSTATE"
+  //  • US Route (M1-4): escudo blanco con borde negro sobre cuadro negro
+  //  • Ruta estatal (M1-5 genérico): círculo / óvalo blanco sobre cuadro negro
+  const FONT = "font-family=\"'Roboto Condensed','Arial Narrow','DM Sans',Arial,sans-serif\" font-weight=\"700\"";
+  function svgInterstate(num) {
+    const fs = num.length >= 3 ? 36 : 44;
+    return `<svg viewBox="0 0 100 104" width="44" height="46" style="display:block;filter:drop-shadow(0 2px 5px rgba(0,0,0,.6))">
+      <defs><clipPath id="isClipI"><path d="M50,15 C39,8 24,7 13,10 C12,36 10,58 22,77 C31,90 43,95 50,98 C57,95 69,90 78,77 C90,58 88,36 87,10 C76,7 61,8 50,15 Z"/></clipPath></defs>
+      <path d="M50,9 C38,1 20,0 6,5 C5,34 3,60 17,81 C28,96 43,101 50,104 C57,101 72,96 83,81 C97,60 95,34 94,5 C80,0 62,1 50,9 Z" fill="#fff"/>
+      <g clip-path="url(#isClipI)"><rect x="0" y="0" width="100" height="104" fill="#003F87"/><rect x="0" y="0" width="100" height="33" fill="#AF1E2D"/></g>
+      <text x="50" y="27" text-anchor="middle" fill="#fff" font-size="11" ${FONT} letter-spacing=".5">INTERSTATE</text>
+      <text x="50" y="72" text-anchor="middle" fill="#fff" font-size="${fs}" ${FONT}>${num}</text>
+    </svg>`;
+  }
+  function svgUS(num) {
+    const fs = num.length >= 3 ? 34 : 44;
+    return `<svg viewBox="0 0 100 100" width="44" height="44" style="display:block;filter:drop-shadow(0 2px 5px rgba(0,0,0,.6))">
+      <rect x="1" y="1" width="98" height="98" rx="8" fill="#000" stroke="#fff" stroke-width="2"/>
+      <path d="M16,9 H84 C85,16 86,22 82,28 C92,42 93,58 84,72 C75,85 61,88 50,95 C39,88 25,85 16,72 C7,58 8,42 18,28 C14,22 15,16 16,9 Z" fill="#fff"/>
+      <text x="50" y="66" text-anchor="middle" fill="#000" font-size="${fs}" ${FONT}>${num}</text>
+    </svg>`;
+  }
+  function svgState(num) {
+    const wide = num.length >= 3;
+    const fs = wide ? 32 : 42;
+    const shape = wide ? '<ellipse cx="50" cy="50" rx="45" ry="36" fill="#fff"/>' : '<circle cx="50" cy="50" r="40" fill="#fff"/>';
+    return `<svg viewBox="0 0 100 100" width="44" height="44" style="display:block;filter:drop-shadow(0 2px 5px rgba(0,0,0,.6))">
+      <rect x="1" y="1" width="98" height="98" rx="8" fill="#000" stroke="#fff" stroke-width="2"/>
+      ${shape}
+      <text x="50" y="${wide ? 61 : 64}" text-anchor="middle" fill="#000" font-size="${fs}" ${FONT}>${num}</text>
+    </svg>`;
+  }
   function shieldFor(name) {
-    if (!name || typeof _renderRoadShield !== 'function') return null;
-    let n = String(name).trim();
-    const st = n.match(STATES_RE);
-    if (st) n = 'SR ' + st[2];               // "Tennessee 8" → ruta estatal 8
-    try { return _renderRoadShield(n); } catch (e) { return null; }
+    if (!name) return null;
+    const n = String(name).trim();
+    let m = n.match(/^(?:Interstate\s+|I[-\s]?)(\d{1,3})\b/i);
+    if (m) return svgInterstate(m[1]);
+    m = n.match(/^U\.?S\.?[-\s]?(?:Route\s*|Highway\s*|Hwy\s*)?(\d{1,3})\b/i);
+    if (m) return svgUS(m[1]);
+    m = n.match(STATES_RE) ;
+    if (m) return svgState(m[2]);
+    m = n.match(/^(?:State\s+(?:Route|Road|Highway|Hwy)|SR|SH|AL|AK|AZ|AR|CA|CO|CT|DE|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY)[-\s]?(\d{1,3})\b(?!\s*(?:st|nd|rd|th|street|avenue|ave)\b)/i);
+    if (m) return svgState(m[1]);
+    return null;
   }
   function rank(name) {
     const n = String(name || '').trim();
