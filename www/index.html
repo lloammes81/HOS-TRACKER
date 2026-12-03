@@ -32777,8 +32777,7 @@ setInterval(function() {
   /* Brújula (rumbo del GPS) */
   #isCompass{display:flex;align-items:center;justify-content:center;}
   #isCompass svg{width:clamp(96px,28vw,124px);height:clamp(96px,28vw,124px);display:block;}
-  #isCompassDial{transition:transform .25s ease-out;transform-origin:60px 60px;}
-  #isCompassDial text{transition:transform .25s ease-out,fill .3s;transform-box:fill-box;transform-origin:center;
+  #isCompassDial text{transition:fill .3s;
     font-family:-apple-system,Helvetica,Arial,sans-serif;text-anchor:middle;dominant-baseline:central;}
   #isCompass .cl{font-size:15px;font-weight:800;fill:#cbd5e1;}
   #isCompass .cl.on{fill:#ffffff;}
@@ -33075,11 +33074,13 @@ setInterval(function() {
       const major = d % 30 === 0, [x1, y1] = pt(56, d), [x2, y2] = pt(major ? 48 : 52, d);
       mk('line', { x1, y1, x2, y2, stroke: d === 0 ? '#ef4444' : (major ? '#cbd5e1' : '#475569'), 'stroke-width': major ? 1.6 : 0.8, 'stroke-linecap': 'round' });
     }
-    for (let d = 0; d < 360; d += 30) { const [x, y] = pt(41, d); mk('text', { x, y, class: 'cn' }, d); }
+    // Atributos SVG (no solo CSS) para que Safari/iOS los dibuje siempre
+    const T = { 'text-anchor': 'middle', 'dominant-baseline': 'central' };
+    for (let d = 0; d < 360; d += 30) { const [x, y] = pt(41, d); mk('text', Object.assign({ x, y, class: 'cn' }, T), d); }
     [['isCmpN', 0, 'N'], ['isCmpE', 90, 'E'], ['isCmpS', 180, 'S'], ['isCmpW', 270, 'O']].forEach(([id, d, t]) => {
-      const [x, y] = pt(28, d); const e = mk('text', { x, y, id, class: 'cl' }, t); if (d === 0) e.style.fill = '#ef4444';
+      const [x, y] = pt(28, d); const e = mk('text', Object.assign({ x, y, id, class: 'cl' }, T), t); if (d === 0) e.style.fill = '#ef4444';
     });
-    [[45, 'NE'], [135, 'SE'], [225, 'SO'], [315, 'NO']].forEach(([d, t]) => { const [x, y] = pt(28, d); mk('text', { x, y, class: 'ci', 'data-ic': t }, t); });
+    [[45, 'NE'], [135, 'SE'], [225, 'SO'], [315, 'NO']].forEach(([d, t]) => { const [x, y] = pt(28, d); mk('text', Object.assign({ x, y, class: 'ci', 'data-ic': t }, T), t); });
   })();
 
   let cmpLat = null, cmpLon = null, cmpRot = null, cmpRaf = 0, cmpPending = null;
@@ -33097,8 +33098,13 @@ setInterval(function() {
       // Girar por el camino más corto (359° → 1° sin dar la vuelta entera)
       cmpRot = cmpRot == null ? hh : cmpRot + angDiff(hh, cmpRot);
       // El disco gira al revés del rumbo; cada texto se mantiene derecho
-      $('isCompassDial').style.transform = 'rotate(' + (-cmpRot) + 'deg)';
-      $('isCompassDial').querySelectorAll('text').forEach(t => { t.style.transform = 'rotate(' + cmpRot + 'deg)'; });
+      // Se usa el atributo transform de SVG (rotate(a cx cy)): en Safari/iOS
+      // el transform CSS con transform-box en <text> saca las letras del disco.
+      const r = Math.round(cmpRot * 10) / 10;
+      $('isCompassDial').setAttribute('transform', 'rotate(' + (-r) + ' 60 60)');
+      $('isCompassDial').querySelectorAll('text').forEach(t => {
+        t.setAttribute('transform', 'rotate(' + r + ' ' + t.getAttribute('x') + ' ' + t.getAttribute('y') + ')');
+      });
     });
   }
 
