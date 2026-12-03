@@ -25995,37 +25995,85 @@ async function scanELDDevices() {
   }
 }
 
+// Escaneo BLE real (requestLEScan). SOLO busca y lista: no se conecta, para
+// no quitarle la conexión a la app oficial del ELD (p. ej. Mondo).
+let _eldScanning = false;
 async function scanNativeBluetoothDevices() {
-  const BleClient = window.Capacitor.Plugins.BluetoothLe;
+  const Ble = window.Capacitor.Plugins.BluetoothLe;
   const deviceList = document.getElementById('eldDeviceList');
-
-  try {
-    const devices = await BleClient.getDevices({ allowDuplicates: true, services: [] });
-    if (!devices || !devices.devices || devices.devices.length === 0) {
-      deviceList.innerHTML = '<div style="text-align:center;color:var(--muted)">No se encontraron dispositivos ELD cercanos</div>';
-      return;
-    }
-
-    let html = '';
-    devices.devices.forEach(device => {
-      const name = device.name || 'Dispositivo desconocido';
-      const rssi = device.rssi ? ` (${device.rssi} dBm)` : '';
-      const safeId = (device.deviceId || '').replace(/'/g, "\\'");
-      const safeName = name.replace(/'/g, "\\'");
-      html += `
-        <div style="width:100%;padding:12px;background:rgba(14,165,233,.08);border:1px solid rgba(14,165,233,.2);border-radius:10px;cursor:pointer;transition:all .2s;display:flex;align-items:center;justify-content:space-between" onclick="connectELDDevice('${safeId}','${safeName}')">
-          <div>
-            <div style="font-size:13px;font-weight:700;color:var(--text)">${name}</div>
-            <div style="font-size:11px;color:var(--muted);margin-top:2px">ID: ${device.deviceId || 'N/A'}${rssi}</div>
-          </div>
-          <div style="font-size:16px">›</div>
+  const statusText = document.getElementById('eldBleStatusText');
+  const statusDot = document.getElementById('eldBleStatus');
+  const statusDetail = document.getElementById('eldBleStatusDetail');
+  if (_eldScanning) return;
+  _eldScanning = true;
+  const found = new Map();
+  const ELD_RE = /eld|mondo|pt[34]0|pacific|iosix|geometris|ecm|j1939|obd|blue.?fire|nexiq|vna|ptrack|truck|fleet/i;
+  const esc = t => String(t == null ? '' : t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const render = () => {
+    const list = [...found.values()].sort((a, b) =>
+      (b.likely - a.likely) || ((b.rssi || -999) - (a.rssi || -999)));
+    if (!list.length) { deviceList.innerHTML = '<div style="text-align:center">Buscando dispositivos Bluetooth…</div>'; return; }
+    deviceList.innerHTML = list.map(d => `
+      <div style="width:100%;padding:12px;background:${d.likely ? 'rgba(16,185,129,.10)' : 'rgba(14,165,233,.06)'};border:1px solid ${d.likely ? 'rgba(16,185,129,.35)' : 'rgba(14,165,233,.18)'};border-radius:10px">
+        <div style="display:flex;justify-content:space-between;gap:8px;align-items:center">
+          <div style="font-size:13px;font-weight:800;color:var(--text)">${esc(d.name || 'Sin nombre')}${d.likely ? ' <span style="font-size:10px;color:#10b981;font-weight:800">· POSIBLE ELD</span>' : ''}</div>
+          <div style="font-size:11px;color:var(--muted);white-space:nowrap">${d.rssi != null ? d.rssi + ' dBm' : ''}</div>
         </div>
-      `;
+        <div style="font-size:10.5px;color:var(--muted);margin-top:4px;word-break:break-all;line-height:1.5">
+          ID: ${esc(d.id)}${d.mfr ? `<br>Fabricante: ${esc(d.mfr)}` : ''}${d.uuids ? `<br>Servicios: ${esc(d.uuids)}` : ''}
+        </div>
+      </div>`).join('') +
+      `<div style="font-size:11px;color:var(--muted);text-align:center;margin-top:4px">${list.length} dispositivo${list.length !== 1 ? 's' : ''} · solo búsqueda, no se conecta</div>`;
+  };
+  let listener = null;
+  try {
+    await Ble.initialize({ androidNeverForLocation: false });
+    try {
+      const en = await Ble.isEnabled();
+      if (en && en.value === false) {
+        deviceList.innerHTML = '<div style="text-align:center;color:#ef4444">Bluetooth está apagado. Enciéndelo en Ajustes.</div>';
+        statusText.textContent = 'Bluetooth apagado'; statusDot.style.background = '#ef4444';
+        return;
+      }
+    } catch (e) {}
+    statusDetail.textContent = 'Buscando 15 s. No se conecta a nada: tu app del ELD sigue funcionando normal.';
+    render();
+    listener = await Ble.addListener('onScanResult', r => {
+      const dev = (r && r.device) || {};
+      const id = dev.deviceId; if (!id) return;
+      const name = r.localName || dev.name || '';
+      const mfrKeys = r.manufacturerData ? Object.keys(r.manufacturerData) : [];
+      const prev = found.get(id) || {};
+      found.set(id, {
+        id, name: name || prev.name || '',
+        rssi: r.rssi != null ? r.rssi : prev.rssi,
+        uuids: (r.uuids && r.uuids.length) ? r.uuids.join(', ') : prev.uuids,
+        mfr: mfrKeys.length ? mfrKeys.map(k => '0x' + Number(k).toString(16).toUpperCase().padStart(4, '0')).join(', ') : prev.mfr,
+        likely: ELD_RE.test(name || prev.name || '') ? 1 : 0
+      });
+      render();
     });
-    deviceList.innerHTML = html;
-  } catch(err) {
+    await Ble.requestLEScan({ allowDuplicates: false });
+    await new Promise(res => setTimeout(res, 15000));
+  } catch (err) {
     console.error('Native Bluetooth scan error:', err);
-    deviceList.innerHTML = '<div style="text-align:center;color:#ef4444">Error al acceder a Bluetooth</div>';
+    deviceList.innerHTML = '<div style="text-align:center;color:#ef4444">Error al acceder a Bluetooth. Revisa el permiso de Bluetooth de la app en Ajustes.</div>';
+    statusText.textContent = 'Error'; statusDot.style.background = '#ef4444';
+    return;
+  } finally {
+    try { await Ble.stopLEScan(); } catch (e) {}
+    try { if (listener && listener.remove) await listener.remove(); } catch (e) {}
+    _eldScanning = false;
+  }
+  if (!found.size) {
+    deviceList.innerHTML = '<div style="text-align:center;color:var(--muted)">No se encontraron dispositivos Bluetooth cercanos</div>';
+    statusText.textContent = 'Sin resultados'; statusDot.style.background = '#94a3b8';
+  } else {
+    render();
+    const n = [...found.values()].filter(d => d.likely).length;
+    statusText.textContent = n ? `${n} posible${n !== 1 ? 's' : ''} ELD` : 'Búsqueda terminada';
+    statusDot.style.background = n ? '#10b981' : '#94a3b8';
+    statusDetail.textContent = 'Toma captura de esta lista: con el nombre, fabricante y servicios identificamos el módulo de tu ELD.';
   }
 }
 
