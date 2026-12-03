@@ -10440,7 +10440,27 @@ function playNotifSound(type) {
   } catch {}
 }
 
+// ── No repetir la misma notificación automática en 10 min ──────────────────
+// Mismo tipo + título + texto → no vuelve a salir ni a sonar en 10 min.
+// Si el chofer acaba de tocar la pantalla (respuesta a algo que hizo, p. ej.
+// PIN incorrecto), se muestra siempre.
+const TOAST_REPEAT_MS = 10 * 60 * 1000;
+const _toastSeen = new Map();
+let _lastUserGestureTs = 0;
+['pointerdown', 'keydown'].forEach(t => document.addEventListener(t, () => { _lastUserGestureTs = Date.now(); }, { capture: true, passive: true }));
+function _toastIsRepeat(type, title, msg) {
+  const now = Date.now();
+  if (now - _lastUserGestureTs < 1500) return false;
+  const k = type + '|' + title + '|' + (msg || '');
+  const last = _toastSeen.get(k);
+  if (last && now - last < TOAST_REPEAT_MS) return true;
+  _toastSeen.set(k, now);
+  if (_toastSeen.size > 200) for (const [kk, ts] of _toastSeen) if (now - ts >= TOAST_REPEAT_MS) _toastSeen.delete(kk);
+  return false;
+}
+
 function showToast(type, icon, title, msg, autoDismiss = 6000) {
+  if (_toastIsRepeat(type, title, msg)) return false;
   const el = document.getElementById('safetyToast');
   el.className = `safety-toast ${type}`;
   document.getElementById('toastIcon').textContent  = icon;
@@ -12988,7 +13008,9 @@ function checkSpeedLimit(gpsSpeed) {
         const _h = buildTruckIconHTML(truckTo?.heading ?? truckFrom?.heading ?? 0, true);
         fmGpsMarker.setIcon(L.divIcon({ className: '', html: _h, iconAnchor: [0, 0], iconSize: [1, 1] }));
       }
-      if (toast) {
+      // Aviso de exceso: máximo uno cada 10 min
+      if (toast && Date.now() - (window._lastOverspeedToastTs || 0) >= 10 * 60 * 1000) {
+        window._lastOverspeedToastTs = Date.now();
         toast.classList.add('show');
         toast.textContent = `🚨 ${gpsSpeed} mph — Límite: ${limit} mph`;
         vibrate([200,100,200]);
@@ -22256,7 +22278,8 @@ function _renderNotifPanel() {
 // Intercept showToast to capture important notifications into bell
 const _origShowToast = showToast;
 showToast = function(type, icon, title, msg, autoDismiss) {
-  _origShowToast.apply(this, arguments);
+  if (_origShowToast.apply(this, arguments) === false) return false;   // repetida: no guardar
+
   // Only capture warning/danger/success toasts (skip pure info)
   if (type === 'danger' || type === 'warning' || type === 'success') {
     addNotif(type, icon, title, msg || '');
@@ -33267,6 +33290,7 @@ setInterval(function() {
       const _origToast = window.showToast;
       window.showToast = function (type, icon, title, msg, autoDismiss) {
         const r = _origToast.apply(this, arguments);
+        if (r === false) return r;   // notificación repetida: no mostrar
         try { showAlert(type, icon, title, msg, autoDismiss); } catch (e) {}
         return r;
       };
