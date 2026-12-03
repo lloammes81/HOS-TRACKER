@@ -25975,7 +25975,7 @@ async function scanELDDevices() {
   try {
     // Check if Bluetooth is available
     if (!navigator.bluetooth && !window.Capacitor?.Plugins?.BluetoothLe) {
-      deviceList.innerHTML = '<div style="text-align:center;color:#ef4444">Bluetooth no disponible en este dispositivo</div>';
+      deviceList.innerHTML = '<div style="text-align:center;color:#ef4444;line-height:1.5">Bluetooth no disponible aquí.<br><span style="color:var(--muted);font-size:12px">En iPhone la búsqueda solo funciona en la app instalada (recompilada), no en Safari.</span></div>';
       statusText.textContent = 'No disponible';
       statusDot.style.background = '#ef4444';
       return;
@@ -26025,9 +26025,16 @@ async function scanNativeBluetoothDevices() {
       </div>`).join('') +
       `<div style="font-size:11px;color:var(--muted);text-align:center;margin-top:4px">${list.length} dispositivo${list.length !== 1 ? 's' : ''} · solo búsqueda, no se conecta</div>`;
   };
-  let listener = null;
+  let listener = null, tick = null;
+  const scanBtn = document.getElementById('eldScanBtn');
+  const btnTxt = scanBtn ? scanBtn.innerHTML : '';
+  // Si el plugin no responde, no quedarse colgado sin avisar
+  const withTimeout = (pr, ms, what) => Promise.race([pr, new Promise((_, rej) => setTimeout(() => rej(new Error(what + ': sin respuesta')), ms))]);
   try {
-    await Ble.initialize({ androidNeverForLocation: false });
+    if (scanBtn) { scanBtn.disabled = true; scanBtn.style.opacity = '.7'; scanBtn.textContent = '⏳ Iniciando Bluetooth…'; }
+    statusText.textContent = 'Iniciando Bluetooth…';
+    deviceList.innerHTML = '<div style="text-align:center">Iniciando Bluetooth… (si iOS pide permiso, acéptalo)</div>';
+    await withTimeout(Ble.initialize({ androidNeverForLocation: false }), 20000, 'Bluetooth');
     try {
       const en = await Ble.isEnabled();
       if (en && en.value === false) {
@@ -26038,7 +26045,7 @@ async function scanNativeBluetoothDevices() {
     } catch (e) {}
     statusDetail.textContent = 'Buscando 15 s. No se conecta a nada: tu app del ELD sigue funcionando normal.';
     render();
-    listener = await Ble.addListener('onScanResult', r => {
+    listener = await withTimeout(Ble.addListener('onScanResult', r => {
       const dev = (r && r.device) || {};
       const id = dev.deviceId; if (!id) return;
       const name = r.localName || dev.name || '';
@@ -26052,15 +26059,22 @@ async function scanNativeBluetoothDevices() {
         likely: ELD_RE.test(name || prev.name || '') ? 1 : 0
       });
       render();
-    });
-    await Ble.requestLEScan({ allowDuplicates: false });
+    }), 8000, 'Escucha');
+    await withTimeout(Ble.requestLEScan({ allowDuplicates: false }), 8000, 'Escaneo');
+    statusText.textContent = 'Buscando…';
+    let left = 15;
+    if (scanBtn) scanBtn.textContent = `🔍 Buscando… ${left}s`;
+    tick = setInterval(() => { left--; if (scanBtn && left > 0) scanBtn.textContent = `🔍 Buscando… ${left}s`; }, 1000);
     await new Promise(res => setTimeout(res, 15000));
   } catch (err) {
     console.error('Native Bluetooth scan error:', err);
-    deviceList.innerHTML = '<div style="text-align:center;color:#ef4444">Error al acceder a Bluetooth. Revisa el permiso de Bluetooth de la app en Ajustes.</div>';
+    const msg = (err && (err.message || err.errorMessage)) || String(err);
+    deviceList.innerHTML = `<div style="text-align:center;color:#ef4444;line-height:1.5">No se pudo buscar.<br><span style="color:var(--muted);font-size:12px">${esc(msg)}<br>Revisa en Ajustes del iPhone → HOS Tracker → Bluetooth (activado).</span></div>`;
     statusText.textContent = 'Error'; statusDot.style.background = '#ef4444';
     return;
   } finally {
+    clearInterval(tick);
+    if (scanBtn) { scanBtn.disabled = false; scanBtn.style.opacity = ''; scanBtn.innerHTML = btnTxt; }
     try { await Ble.stopLEScan(); } catch (e) {}
     try { if (listener && listener.remove) await listener.remove(); } catch (e) {}
     _eldScanning = false;
