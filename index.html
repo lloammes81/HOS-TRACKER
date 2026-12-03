@@ -32775,14 +32775,15 @@ setInterval(function() {
   #isTop .live i{width:7px;height:7px;border-radius:50%;background:#10b981;box-shadow:0 0 8px #10b981;}
   #isClock{font-variant-numeric:tabular-nums;color:#e5e7eb;}
   /* Brújula (rumbo del GPS) */
-  #isCompass{display:flex;align-items:center;justify-content:center;}
-  #isCompass svg{width:clamp(96px,28vw,124px);height:clamp(96px,28vw,124px);display:block;}
+  /* Media rosa de los vientos detrás del aro del velocímetro */
+  #isGauge{margin-top:calc(min(78vw,340px) * .12);}  /* espacio para la media rosa */
+  #isGauge #isRose{inset:auto;left:-8%;top:-12%;width:116%;height:66%;overflow:visible;}
   #isCompassDial text{transition:fill .3s;
     font-family:-apple-system,Helvetica,Arial,sans-serif;text-anchor:middle;dominant-baseline:central;}
-  #isCompass .cl{font-size:15px;font-weight:800;fill:#cbd5e1;}
-  #isCompass .cl.on{fill:#ffffff;}
-  #isCompass .ci{font-size:7.5px;font-weight:700;fill:#8b95a7;}
-  #isCompass .cn{font-size:7px;font-weight:600;fill:#64748b;}
+  #isRose .cl{font-size:12px;font-weight:800;fill:#cbd5e1;}
+  #isRose .cl.on{fill:#ffffff;}
+  #isRose .ci{font-size:7px;font-weight:700;fill:#8b95a7;}
+  #isRose .cn{font-size:6.5px;font-weight:600;fill:#64748b;}
   #isLoc{display:flex;align-items:center;justify-content:center;gap:12px;max-width:100%;}
   #isShield:empty{display:none;}
   #isShield svg{width:44px;height:auto;display:block;}
@@ -32818,20 +32819,19 @@ setInterval(function() {
     <div id="isShield"></div>
     <div id="isLocTxt"><div id="isRoad">—</div><div id="isCity"></div></div>
   </div>
-  <span id="isCompass" aria-label="Compass">
-      <svg viewBox="0 0 120 120" aria-hidden="true">
-        <circle cx="60" cy="60" r="58" fill="rgba(13,19,32,.9)" stroke="#3b4a63" stroke-width="2"/>
+  <div id="isGauge">
+    <!-- Media rosa de los vientos (gira con el rumbo), asomando detrás del aro -->
+    <svg id="isRose" viewBox="-16 -24 232 132" aria-label="Compass">
+      <defs><clipPath id="isRoseClip"><rect x="-16" y="-24" width="232" height="132"/></clipPath></defs>
+      <g clip-path="url(#isRoseClip)">
+        <circle cx="100" cy="100" r="105.5" fill="none" stroke="rgba(13,19,32,.9)" stroke-width="21"/>
+        <circle cx="100" cy="100" r="116" fill="none" stroke="#3b4a63" stroke-width="1.5"/>
         <!-- Disco que gira (rayitas, grados y letras se generan en el script) -->
         <g id="isCompassDial"></g>
-        <!-- Marca fija arriba = hacia donde apunta el teléfono / va el camión -->
-        <path d="M60 0 L64.5 9 L55.5 9 Z" fill="#10b981"/>
-        <line x1="60" y1="9" x2="60" y2="20" stroke="#10b981" stroke-width="2.5" stroke-linecap="round"/>
-        <line x1="52" y1="60" x2="68" y2="60" stroke="#475569" stroke-width="1"/>
-        <line x1="60" y1="52" x2="60" y2="68" stroke="#475569" stroke-width="1"/>
-        <circle cx="60" cy="60" r="2" fill="#e5e7eb"/>
-      </svg>
-  </span>
-  <div id="isGauge">
+      </g>
+      <!-- Marca fija arriba = hacia donde apunta el teléfono / va el camión -->
+      <path d="M100 -14 L94.5 -23.5 L105.5 -23.5 Z" fill="#10b981"/>
+    </svg>
     <svg viewBox="0 0 200 200" aria-hidden="true">
       <circle cx="100" cy="100" r="88" fill="none" stroke="#1c2537" stroke-width="10" stroke-linecap="round"
               stroke-dasharray="414.69 552.92" transform="rotate(135 100 100)"/>
@@ -33069,18 +33069,18 @@ setInterval(function() {
   (function buildDial() {
     const NS = 'http://www.w3.org/2000/svg', g = $('isCompassDial');
     const mk = (tag, at, txt) => { const e = document.createElementNS(NS, tag); for (const k in at) e.setAttribute(k, at[k]); if (txt != null) e.textContent = txt; g.appendChild(e); return e; };
-    const pt = (r, d) => [60 + r * Math.sin(d * Math.PI / 180), 60 - r * Math.cos(d * Math.PI / 180)];
+    const pt = (r, d) => [100 + r * Math.sin(d * Math.PI / 180), 100 - r * Math.cos(d * Math.PI / 180)];
     for (let d = 0; d < 360; d += 5) {
-      const major = d % 30 === 0, [x1, y1] = pt(56, d), [x2, y2] = pt(major ? 48 : 52, d);
+      const major = d % 30 === 0, [x1, y1] = pt(115, d), [x2, y2] = pt(major ? 108 : 111.5, d);
       mk('line', { x1, y1, x2, y2, stroke: d === 0 ? '#ef4444' : (major ? '#cbd5e1' : '#475569'), 'stroke-width': major ? 1.6 : 0.8, 'stroke-linecap': 'round' });
     }
     // Atributos SVG (no solo CSS) para que Safari/iOS los dibuje siempre
     const T = { 'text-anchor': 'middle', 'dominant-baseline': 'central' };
-    for (let d = 0; d < 360; d += 30) { const [x, y] = pt(41, d); mk('text', Object.assign({ x, y, class: 'cn' }, T), d); }
+    for (let d = 30; d < 360; d += 30) { if (d % 90) { const [x, y] = pt(101, d); mk('text', Object.assign({ x, y, class: 'cn' }, T), d); } }
     [['isCmpN', 0, 'N'], ['isCmpE', 90, 'E'], ['isCmpS', 180, 'S'], ['isCmpW', 270, 'O']].forEach(([id, d, t]) => {
-      const [x, y] = pt(28, d); const e = mk('text', Object.assign({ x, y, id, class: 'cl' }, T), t); if (d === 0) e.style.fill = '#ef4444';
+      const [x, y] = pt(101, d); const e = mk('text', Object.assign({ x, y, id, class: 'cl' }, T), t); if (d === 0) e.style.fill = '#ef4444';
     });
-    [[45, 'NE'], [135, 'SE'], [225, 'SO'], [315, 'NO']].forEach(([d, t]) => { const [x, y] = pt(28, d); mk('text', Object.assign({ x, y, class: 'ci', 'data-ic': t }, T), t); });
+    [[45, 'NE'], [135, 'SE'], [225, 'SO'], [315, 'NO']].forEach(([d, t]) => { const [x, y] = pt(101, d); mk('text', Object.assign({ x, y, class: 'ci', 'data-ic': t }, T), t); });
   })();
 
   let cmpLat = null, cmpLon = null, cmpRot = null, cmpRaf = 0, cmpPending = null;
@@ -33101,7 +33101,7 @@ setInterval(function() {
       // Se usa el atributo transform de SVG (rotate(a cx cy)): en Safari/iOS
       // el transform CSS con transform-box en <text> saca las letras del disco.
       const r = Math.round(cmpRot * 10) / 10;
-      $('isCompassDial').setAttribute('transform', 'rotate(' + (-r) + ' 60 60)');
+      $('isCompassDial').setAttribute('transform', 'rotate(' + (-r) + ' 100 100)');
       $('isCompassDial').querySelectorAll('text').forEach(t => {
         t.setAttribute('transform', 'rotate(' + r + ' ' + t.getAttribute('x') + ' ' + t.getAttribute('y') + ')');
       });
