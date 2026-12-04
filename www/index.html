@@ -32808,6 +32808,32 @@ setInterval(function() {
   #isTrucks span{display:block;border:2px solid #000;border-radius:4px;font-size:12px;font-weight:800;letter-spacing:1.5px;padding:2px 12px;}
   #idleSpeedo.over #isSign{box-shadow:0 0 0 3px #ef4444,0 0 28px rgba(239,68,68,.55);}
   #isBottom{display:flex;align-items:center;justify-content:center;gap:clamp(18px,7vw,40px);width:100%;}
+  /* Panel de ruta (solo con destino): ruta, horas y próxima parada */
+  #isRoute{display:none;width:100%;max-width:420px;text-align:left;background:rgba(15,23,42,.72);border:1px solid rgba(255,255,255,.08);
+    border-radius:18px;padding:12px 14px;box-shadow:0 10px 28px rgba(0,0,0,.45);}
+  #idleSpeedo.has-route #isRoute{display:block;}
+  #idleSpeedo.has-route #isGauge{width:min(66vw,300px,34vh);}
+  #idleSpeedo.has-route #isSpeed{font-size:clamp(56px,16vw,88px);}
+  #isRoute, #isRoute *{font-family:'DM Sans',Arial,sans-serif !important;text-transform:none !important;letter-spacing:0;}
+  #idleSpeedo.has-route #isBottom{zoom:.82;}
+  @media (max-height:700px){ #idleSpeedo.has-route #isHint{display:none;} #idleSpeedo.has-route #isBottom{zoom:.74;} }
+  #idleSpeedo.has-route #isGauge{margin-top:calc(min(66vw,300px,34vh) * .12);}
+  #isRoute .rh{display:flex;align-items:baseline;justify-content:space-between;gap:10px;}
+  #isRoute .rd{font-size:18px;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;}
+  #isRoute .re{font-size:13px;font-weight:700;color:#10b981;white-space:nowrap;}
+  #isRoute .rb{height:7px;border-radius:5px;background:rgba(148,163,184,.25);margin:8px 0 5px;overflow:hidden;}
+  #isRoute .rb > div{height:100%;width:0;border-radius:5px;background:linear-gradient(90deg,#10b981,#3b82f6);transition:width 1s ease;}
+  #isRoute .rm{font-size:12px;font-weight:600;color:#94a3b8;}
+  #isRoute .rc{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px;}
+  #isRoute .ch{background:rgba(30,41,59,.85);border-radius:12px;padding:8px 8px 7px;min-width:0;}
+  #isRoute .ch .l{font-size:9.5px;font-weight:800;letter-spacing:.6px;color:#94a3b8;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  #isRoute .ch .v{font-size:15px;font-weight:800;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  #isRoute .ch .s{font-size:10.5px;font-weight:600;color:#94a3b8;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  #isRoute .ch.warn .v{color:#f59e0b;} #isRoute .ch.bad .v{color:#ef4444;}
+  body:not(.dark) #isRoute{background:#fff !important;border-color:#e4e9f0 !important;box-shadow:0 8px 24px rgba(15,23,42,.16) !important;color:#0f172a !important;}
+  body:not(.dark) #isRoute .ch{background:#f1f5f9 !important;}
+  body:not(.dark) #isRoute .rd, body:not(.dark) #isRoute .ch .v{color:#0f172a;}
+  body:not(.dark) #isRoute .rm, body:not(.dark) #isRoute .ch .l, body:not(.dark) #isRoute .ch .s{color:#64748b !important;}
   #isHint{font-size:11px;font-weight:600;letter-spacing:3px;color:#4b5563;}
   /* Tablets: velocímetro más grande */
   @media (min-width: 700px) and (min-height: 1000px){ #isLoc,#isGauge,#isBottom{zoom:1.35;} }
@@ -32842,6 +32868,16 @@ setInterval(function() {
       <g id="isTicks"></g>
     </svg>
     <div id="isGaugeTxt"><div id="isSpeed">0</div><div id="isUnit">MPH</div><div id="isOverTag">SLOW DOWN</div></div>
+  </div>
+  <div id="isRoute">
+    <div class="rh"><div class="rd" id="isRDest">--</div><div class="re" id="isREta"></div></div>
+    <div class="rb"><div id="isRFill"></div></div>
+    <div class="rm" id="isRRem"></div>
+    <div class="rc">
+      <div class="ch" id="isRCDrive"><div class="l">⏱️ Manejo</div><div class="v" id="isRDrive">--</div><div class="s">disponible</div></div>
+      <div class="ch" id="isRCShift"><div class="l">🕐 Turno 14 h</div><div class="v" id="isRShift">--</div><div class="s">restante</div></div>
+      <div class="ch"><div class="l" id="isRStopL">☕ Próx. parada</div><div class="v" id="isRStop">--</div><div class="s" id="isRStopS"></div></div>
+    </div>
   </div>
   <div id="isBottom">
     <div id="isSignWrap">
@@ -33261,6 +33297,49 @@ setInterval(function() {
     }
   } catch (e) {}
 
+  // Panel de ruta: solo lee datos que la app ya calcula (destino, millas,
+  // ETA, horas del tracker y paradas programadas).
+  function renderRoute() {
+    const has = typeof destination !== 'undefined' && destination && destination.name;
+    el.classList.toggle('has-route', !!has);
+    if (!has) return;
+    const set = (id, v) => { const e = $(id); if (e) e.textContent = v; };
+    const txt = id => { const e = $(id); return e ? (e.textContent || '').trim() : ''; };
+    const fmtH = h => { const t = Math.max(0, Math.round(h * 60)); return Math.floor(t / 60) + 'h ' + String(t % 60).padStart(2, '0') + 'm'; };
+    const fmtT = d => { try { return new Date(d).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).toUpperCase(); } catch (e) { return ''; } };
+    set('isRDest', '🏁 ' + destination.name.split(',').slice(0, 2).join(',').trim());
+    let rem = (typeof window._dashRemainingMi === 'number' && window._dashRemainingMi > 0) ? window._dashRemainingMi
+            : (typeof routeDistance === 'number' ? routeDistance : 0);
+    // Llegada: misma cuenta que el tablero (velocidad actual o 55 mph promedio)
+    const spd = (typeof fmCurrentSpeed !== 'undefined' && fmCurrentSpeed > 5) ? fmCurrentSpeed : 55;
+    set('isREta', rem > 0 ? 'Llega ' + fmtT(Date.now() + rem / spd * 3600000) : '');
+    const fw = ($('hosMaxProgFill') && $('hosMaxProgFill').style.width) || '0%';
+    $('isRFill').style.width = fw;
+    set('isRRem', rem > 0 ? Math.round(rem).toLocaleString() + ' mi restantes · ' + parseInt(fw, 10) + '%' : 'Calculando ruta…');
+    try {
+      const dl = window._hosTracker ? window._hosTracker.driveLeft() : null;
+      set('isRDrive', dl != null ? fmtH(dl) : '--');
+      const c = $('isRCDrive'); c.classList.toggle('bad', dl != null && dl < 1); c.classList.toggle('warn', dl != null && dl >= 1 && dl < 2);
+    } catch (e) {}
+    const sh = txt('dash14hTime'), sm = txt('dash14hMin');
+    const shH = parseInt(sh, 10);
+    set('isRShift', sh ? (isNaN(shH) ? sh : shH + 'h ' + (sm || '00').padStart(2, '0') + 'm') : '--');
+    const cs = $('isRCShift'); if (cs && !isNaN(shH)) { cs.classList.toggle('bad', shH < 1); cs.classList.toggle('warn', shH >= 1 && shH < 2); }
+    let stop = null;
+    try {
+      const names = { break30: ['☕', 'Pausa 30 min'], rest: ['😴', 'Descanso 10 h'], reset: ['🔄', 'Reinicio 34 h'], fuel: ['⛽', 'Combustible'] };
+      const now = Date.now();
+      for (const x of (Array.isArray(schedule) ? schedule : [])) {
+        if (!names[x.type]) continue;
+        const t = x.start ? new Date(x.start).getTime() : 0;
+        if (t > now) { stop = [names[x.type], t]; break; }
+      }
+    } catch (e) {}
+    set('isRStopL', (stop ? stop[0][0] : '📍') + ' Próx. parada');
+    set('isRStop', stop ? stop[0][1] : 'Ninguna');
+    set('isRStopS', stop ? 'a las ' + fmtT(stop[1]) : 'en esta ruta');
+  }
+
   function show() {
     if (el.classList.contains('show') || document.hidden) return;
     // No tapar la navegación activa: ya tiene su propio velocímetro
@@ -33271,8 +33350,8 @@ setInterval(function() {
     $('isCompassDial').querySelectorAll('[data-ic]').forEach(t => { t.textContent = isEs() ? t.dataset.ic : t.dataset.ic.replace('O', 'W'); });
     sensorStart();
     el.classList.add('show');
-    renderNotifs();
-    tickClock(); clockTimer = setInterval(() => { tickClock(); renderNotifs(); }, 10000);
+    renderNotifs(); try { renderRoute(); } catch (e) {}
+    tickClock(); clockTimer = setInterval(() => { tickClock(); renderNotifs(); try { renderRoute(); } catch (e) {} }, 10000);
     render(typeof fmCurrentSpeed !== 'undefined' ? fmCurrentSpeed : 0);
     if (window.HOSGps) {
       unsub = window.HOSGps.onFix(onFix);
@@ -34009,7 +34088,7 @@ body:not(.dark) .card, body:not(.dark) .tool-inline-card, body:not(.dark) .sett-
    Solo actúa en modo claro y guarda los valores originales para restaurarlos
    al volver al modo oscuro. */
 (function(){
-  const SKIP = '.leaflet-container, #hosMapWrap, #lfTop, .tab-bar, svg, canvas, video, img, script, style';
+  const SKIP = '.leaflet-container, #hosMapWrap, #lfTop, .tab-bar, #isRoute, svg, canvas, video, img, script, style';
   const touched = new Set();
   const isLight = () => !document.body.classList.contains('dark');
   const parse = c => { const m = c && c.match(/rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?/);
