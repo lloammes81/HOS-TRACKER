@@ -33358,6 +33358,7 @@ setInterval(function() {
   .lf-pin-icon { width:0 !important; height:0 !important; }
   .lf-pin-wrap { position:absolute; left:0; top:0; width:0; height:0; pointer-events:none; }
   .lf-cone {
+    transition:transform .9s cubic-bezier(.22,1,.36,1);
     position:absolute; left:-45px; top:0; width:90px; height:190px; transform-origin:45px 0;
     background:linear-gradient(to bottom, rgba(16,185,129,.75), rgba(16,185,129,.05));
     clip-path:polygon(38% 0, 62% 0, 100% 100%, 0 100%); display:none;
@@ -33514,14 +33515,38 @@ setInterval(function() {
       '<div class="lf-pin"><div class="lf-pin-img">' + photoHtml() + '</div></div>' +
       '<div class="lf-bubble"><span style="font-size:18px">📍</span><span><small></small><b></b></span></div></div>';
   }
+  // Desliza el pin entre posiciones GPS en lugar de saltar (estilo Waze)
+  let glideRaf = null;
+  function glidePin(to){
+    const from = pin.getLatLng();
+    const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!from || reduce || (from.lat === to.lat && from.lng === to.lng)) { pin.setLatLng(to); return; }
+    // Saltos grandes (p. ej. primera ubicación) van directo
+    if (Math.abs(from.lat - to.lat) > 0.05 || Math.abs(from.lng - to.lng) > 0.05) { pin.setLatLng(to); return; }
+    cancelAnimationFrame(glideRaf);
+    const t0 = performance.now(), D = 1100;
+    const p = pin;
+    const step = now => {
+      const k = Math.min(1, (now - t0) / D), e = 1 - Math.pow(1 - k, 3);
+      if (p !== pin) return;
+      p.setLatLng([from.lat + (to.lat - from.lat) * e, from.lng + (to.lng - from.lng) * e]);
+      if (k < 1) glideRaf = requestAnimationFrame(step);
+    };
+    glideRaf = requestAnimationFrame(step);
+  }
   function updatePin(){
     if (!pin || typeof hosMinimapTruck === 'undefined' || !hosMinimapTruck) return;
-    try { pin.setLatLng(hosMinimapTruck.getLatLng()); } catch(e){}
+    try { glidePin(hosMinimapTruck.getLatLng()); } catch(e){}
     const el = pin.getElement && pin.getElement(); if (!el) return;
     const cone = el.querySelector('.lf-cone'), bub = el.querySelector('.lf-bubble');
     const h = heading();
     if (cone){
-      if (h != null && isMoving()) { cone.style.display = 'block'; cone.style.transform = 'rotate(' + (h + 180) + 'deg)'; }
+      if (h != null && isMoving()) {
+        // Giro suave: tomar siempre el camino más corto (sin dar la vuelta completa)
+        const tgt = h + 180, prev = (cone._ang == null) ? tgt : cone._ang;
+        cone._ang = prev + ((((tgt - prev) % 360) + 540) % 360 - 180);
+        cone.style.display = 'block'; cone.style.transform = 'rotate(' + cone._ang + 'deg)';
+      }
       else cone.style.display = 'none';
     }
     const st = stoppedText();
@@ -33814,6 +33839,89 @@ setInterval(function() {
   if (typeof updateHosDashMinimap === 'function') {
     const _origUpd = updateHosDashMinimap;
     window.updateHosDashMinimap = function(){ const r = _origUpd.apply(this, arguments); if (pin) updatePin(); return r; };
+  }
+})();
+</script>
+<style id="wzAnimStyle">
+/* ══════════════════════════════════════════════════════════
+   ANIMACIONES ESTILO WAZE — rebotes y entradas con resorte
+══════════════════════════════════════════════════════════ */
+@keyframes wzPop { 0% { scale:.3; opacity:0; } 60% { scale:1.08; opacity:1; } 80% { scale:.97; } 100% { scale:1; } }
+@keyframes wzWiggle { 0%,100% { rotate:0deg; } 25% { rotate:-12deg; } 50% { rotate:10deg; } 75% { rotate:-5deg; } }
+.lf-bubble { transform-origin:center bottom; animation:wzPop .55s cubic-bezier(.34,1.56,.64,1) both; }
+.safety-toast { transition:transform .55s cubic-bezier(.34,1.56,.64,1), opacity .25s !important; }
+.safety-toast.show .toast-icon { animation:wzWiggle .6s ease .15s both; }
+#stateBanner { transition:all .55s cubic-bezier(.34,1.56,.64,1) !important; }
+@media (prefers-reduced-motion: reduce) {
+  .lf-bubble, .safety-toast.show .toast-icon { animation:none !important; }
+}
+</style>
+<script>
+(function(){
+  const reduce = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const SPRING = 'cubic-bezier(.34,1.56,.64,1)';
+  const ok = el => el && el.animate && !reduce();
+
+  // ── 1. Botones con rebote al tocar ──
+  const TARGET = 'button, .tab-btn, .lf-fab, .sett-row, [onclick], [role="button"]';
+  let pressed = null;
+  function amount(el){
+    const r = el.getBoundingClientRect();
+    if (r.width > innerWidth * .9 && r.height > innerHeight * .5) return 0;   // velos de pantalla completa
+    return r.width * r.height > 40000 ? .97 : r.width > 120 ? .95 : .88;
+  }
+  document.addEventListener('pointerdown', e => {
+    const el = e.target.closest && e.target.closest(TARGET);
+    if (!ok(el) || el.closest('.leaflet-container .leaflet-pane') || el.disabled) return;
+    const a = amount(el); if (!a) return;
+    pressed = el; el._wzA = a;
+    el.animate([{ scale: 1 }, { scale: a }], { duration: 90, easing: 'ease-out', fill: 'forwards' });
+  }, { passive: true, capture: true });
+  const release = () => {
+    const el = pressed; pressed = null; if (!el) return;
+    const a = el._wzA || .92;
+    el.getAnimations && el.getAnimations().forEach(an => { try { if (an.effect && an.effect.getKeyframes().some(k => 'scale' in k)) an.cancel(); } catch(_){} });
+    el.animate([{ scale: a }, { scale: 1 + (1 - a) * .6 }, { scale: 1 - (1 - a) * .25 }, { scale: 1 }],
+      { duration: 420, easing: 'ease-out' });
+  };
+  document.addEventListener('pointerup', release, { passive: true, capture: true });
+  document.addEventListener('pointercancel', release, { passive: true, capture: true });
+
+  // ── 2. Tarjetas que entran deslizando con rebote ──
+  function cascade(els, from){
+    let i = 0;
+    els.forEach(el => {
+      if (!ok(el) || el.offsetParent === null) return;
+      const r = el.getBoundingClientRect(); if (r.top > innerHeight || r.height < 8) return;
+      el.animate([{ translate: from, opacity: 0 }, { translate: '0 0', opacity: 1 }],
+        { duration: 520, delay: Math.min(i++, 8) * 55, easing: SPRING, fill: 'backwards' });
+    });
+  }
+  function enterPage(tab){
+    const pg = document.getElementById('page-' + tab); if (!pg) return;
+    const c = pg.querySelector('.container') || pg;
+    let kids = [...c.children];
+    // En Planear Ruta las tarjetas están un nivel más adentro
+    if (kids.length === 1) kids = [...kids[0].children];
+    cascade(kids, '0 22px');
+  }
+  if (typeof switchTab === 'function') {
+    const _sw = switchTab;
+    window.switchTab = function(tab){ const prev = typeof currentTab !== 'undefined' ? currentTab : null; const r = _sw.apply(this, arguments); if (tab !== prev) enterPage(tab); return r; };
+  }
+  // Tablero: tarjeta de arriba baja, panel sube, botones hacen pop
+  function enterDash(){
+    const top = document.getElementById('lfTop'), sheet = document.getElementById('lfSheet');
+    if (ok(top)) top.animate([{ translate: '0 -140%', opacity: 0 }, { translate: '0 0', opacity: 1 }], { duration: 650, easing: SPRING, fill: 'backwards' });
+    if (ok(sheet)) sheet.animate([{ translate: '0 100%' }, { translate: '0 0' }], { duration: 650, delay: 80, easing: SPRING, fill: 'backwards' });
+    document.querySelectorAll('#hosMapWrap .lf-fab, #hosMapWrap.map-max #dashSpeedPanel button, #hosMinimapStyleBtn').forEach((b, i) => {
+      if (ok(b)) b.animate([{ scale: 0, opacity: 0 }, { scale: 1, opacity: 1 }], { duration: 500, delay: 200 + i * 70, easing: SPRING, fill: 'backwards' });
+    });
+    if (sheet) cascade([...sheet.querySelectorAll('.lf-btns, .lf-card')], '0 26px');
+  }
+  if (typeof showHosDashboard === 'function') {
+    const _sh = showHosDashboard;
+    window.showHosDashboard = function(){ const r = _sh.apply(this, arguments); setTimeout(enterDash, 460); return r; };
   }
 })();
 </script>
