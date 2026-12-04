@@ -9702,7 +9702,7 @@ window.addEventListener('unhandledrejection', function(ev){ window._hosLogErr(ev
 <!-- ══ HOS POPUP 1: Horas diarias disponibles ══ -->
 <div class="hos-popup-overlay" id="hosPopup1">
   <div class="hos-popup-card">
-    <div class="hos-popup-step">Paso 1 de 2</div>
+    <div class="hos-popup-step"></div>
     <div class="hos-popup-icon">🕐</div>
     <div class="hos-popup-title">¿Cuántas horas de manejo tienes disponibles hoy?</div>
     <div class="hos-popup-sub">
@@ -27412,11 +27412,11 @@ window._hosAutoRecalc = false;
       badge.innerHTML = `💾 Ciclo guardado: <strong>${saved.weeklyHrsRemaining} hrs restantes</strong> (${pct}% del ciclo 70h)<br><small style="color:#64748b">Solo ingresa tus horas diarias — el ciclo se usa automáticamente</small>`;
       badge.style.display = 'block';
       const stepEl = document.querySelector('#hosPopup1 .hos-popup-step');
-      if (stepEl) stepEl.textContent = 'Paso 1 de 2';
+      if (stepEl) stepEl.textContent = '';
     } else {
       if (badge) badge.style.display = 'none';
       const stepEl = document.querySelector('#hosPopup1 .hos-popup-step');
-      if (stepEl) stepEl.textContent = 'Paso 1 de 2';
+      if (stepEl) stepEl.textContent = '';
     }
     const overlay = document.getElementById('hosPopup1');
     const inp = document.getElementById('hosStep1Input');
@@ -27477,15 +27477,12 @@ window._hosAutoRecalc = false;
 
     document.getElementById('dailyHoursInput').value = val;
     document.getElementById('hosPopup1').classList.remove('active');
+    // Solo se piden las horas de manejo: el ciclo se toma del guardado o del anillo CICLO, y se calcula directo
     const saved = _hosLoadCycleState();
-    if (saved) {
-      document.getElementById('hoursInput').value = saved.weeklyHrsRemaining;
-      const stepEl = document.querySelector('#hosPopup3 .hos-popup-step');
-      if (stepEl) stepEl.textContent = 'Paso 2 de 2 — Resumen';
-      _hosOpenPopup3();
-    } else {
-      _hosOpenPopup2();
-    }
+    const tCycle = window._hosTracker?.cycleLeft?.();
+    document.getElementById('hoursInput').value = saved ? saved.weeklyHrsRemaining
+      : (tCycle != null && tCycle >= 0) ? Math.max(1, Math.min(70, Math.round(tCycle))) : 70;
+    window._hosStep3Confirm();
   };
 
   // ── Popup de llegada ────────────────────────────────
