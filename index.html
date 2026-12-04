@@ -33312,6 +33312,319 @@ setInterval(function() {
 })();
 </script>
 <script>
+/* ══ Estilo "mapa de ruta activa" (pantalla completa del mapa del tablero) ══
+   Mapa claro, tu foto como pin con cono de dirección y burbuja de tiempo detenido,
+   botones blancos flotantes y panel inferior con tarjetas. Solo visual: lee los
+   datos que la app ya calcula, no cambia la lógica de rutas ni horas. */
+(function(){
+  const css = `
+  #hosMapWrap.map-max { background:#e9edf1 !important; }
+  #hosMapWrap.map-max #hosMaxProgressOverlay { display:none !important; }
+  #hosMapWrap.map-max #hosMapDragHandle > div { background:rgba(15,23,42,.28) !important; }
+  /* Botones flotantes blancos */
+  #hosMapWrap.map-max #hosMapBackBtn,
+  #hosMapWrap.map-max #hosMinimapStyleBtn,
+  #hosMapWrap .lf-fab {
+    background:#fff !important; color:#0f172a !important;
+    border:none !important; box-shadow:0 6px 18px rgba(15,23,42,.18),0 1px 3px rgba(15,23,42,.12) !important;
+  }
+  #hosMapWrap.map-max #hosMapBackBtn { width:48px !important; height:48px !important; }
+  #hosMapWrap.map-max #hosMinimapStyleBtn { width:48px !important; height:48px !important; }
+  #hosMapWrap.map-max #dashSpeedPanel button {
+    background:#fff !important; color:#ef4444 !important; border:2px solid #fee2e2 !important;
+    width:48px !important; height:48px !important;
+    box-shadow:0 6px 18px rgba(15,23,42,.18),0 1px 3px rgba(15,23,42,.12) !important;
+  }
+  #hosMapWrap.map-max #hosCityBar {
+    background:#fff !important; border:none !important; backdrop-filter:none !important;
+    box-shadow:0 6px 18px rgba(15,23,42,.16) !important; padding:8px 16px 8px 12px !important;
+  }
+  #hosMapWrap.map-max #hosCityBar * { color:#0f172a !important; }
+  #hosMapWrap.map-max #hosCityBar .hcb-dot { background:#10b981 !important; }
+  /* La brújula de Leaflet tapaba el botón de regresar: bajarla debajo de los botones */
+  #hosMapWrap.map-max .leaflet-top.leaflet-left { top:calc(196px + env(safe-area-inset-top,0px)) !important; }
+  #hosMapWrap .lf-fabs { display:none; }
+  #hosMapWrap.map-max .lf-fabs {
+    display:flex; flex-direction:column; gap:12px; position:absolute; left:12px;
+    top:calc(70px + env(safe-area-inset-top,0px)); z-index:1000;
+  }
+  #hosMapWrap .lf-fab {
+    width:48px; height:48px; border-radius:50%; display:flex; align-items:center; justify-content:center;
+    cursor:pointer; padding:0; position:relative; -webkit-tap-highlight-color:transparent; touch-action:manipulation;
+  }
+  #hosMapWrap .lf-fab svg { width:24px; height:24px; }
+  #hosMapWrap .lf-fab .lf-badge {
+    position:absolute; top:-4px; right:-4px; min-width:20px; height:20px; border-radius:10px; padding:0 5px;
+    background:#10b981; color:#fff; font:800 11px 'DM Sans',sans-serif; display:none; align-items:center; justify-content:center;
+    border:2px solid #fff;
+  }
+  /* Pin con foto */
+  .lf-pin-icon { width:0 !important; height:0 !important; }
+  .lf-pin-wrap { position:absolute; left:0; top:0; width:0; height:0; pointer-events:none; }
+  .lf-cone {
+    position:absolute; left:-45px; top:0; width:90px; height:190px; transform-origin:45px 0;
+    background:linear-gradient(to bottom, rgba(16,185,129,.75), rgba(16,185,129,.05));
+    clip-path:polygon(38% 0, 62% 0, 100% 100%, 0 100%); display:none;
+  }
+  .lf-pin {
+    position:absolute; left:-33px; bottom:10px; width:66px; height:66px; border-radius:50%;
+    background:#fff; padding:4px; box-sizing:border-box;
+    box-shadow:0 8px 22px rgba(15,23,42,.28);
+  }
+  .lf-pin::after {
+    content:''; position:absolute; left:50%; bottom:-9px; transform:translateX(-50%);
+    border-left:9px solid transparent; border-right:9px solid transparent; border-top:11px solid #fff;
+  }
+  .lf-pin-img { width:100%; height:100%; border-radius:50%; overflow:hidden; background:#0f172a;
+    display:flex; align-items:center; justify-content:center; font-size:28px; }
+  .lf-pin-img img { width:100%; height:100%; object-fit:cover; display:block; }
+  .lf-dot { position:absolute; left:-6px; top:-6px; width:12px; height:12px; border-radius:50%;
+    background:#10b981; border:2px solid #fff; box-shadow:0 0 0 4px rgba(16,185,129,.25); }
+  .lf-bubble {
+    position:absolute; left:26px; bottom:62px; background:#fff; border-radius:16px; padding:6px 12px 6px 8px;
+    box-shadow:0 6px 18px rgba(15,23,42,.18); display:none; align-items:center; gap:6px; white-space:nowrap;
+    font:600 13px/1.15 'DM Sans',sans-serif; color:#0f172a;
+  }
+  .lf-bubble b { display:block; font-size:15px; font-weight:800; }
+  .lf-bubble small { display:block; font-size:11px; color:#64748b; font-weight:600; }
+  /* Panel inferior */
+  #lfSheet { display:none; }
+  #hosMapWrap.map-max #lfSheet {
+    display:block; position:absolute; left:0; right:0; bottom:0; z-index:1002;
+    background:#f8fafc; border-radius:26px 26px 0 0; box-shadow:0 -8px 30px rgba(15,23,42,.18);
+    padding:10px 14px calc(14px + env(safe-area-inset-bottom,0px)); font-family:'DM Sans',sans-serif; color:#0f172a;
+    max-height:205px; overflow:hidden; transition:max-height .32s cubic-bezier(.4,0,.2,1);
+  }
+  #hosMapWrap.map-max #lfSheet.open { max-height:70vh; }
+  #lfSheet .lf-handle { width:44px; height:5px; border-radius:3px; background:#cbd5e1; margin:0 auto 10px; }
+  #lfSheet .lf-head { display:flex; align-items:center; justify-content:space-between; gap:8px; cursor:pointer; }
+  #lfSheet .lf-title { font-size:20px; font-weight:800; letter-spacing:-.3px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #lfSheet .lf-sub { font-size:12px; color:#64748b; font-weight:600; }
+  #lfSheet .lf-bar { height:8px; border-radius:6px; background:#e2e8f0; margin:10px 0 4px; overflow:hidden; }
+  #lfSheet .lf-bar > div { height:100%; width:0; border-radius:6px; background:linear-gradient(90deg,#10b981,#3b82f6); transition:width 1s ease; }
+  #lfSheet .lf-meta { display:flex; justify-content:space-between; font-size:12px; color:#64748b; font-weight:600; margin-bottom:10px; }
+  #lfSheet .lf-card {
+    background:#fff; border-radius:18px; padding:12px 14px; display:flex; align-items:center; gap:12px;
+    box-shadow:0 2px 10px rgba(15,23,42,.07); margin-bottom:10px;
+  }
+  #lfSheet .lf-ico { width:44px; height:44px; border-radius:14px; display:flex; align-items:center; justify-content:center; font-size:22px; flex-shrink:0; }
+  #lfSheet .lf-card-t { font-size:12px; color:#64748b; font-weight:700; text-transform:uppercase; letter-spacing:.5px; }
+  #lfSheet .lf-card-v { font-size:17px; font-weight:800; color:#0f172a; line-height:1.25; }
+  #lfSheet .lf-card-s { font-size:13px; font-weight:700; color:#10b981; }
+  #lfSheet .lf-chev { margin-left:auto; color:#94a3b8; font-size:18px; transition:transform .3s; }
+  #lfSheet.open .lf-chev { transform:rotate(180deg); }
+  `;
+  const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
+
+  const $ = id => document.getElementById(id);
+  const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const ICON = {
+    gear:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
+    mail:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m3 7 9 6 9-6"/></svg>'
+  };
+
+  let pin = null, sheet = null, fabs = null, lightTile = null, prevTile = null, tick = null;
+  let stopSince = null, wasMoving = null;
+
+  function photoHtml(){
+    let ph = null;
+    try {
+      const cu = (typeof currentUser !== 'undefined' && currentUser) || null;
+      const ps = JSON.parse(localStorage.getItem('hos_driver_profile') || '{}');
+      ph = (cu && cu.photoData) || ps.photo || (typeof driverProfile !== 'undefined' && driverProfile && driverProfile.photo) || localStorage.getItem('hos_profile_photo') || null;
+    } catch(e){}
+    if (ph) return '<img src="' + esc(ph) + '" alt="">';
+    let em = '🚛';
+    try { if (typeof TRUCK_EMOJIS !== 'undefined' && driverProfile && driverProfile.truckType) em = TRUCK_EMOJIS[driverProfile.truckType] || '🚛'; } catch(e){}
+    return em;
+  }
+  function isMoving(){ return (typeof fmVehicleMoving !== 'undefined' && fmVehicleMoving) || (typeof fmCurrentSpeed !== 'undefined' && fmCurrentSpeed > 5); }
+  function heading(){ return (typeof fmLastHeading !== 'undefined' && fmLastHeading != null && fmLastHeading >= 0) ? fmLastHeading : null; }
+  function stoppedText(){
+    const mv = isMoving();
+    if (mv) { stopSince = null; wasMoving = true; return null; }
+    const ls = parseInt(localStorage.getItem('hos_stop_start') || '0', 10) || 0;
+    if (ls) stopSince = ls; else if (!stopSince) stopSince = Date.now();
+    wasMoving = false;
+    const min = Math.max(0, Math.floor((Date.now() - stopSince) / 60000));
+    if (min < 1) return ['Detenido', 'justo ahora'];
+    if (min < 60) return ['Aquí hace', min + ' min'];
+    return ['Aquí hace', Math.floor(min/60) + ' h ' + (min % 60) + ' min'];
+  }
+
+  function pinHtml(){
+    return '<div class="lf-pin-wrap"><div class="lf-cone"></div><div class="lf-dot"></div>' +
+      '<div class="lf-pin"><div class="lf-pin-img">' + photoHtml() + '</div></div>' +
+      '<div class="lf-bubble"><span style="font-size:18px">📍</span><span><small></small><b></b></span></div></div>';
+  }
+  function updatePin(){
+    if (!pin || typeof hosMinimapTruck === 'undefined' || !hosMinimapTruck) return;
+    try { pin.setLatLng(hosMinimapTruck.getLatLng()); } catch(e){}
+    const el = pin.getElement && pin.getElement(); if (!el) return;
+    const cone = el.querySelector('.lf-cone'), bub = el.querySelector('.lf-bubble');
+    const h = heading();
+    if (cone){
+      if (h != null && isMoving()) { cone.style.display = 'block'; cone.style.transform = 'rotate(' + (h + 180) + 'deg)'; }
+      else cone.style.display = 'none';
+    }
+    const st = stoppedText();
+    if (bub){
+      if (st) { bub.style.display = 'flex'; bub.querySelector('small').textContent = st[0]; bub.querySelector('b').textContent = st[1]; }
+      else bub.style.display = 'none';
+    }
+  }
+
+  function txt(id){ const e = $(id); return e ? (e.textContent || '').trim() : ''; }
+  function fmtH(h){ const t = Math.max(0, Math.round(h * 60)); return Math.floor(t/60) + ' h ' + String(t % 60).padStart(2,'0') + ' min'; }
+  function fmtT(d){ try { return new Date(d).toLocaleTimeString([], {hour:'numeric', minute:'2-digit'}).toUpperCase(); } catch(e){ return ''; } }
+  function nextStop(){
+    try {
+      const sc = (typeof schedule !== 'undefined' && Array.isArray(schedule)) ? schedule : [];
+      const now = Date.now();
+      const names = { break30:'Pausa de 30 min', rest:'Descanso de 10 h', reset:'Reinicio de 34 h', fuel:'Combustible' };
+      for (const s of sc) {
+        if (!names[s.type]) continue;
+        const t = s.start ? new Date(s.start).getTime() : 0;
+        if (t > now) return [names[s.type], fmtT(t)];
+      }
+    } catch(e){}
+    return null;
+  }
+  function buildSheet(wrap){
+    sheet = document.createElement('div'); sheet.id = 'lfSheet';
+    sheet.innerHTML =
+      '<div class="lf-handle"></div>' +
+      '<div class="lf-head"><div style="min-width:0"><div class="lf-title" id="lfDest">--</div>' +
+      '<div class="lf-sub" id="lfFrom">--</div></div><div class="lf-chev">⌃</div></div>' +
+      '<div class="lf-bar"><div id="lfFill"></div></div>' +
+      '<div class="lf-meta"><span id="lfRem">--</span><span id="lfEta">--</span></div>' +
+      '<div class="lf-card"><div class="lf-ico" style="background:#dcfce7">🏁</div><div><div class="lf-card-t">Llegada estimada</div>' +
+        '<div class="lf-card-v" id="lfArr">--</div><div class="lf-card-s" id="lfArrSub"></div></div></div>' +
+      '<div class="lf-card"><div class="lf-ico" style="background:#dbeafe">⏱️</div><div><div class="lf-card-t">Horas de manejo disponibles</div>' +
+        '<div class="lf-card-v" id="lfDrive">--</div><div class="lf-card-s" id="lfDriveSub">Máximo 11 h por día</div></div></div>' +
+      '<div class="lf-card"><div class="lf-ico" style="background:#fef3c7">☕</div><div><div class="lf-card-t">Próxima parada</div>' +
+        '<div class="lf-card-v" id="lfStop">--</div><div class="lf-card-s" id="lfStopSub"></div></div></div>';
+    // Que los toques en el panel no activen el doble toque del mapa
+    ['touchstart','touchend','touchmove','dblclick','click','mousedown'].forEach(ev =>
+      sheet.addEventListener(ev, e => e.stopPropagation(), { passive: true }));
+    // Abrir / cerrar el panel: toque en el encabezado o deslizar
+    const toggle = () => sheet.classList.toggle('open');
+    sheet.querySelector('.lf-head').addEventListener('click', toggle);
+    sheet.querySelector('.lf-handle').addEventListener('click', toggle);
+    let y0 = null;
+    sheet.addEventListener('touchstart', e => { y0 = e.touches[0].clientY; }, { passive: true });
+    sheet.addEventListener('touchend', e => {
+      if (y0 == null) return; const dy = e.changedTouches[0].clientY - y0; y0 = null;
+      if (dy < -30) sheet.classList.add('open'); else if (dy > 30) sheet.classList.remove('open');
+    }, { passive: true });
+    wrap.appendChild(sheet);
+  }
+  function updateSheet(){
+    if (!sheet) return;
+    const set = (id, v) => { const e = $(id); if (e) e.textContent = v; };
+    const dest = txt('hosMaxDestLbl'), orig = txt('hosMaxOriginLbl');
+    const cap = s => s && s !== '--' ? s.charAt(0) + s.slice(1).toLowerCase() : s;
+    set('lfDest', dest && dest !== '--' ? (typeof destination !== 'undefined' && destination && destination.name ? destination.name.split(',').slice(0,2).join(',').trim() : cap(dest)) : 'Sin destino');
+    set('lfFrom', orig && orig !== '--' ? 'Desde ' + (typeof origin !== 'undefined' && origin && origin.name ? origin.name.split(',')[0] : cap(orig)) : '');
+    const f = $('hosMaxProgFill'); const fill = $('lfFill'); if (f && fill) fill.style.width = f.style.width || '0%';
+    const rem = txt('hosMaxRemLbl'); set('lfRem', rem && rem !== '--' ? rem.replace(' MI', ' mi restantes').replace(' · ', ' · ') : '--');
+    const eta = txt('hosMaxEtaLbl').replace(/^ETA\s*/, ''); set('lfEta', eta && eta !== '--:--' ? 'Llegada ' + eta : '');
+    set('lfArr', eta && eta !== '--:--' ? eta : '--');
+    let arrSub = '';
+    try { if (typeof arrivalTime !== 'undefined' && arrivalTime) arrSub = 'Plan: ' + new Date(arrivalTime).toLocaleDateString('es', {weekday:'short', day:'numeric', month:'short'}) + ' · ' + fmtT(arrivalTime); } catch(e){}
+    set('lfArrSub', arrSub);
+    try { const dl = window._hosTracker ? window._hosTracker.driveLeft() : null; set('lfDrive', dl != null ? fmtH(dl) : '--'); } catch(e){}
+    const ns = nextStop();
+    set('lfStop', ns ? ns[0] : 'Sin paradas programadas'); set('lfStopSub', ns ? 'A las ' + ns[1] : '');
+  }
+
+  function buildFabs(wrap){
+    fabs = document.createElement('div'); fabs.className = 'lf-fabs';
+    fabs.innerHTML =
+      '<button class="lf-fab" id="lfFabSettings" aria-label="Ajustes">' + ICON.gear + '</button>' +
+      '<button class="lf-fab" id="lfFabMsgs" aria-label="Mensajes">' + ICON.mail + '<span class="lf-badge" id="lfMsgBadge"></span></button>';
+    ['touchstart','touchend','dblclick'].forEach(ev => fabs.addEventListener(ev, e => e.stopPropagation(), { passive: true }));
+    fabs.querySelector('#lfFabSettings').addEventListener('click', e => {
+      e.stopPropagation();
+      try { _hosCloseMap(); } catch(x){}
+      setTimeout(() => { try { hideHosDashboard(); } catch(x){} try { switchTab('settings'); } catch(x){} }, 340);
+    });
+    fabs.querySelector('#lfFabMsgs').addEventListener('click', e => {
+      e.stopPropagation();
+      try { _hosCloseMap(); } catch(x){}
+      setTimeout(() => { try { openNotifPanel(); } catch(x){} }, 340);
+    });
+    wrap.appendChild(fabs);
+  }
+  function updateBadge(){
+    const src = $('notifBellBadge'), b = $('lfMsgBadge'); if (!b) return;
+    const n = src ? (src.textContent || '').trim() : '';
+    const visible = src && n && n !== '0' && getComputedStyle(src).display !== 'none';
+    b.textContent = n; b.style.display = visible ? 'flex' : 'none';
+  }
+
+  function onMax(){
+    const wrap = $('hosMapWrap'); if (!wrap || typeof hosMinimapInst === 'undefined' || !hosMinimapInst) return;
+    if (!sheet) buildSheet(wrap);
+    if (!fabs) buildFabs(wrap);
+    // Mapa claro mientras el mapa está en pantalla completa
+    try {
+      if (!lightTile && typeof _mkTile === 'function' && ['dark','midnight'].includes(currentMapStyle)) {
+        prevTile = hosMinimapTileLayer;
+        lightTile = _mkTile('streets').addTo(hosMinimapInst); lightTile.bringToBack();
+        hosMinimapTileLayer = lightTile;
+        if (prevTile) lightTile.once('load', () => { try { hosMinimapInst.removeLayer(prevTile); } catch(e){} });
+      }
+    } catch(e){}
+    // Pin con foto en lugar del marcador del camión
+    try {
+      if (!pin && typeof hosMinimapTruck !== 'undefined' && hosMinimapTruck) {
+        pin = L.marker(hosMinimapTruck.getLatLng(), { icon: L.divIcon({ className:'lf-pin-icon', html: pinHtml(), iconSize:[0,0], iconAnchor:[0,0] }), zIndexOffset: 2000, interactive:false }).addTo(hosMinimapInst);
+        hosMinimapTruck.setOpacity(0);
+      }
+    } catch(e){}
+    // Centrar en tu posición con zoom de calle (el mapa pequeño puede quedar en zoom máximo)
+    try {
+      hosMinimapInst.invalidateSize();
+      const ll = hosMinimapTruck.getLatLng();
+      hosMinimapInst.setView(ll, 15, { animate: false });
+      // Dejar el pin un poco arriba del centro para que no lo tape el panel
+      hosMinimapInst.panBy([0, Math.round(hosMinimapInst.getSize().y * 0.12)], { animate: false });
+    } catch(e){}
+    updatePin(); updateSheet(); updateBadge();
+    clearInterval(tick); tick = setInterval(() => { updatePin(); updateSheet(); updateBadge(); }, 2000);
+  }
+  function onClose(){
+    clearInterval(tick); tick = null;
+    if (sheet) sheet.classList.remove('open');
+    try { if (pin) { hosMinimapInst.removeLayer(pin); pin = null; } } catch(e){}
+    try { if (typeof hosMinimapTruck !== 'undefined' && hosMinimapTruck) hosMinimapTruck.setOpacity(1); } catch(e){}
+    // Volver al estilo de mapa del usuario (si no lo cambió mientras tanto)
+    try {
+      if (lightTile && hosMinimapTileLayer === lightTile) {
+        const back = _mkTile(currentMapStyle).addTo(hosMinimapInst); back.bringToBack();
+        hosMinimapTileLayer = back;
+        const old = lightTile; back.once('load', () => { try { hosMinimapInst.removeLayer(old); } catch(e){} });
+      }
+    } catch(e){}
+    lightTile = null; prevTile = null;
+  }
+
+  if (typeof _hosMaxMap === 'function') {
+    const _origMax = _hosMaxMap;
+    window._hosMaxMap = function(){ const was = _hosMapMaximized; const r = _origMax.apply(this, arguments); if (!was && _hosMapMaximized) setTimeout(onMax, 380); return r; };
+  }
+  if (typeof _hosCloseMap === 'function') {
+    const _origClose = _hosCloseMap;
+    window._hosCloseMap = function(){ if (_hosMapMaximized) onClose(); return _origClose.apply(this, arguments); };
+  }
+  if (typeof updateHosDashMinimap === 'function') {
+    const _origUpd = updateHosDashMinimap;
+    window.updateHosDashMinimap = function(){ const r = _origUpd.apply(this, arguments); if (pin) updatePin(); return r; };
+  }
+})();
+</script>
+<script>
 /* ── Traducción al español de textos fijos que estaban solo en inglés ──
    Se aplica cuando el idioma es Español; al volver a English se restaura el texto original. */
 (function(){
