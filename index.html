@@ -17906,10 +17906,6 @@ function _fmCheckResumeRoute() {
     if (closedSecs > 60 && closedSecs < 39600) {
       fmDriveSeconds += closedSecs;
       if (window._hosTracker?.reportMoving) window._hosTracker.reportMoving(false, 0);
-      setTimeout(() => showToast('info', '🕐',
-        isEs ? 'Tiempo de manejo restaurado' : 'Drive time restored',
-        isEs ? `+${closedLbl} agregados (app estuvo cerrada)` : `+${closedLbl} added while app was closed`,
-        5000), 1500);
     }
     _fmRestoreRoute(saved);
   };
@@ -33381,7 +33377,7 @@ setInterval(function() {
   .lf-dot { position:absolute; left:-6px; top:-6px; width:12px; height:12px; border-radius:50%;
     background:#10b981; border:2px solid #fff; box-shadow:0 0 0 4px rgba(16,185,129,.25); }
   .lf-bubble {
-    position:absolute; left:26px; bottom:62px; background:#fff; border-radius:16px; padding:6px 12px 6px 8px;
+    position:absolute; left:0; transform:translateX(-50%); bottom:88px; background:#fff; border-radius:16px; padding:6px 12px 6px 8px;
     box-shadow:0 6px 18px rgba(15,23,42,.18); display:none; align-items:center; gap:6px; white-space:nowrap;
     font:600 13px/1.15 'DM Sans',sans-serif; color:#0f172a;
   }
@@ -33390,7 +33386,7 @@ setInterval(function() {
   /* Panel inferior */
   #lfSheet { display:none; }
   #hosMapWrap.map-max #lfSheet {
-    display:block; position:absolute; left:0; right:0; bottom:0; z-index:1002;
+    display:block; position:absolute; left:0; right:0; bottom:0; z-index:10001;
     background:#f8fafc; border-radius:26px 26px 0 0; box-shadow:0 -8px 30px rgba(15,23,42,.18);
     padding:10px 14px calc(14px + env(safe-area-inset-bottom,0px)); font-family:'DM Sans',sans-serif; color:#0f172a;
     max-height:205px; overflow:hidden; transition:max-height .32s cubic-bezier(.4,0,.2,1);
@@ -33412,6 +33408,48 @@ setInterval(function() {
   #lfSheet .lf-card-v { font-size:17px; font-weight:800; color:#0f172a; line-height:1.25; }
   #lfSheet .lf-card-s { font-size:13px; font-weight:700; color:#10b981; }
   #lfSheet .lf-chev { margin-left:auto; color:#94a3b8; font-size:18px; transition:transform .3s; }
+  /* ── Tablero = mapa completo ── */
+  #hosDashScreen.lf-dash { background:#e9edf1 !important; }
+  #hosDashScreen.lf-dash > .lf-hide { display:none !important; }
+  #hosDashScreen.lf-dash #hosMapWrap.map-max { z-index:1 !important; }
+  #hosDashScreen.lf-dash #hosMapBackBtn,
+  #hosDashScreen.lf-dash #hosMapDragHandle,
+  #hosDashScreen.lf-dash #hosCityBar { display:none !important; }
+  #hosDashScreen.lf-dash #hosMapWrap.map-max #dashSpeedPanel { top:calc(var(--lfTop,120px) + 10px) !important; }
+  #hosDashScreen.lf-dash #hosMapWrap.map-max #hosMinimapStyleBtn { top:calc(var(--lfTop,120px) + 232px) !important; }
+  #hosDashScreen.lf-dash #hosMapWrap.map-max .lf-fabs { top:calc(var(--lfTop,120px) + 10px) !important; }
+  #hosDashScreen.lf-dash #hosMapWrap.map-max .leaflet-top.leaflet-left { top:calc(var(--lfTop,120px) + 190px) !important; }
+  #hosDashScreen.lf-dash #hosMapWrap.map-max #hosMaxNavBanner { top:calc(var(--lfTop,120px) + 10px) !important; }
+  #lfTop { display:none; }
+  #hosDashScreen.lf-dash #lfTop {
+    display:block; position:absolute; left:10px; right:10px; top:calc(8px + env(safe-area-inset-top,0px)); z-index:10002;
+    background:#fff; border-radius:22px; box-shadow:0 8px 24px rgba(15,23,42,.16); padding:10px 12px 10px;
+    font-family:'DM Sans',sans-serif; color:#0f172a;
+  }
+  #lfTop .lf-row { display:flex; align-items:center; gap:10px; }
+  #lfTop .lf-back { width:38px; height:38px; border-radius:50%; border:none; background:#f1f5f9; color:#0f172a;
+    font-size:20px; display:flex; align-items:center; justify-content:center; cursor:pointer; flex-shrink:0; }
+  #lfTop .lf-city { flex:1; min-width:0; text-align:center; }
+  #lfTop .lf-city b { display:block; font-size:16px; font-weight:800; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #lfTop .lf-status { font-size:11px; font-weight:800; letter-spacing:1.5px; text-transform:uppercase; }
+  #lfTop .lf-rings { display:flex; justify-content:space-around; align-items:flex-end; margin-top:8px; }
+  #lfTop .lf-ring { display:flex; flex-direction:column; align-items:center; gap:3px; }
+  #lfTop .lf-ring-c { position:relative; }
+  #lfTop .lf-ring-c svg { display:block; transform:rotate(-90deg); }
+  #lfTop .lf-ring-v { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; line-height:1; }
+  #lfTop .lf-ring-v b { font-family:'Bebas Neue',sans-serif; font-size:24px; font-weight:400; letter-spacing:.5px; color:#0f172a; }
+  #lfTop .lf-ring.big .lf-ring-v b { font-size:30px; }
+  #lfTop .lf-ring-v small { font-size:10px; font-weight:700; color:#64748b; margin-top:1px; }
+  #lfTop .lf-ring-l { font-size:10px; font-weight:800; letter-spacing:1.5px; color:#64748b; text-transform:uppercase; }
+  #lfTop .lf-viol { margin-top:8px; background:#f1f5f9; border-radius:12px; padding:6px 10px; font-size:12px; font-weight:700;
+    color:#334155; display:flex; align-items:center; gap:6px; }
+  #lfTop .lf-viol b { color:#0f172a; font-weight:800; }
+  #lfSheet .lf-btns { display:flex; gap:10px; margin:2px 0 10px; }
+  #lfSheet .lf-btn { flex:1; border:none; border-radius:16px; padding:13px 10px; font:800 15px 'DM Sans',sans-serif; cursor:pointer; }
+  #lfSheet .lf-btn.go { background:#10b981; color:#fff; box-shadow:0 6px 16px rgba(16,185,129,.35); }
+  #lfSheet .lf-btn.cancel { background:#fff; color:#ef4444; border:2px solid #fee2e2; flex:0 0 38%; }
+  #lfSheet .lf-rules { display:grid; grid-template-columns:1fr 1fr; gap:6px 12px; font-size:13px; color:#334155; line-height:1.3; }
+  #lfSheet .lf-rules b { font-weight:800; }
   #lfSheet.open .lf-chev { transform:rotate(180deg); }
   `;
   const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
@@ -33610,13 +33648,149 @@ setInterval(function() {
     lightTile = null; prevTile = null;
   }
 
+  /* ══ Tablero como mapa completo ══ */
+  let lfDash = false, topBar = null, topTick = null;
+  const ring = (cls, size, label, ids) => {
+    const r = size / 2 - 5, c = 2 * Math.PI * r;
+    return '<div class="lf-ring ' + cls + '"><div class="lf-ring-c" style="width:' + size + 'px;height:' + size + 'px">' +
+      '<svg width="' + size + '" height="' + size + '"><circle cx="' + size/2 + '" cy="' + size/2 + '" r="' + r + '" fill="none" stroke="#e2e8f0" stroke-width="6"/>' +
+      '<circle id="' + ids + 'Arc" cx="' + size/2 + '" cy="' + size/2 + '" r="' + r + '" fill="none" stroke="#10b981" stroke-width="6" stroke-linecap="round" stroke-dasharray="0 ' + c.toFixed(1) + '" data-c="' + c.toFixed(1) + '"/></svg>' +
+      '<div class="lf-ring-v"><b id="' + ids + 'Val">--</b><small id="' + ids + 'Min"></small></div></div>' +
+      '<div class="lf-ring-l">' + label + '</div></div>';
+  };
+  function buildTop(wrap){
+    topBar = document.createElement('div'); topBar.id = 'lfTop';
+    topBar.innerHTML =
+      '<div class="lf-row"><button class="lf-back" id="lfBack" aria-label="Regresar">‹</button>' +
+      '<div class="lf-city"><b id="lfCity">--</b><span class="lf-status" id="lfStatus"></span></div>' +
+      '<button class="lf-back" id="lfReport" aria-label="Reportar">⚠️</button></div>' +
+      '<div class="lf-rings">' + ring('', 64, 'Turno', 'lfR1') + ring('big', 80, 'Disponible', 'lfR2') + ring('', 64, 'Manejado', 'lfR3') + '</div>' +
+      '<div class="lf-viol" id="lfViol" style="display:none">⏱️ <span id="lfViolTxt"></span></div>';
+    ['touchstart','touchend','dblclick'].forEach(ev => topBar.addEventListener(ev, e => e.stopPropagation(), { passive: true }));
+    topBar.querySelector('#lfBack').addEventListener('click', e => { e.stopPropagation(); try { backToMainFromDash(); } catch(x){} });
+    topBar.querySelector('#lfReport').addEventListener('click', e => { e.stopPropagation(); try { openReportPopup(); } catch(x){} });
+    wrap.appendChild(topBar);
+  }
+  function mirrorRing(ids, arcId, valId, minId){
+    const a = $(arcId), v = $(valId), m = $(minId);
+    const arc = $(ids + 'Arc');
+    if (arc && a) {
+      const da = (a.getAttribute('stroke-dasharray') || '').split(/[ ,]+/).map(Number);
+      const frac = (da.length >= 2 && da[1] > 0) ? Math.max(0, Math.min(1, da[0] / da[1])) : 0;
+      const c = parseFloat(arc.dataset.c);
+      arc.setAttribute('stroke-dasharray', (frac * c).toFixed(1) + ' ' + c);
+      arc.setAttribute('stroke', a.getAttribute('stroke') || '#10b981');
+    }
+    const set = (id, t) => { const e = $(id); if (e) e.textContent = t; };
+    if (v) set(ids + 'Val', (v.textContent || '--').trim());
+    if (m) { const mm = (m.textContent || '').trim(); set(ids + 'Min', mm ? mm + ' min' : ''); }
+  }
+  function updateTop(){
+    if (!topBar) return;
+    mirrorRing('lfR1', 'dash14hArc', 'dash14hTime', 'dash14hMin');
+    mirrorRing('lfR2', 'dashRingArc', 'dashHosTime', 'dashRingMin');
+    mirrorRing('lfR3', 'dashCicloArc', 'dashWeekHours', 'dashCicloMin');
+    const city = txt('hosCityText'); const ce = $('lfCity'); if (ce) ce.textContent = city || 'Obteniendo ubicación…';
+    const sl = $('dashMainStatusLabel'), se = $('lfStatus');
+    if (sl && se) { se.textContent = (sl.textContent || '').trim(); se.style.color = sl.style.color || '#10b981'; }
+    const vt = txt('dashViolTime'), vtype = txt('dashViolType'), vb = $('lfViol');
+    if (vb) {
+      const ok = vt && !/^-/.test(vt) && vt !== '--H --M';
+      vb.style.display = ok ? 'flex' : 'none';
+      if (ok) $('lfViolTxt').innerHTML = '<b>' + esc(vt) + '</b> ' + esc(vtype ? '· ' + vtype.toLowerCase() : '');
+    }
+    const wrap = $('hosMapWrap');
+    if (wrap) wrap.style.setProperty('--lfTop', (topBar.offsetTop + topBar.offsetHeight) + 'px');
+  }
+  function sheetExtras(){
+    if (!sheet || sheet.querySelector('.lf-btns')) return;
+    const btns = document.createElement('div'); btns.className = 'lf-btns'; btns.id = 'lfBtns';
+    btns.innerHTML = '<button class="lf-btn go" id="lfGo">➤ Abrir en Mapas</button><button class="lf-btn cancel" id="lfCancel">✕ Cancelar</button>';
+    btns.querySelector('#lfGo').addEventListener('click', e => { e.stopPropagation(); try { openInNativeMaps(); } catch(x){} });
+    btns.querySelector('#lfCancel').addEventListener('click', e => { e.stopPropagation(); try { showCancelRouteConfirm(); } catch(x){} });
+    const meta = sheet.querySelector('.lf-meta'); meta.after(btns);
+    const rules = document.createElement('div'); rules.className = 'lf-card'; rules.style.display = 'block';
+    rules.innerHTML = '<div class="lf-card-t" style="margin-bottom:6px">📋 Reglas del día (FMCSA)</div><div class="lf-rules">' +
+      '<div><b style="color:#10b981">11 h</b> máximo de manejo</div><div><b style="color:#f59e0b">14 h</b> ventana de turno</div>' +
+      '<div><b style="color:#3b82f6">30 min</b> pausa tras 8 h manejando</div><div><b style="color:#8b5cf6">10 h</b> libres antes de otro turno</div></div>';
+    sheet.appendChild(rules);
+  }
+  function updateExtras(){
+    if (!sheet) return;
+    const hasRoute = typeof destination !== 'undefined' && destination && destination.lat;
+    const btns = $('lfBtns'); if (btns) btns.style.display = hasRoute ? 'flex' : 'none';
+    ['.lf-bar','.lf-meta'].forEach(sel => { const e = sheet.querySelector(sel); if (e) e.style.display = hasRoute ? '' : 'none'; });
+    const cards = sheet.querySelectorAll('.lf-card');
+    if (cards[0]) cards[0].style.display = hasRoute ? 'flex' : 'none';   // llegada
+    if (cards[2]) cards[2].style.display = hasRoute ? 'flex' : 'none';   // próxima parada
+    if (!hasRoute) {
+      const d = $('lfDest'), f = $('lfFrom');
+      if (d) d.textContent = 'Sin ruta activa'; if (f) f.textContent = 'Planea una ruta para ver tu progreso';
+    }
+    // Próxima parada calculada por la app (ciudad del descanso), si está disponible
+    const row = $('dashRouteStopRow');
+    if (hasRoute && row && row.style.display !== 'none') {
+      const lbl = txt('dashRouteStopLabel').replace(/^PRÓXIMA PARADA\s*·\s*/i, '');
+      const city = txt('dashRouteStopCity'), dist = txt('dashRouteStopDist');
+      const capw = t => t.toLowerCase().replace(/(^|[\s,])(\S)/g, (m, a, b) => a + b.toUpperCase());
+      if (lbl) { const e = $('lfStop'); if (e) e.textContent = capw(lbl); }
+      const sub = $('lfStopSub'); if (sub) sub.textContent = [city ? capw(city).replace(/, (\w\w)$/i, (m, st) => ', ' + st.toUpperCase()) : '', dist ? dist.toLowerCase() : ''].filter(Boolean).join(' · ');
+    }
+  }
+  function enterLf(){
+    const scr = $('hosDashScreen'), wrap = $('hosMapWrap');
+    if (!scr || !wrap || scr.style.display === 'none') return;
+    if (typeof hosMinimapInst === 'undefined' || !hosMinimapInst) { setTimeout(enterLf, 200); return; }
+    lfDash = true;
+    scr.classList.add('lf-dash');
+    // Ocultar el encabezado y la tarjeta grande anteriores (el contenido sigue en el DOM para la lógica)
+    ['dashViolStrip','dashGaugesRow'].forEach(id => {
+      let el = $(id); while (el && el.parentElement && el.parentElement !== scr) el = el.parentElement;
+      if (el && el !== wrap) el.classList.add('lf-hide');
+    });
+    wrap.classList.add('map-max');
+    try { _hosMapMaximized = true; } catch(e){}
+    if (!topBar) buildTop(wrap);
+    if (!sheet) buildSheet(wrap);
+    sheetExtras();
+    try { hosMinimapInst.invalidateSize(); } catch(e){}
+    try { _hosRefreshRoute(); } catch(e){}
+    try { _loadHosMapRoutePOIs(); } catch(e){}
+    onMax();
+    // Centrar en tu posición después de que la ruta termine de dibujarse
+    setTimeout(() => { try {
+      const ll = hosMinimapTruck.getLatLng();
+      hosMinimapInst.setView(ll, 14, { animate: false });
+      hosMinimapInst.panBy([0, -Math.round(hosMinimapInst.getSize().y * 0.06)], { animate: false });
+    } catch(e){} }, 700);
+    updateTop(); updateExtras();
+    clearInterval(topTick); topTick = setInterval(() => { updateTop(); updateExtras(); }, 1000);
+  }
+  function leaveLfMap(){
+    // El mapa se destruye al cerrar el tablero: soltar referencias
+    clearInterval(topTick); topTick = null; clearInterval(tick); tick = null;
+    pin = null; lightTile = null; prevTile = null;
+  }
+  if (typeof showHosDashboard === 'function') {
+    const _origShow = showHosDashboard;
+    window.showHosDashboard = function(){ const r = _origShow.apply(this, arguments); setTimeout(enterLf, 450); return r; };
+  }
+  if (typeof backToMainFromDash === 'function') {
+    const _origBack = backToMainFromDash;
+    window.backToMainFromDash = function(){ clearInterval(topTick); topTick = null; clearInterval(tick); tick = null; return _origBack.apply(this, arguments); };
+  }
+  if (typeof hideHosDashboard === 'function') {
+    const _origHide = hideHosDashboard;
+    window.hideHosDashboard = function(){ leaveLfMap(); return _origHide.apply(this, arguments); };
+  }
+
   if (typeof _hosMaxMap === 'function') {
     const _origMax = _hosMaxMap;
     window._hosMaxMap = function(){ const was = _hosMapMaximized; const r = _origMax.apply(this, arguments); if (!was && _hosMapMaximized) setTimeout(onMax, 380); return r; };
   }
   if (typeof _hosCloseMap === 'function') {
     const _origClose = _hosCloseMap;
-    window._hosCloseMap = function(){ if (_hosMapMaximized) onClose(); return _origClose.apply(this, arguments); };
+    window._hosCloseMap = function(){ if (lfDash) return; if (_hosMapMaximized) onClose(); return _origClose.apply(this, arguments); };
   }
   if (typeof updateHosDashMinimap === 'function') {
     const _origUpd = updateHosDashMinimap;
