@@ -33031,19 +33031,47 @@ setInterval(function() {
     $('isTicks').innerHTML = g;
   })();
 
+  // Íconos planos del clima (estilo widget). Se elige según el emoji que ya
+  // muestra el dashboard; no se toca la lógica del clima.
+  const _WX_CLOUD = '<path d="M13 35h23a8.5 8.5 0 0 0 1.2-16.9A11.5 11.5 0 0 0 15.3 16 9.5 9.5 0 0 0 13 35z" fill="#d6d9df"/>';
+  const _WX_SVG = {
+    sun:   '<circle cx="24" cy="20" r="8" fill="#facc15"/><g stroke="#facc15" stroke-width="3" stroke-linecap="round"><path d="M24 3v4M24 33v4M7 20h4M37 20h4M12 8l3 3M33 29l3 3M12 32l3-3M33 11l3-3"/></g>',
+    partly:'<circle cx="30" cy="13" r="7" fill="#facc15"/><g stroke="#facc15" stroke-width="2.6" stroke-linecap="round"><path d="M30 1.5v3M41.5 13h-3M38.2 4.8l-2.1 2.1M38.2 21.2l-2.1-2.1M21.8 4.8l2.1 2.1"/></g>' + _WX_CLOUD,
+    moon:  '<path d="M30 6a14 14 0 1 0 11 22A12 12 0 0 1 30 6z" fill="#e5e7eb"/>',
+    cloud: _WX_CLOUD,
+    rain:  '<g transform="translate(0,-5)">' + _WX_CLOUD + '</g><g stroke="#60a5fa" stroke-width="3" stroke-linecap="round"><path d="M17 34l-2 5M25 34l-2 5M33 34l-2 5"/></g>',
+    storm: '<g transform="translate(0,-5)">' + _WX_CLOUD + '</g><path d="M26 29l-6 8h5l-3 8 9-11h-5l3-5z" fill="#facc15"/>',
+    snow:  '<g transform="translate(0,-5)">' + _WX_CLOUD + '</g><g fill="#fff"><circle cx="17" cy="37" r="2"/><circle cx="25" cy="40" r="2"/><circle cx="33" cy="37" r="2"/></g>',
+    fog:   '<g transform="translate(0,-6)">' + _WX_CLOUD + '</g><g stroke="#d6d9df" stroke-width="3" stroke-linecap="round"><path d="M10 35h28M14 41h22"/></g>'
+  };
+  function _wxKind(e) {
+    if (/⛈|🌩/.test(e)) return 'storm';
+    if (/❄|🌨/.test(e)) return 'snow';
+    if (/🌧|🌦/.test(e)) return 'rain';
+    if (/🌫/.test(e)) return 'fog';
+    if (/🌙/.test(e)) return 'moon';
+    if (/⛅|🌤/.test(e)) return 'partly';
+    if (/☀/.test(e)) return 'sun';
+    return 'cloud';
+  }
+
   function tickClock() {
-    // En vez de la hora: emoji del clima + temperatura (se leen del clima que
-    // ya muestra el dashboard; no se toca la lógica del clima)
+    // Widget del clima: ícono + temperatura y, debajo, mes + día (ej. DIC 4).
+    // Se leen del clima que ya muestra el dashboard; no se toca su lógica.
     const wi = document.getElementById('heroWxIcon'), wt = document.getElementById('heroWxTemp');
     const icon = (wi && wi.textContent.trim()) || '🌤️';
     const temp = (wt && wt.textContent.trim()) || '';
-    // Debajo del clima: 3 primeras letras del mes + día (ej. DIC 3)
+    const tNum = temp && temp !== '--°' ? temp.replace(/[^\d°-]/g, '').replace(/°?$/, '°') : '--°';
     const d = new Date();
     const mon = d.toLocaleDateString(isEs() ? 'es-US' : 'en-US', { month: 'short' }).replace('.', '').slice(0, 3).toUpperCase();
-    $('isClock').innerHTML = '<div style="text-align:right;line-height:1.15">' +
-      '<div style="font-size:20px;font-weight:700"><span style="font-size:32px;vertical-align:middle;letter-spacing:0">' + icon.replace(/[<>&]/g, '') + '</span> ' +
-      (temp && temp !== '--°' ? temp.replace(/[<>&]/g, '') : '') + '</div>' +
-      '<div style="font-size:16px;font-weight:700;color:#8b95a7;letter-spacing:2px;margin-top:3px">' + mon + ' ' + d.getDate() + '</div></div>';
+    $('isClock').innerHTML =
+      '<div style="background:linear-gradient(160deg,#3f8a86,#2f6f6c);border:1px solid rgba(255,255,255,.16);border-radius:20px;padding:10px 16px 10px 12px;box-shadow:0 6px 18px rgba(0,0,0,.35);color:#fff;line-height:1">' +
+        '<div style="display:flex;align-items:center;gap:6px">' +
+          '<svg viewBox="0 0 48 44" width="46" height="42" aria-hidden="true">' + _WX_SVG[_wxKind(icon)] + '</svg>' +
+          '<span style="font-size:38px;font-weight:700;letter-spacing:0">' + tNum + '</span>' +
+        '</div>' +
+        '<div style="font-size:21px;font-weight:700;letter-spacing:1px;margin-top:8px;padding-left:4px">' + mon + ' ' + d.getDate() + '</div>' +
+      '</div>';
   }
 
   function render(mph) {
