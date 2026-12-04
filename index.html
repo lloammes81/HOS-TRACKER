@@ -32759,6 +32759,10 @@ setInterval(function() {
   #isAlert .tt{font-size:15px;font-weight:800;letter-spacing:.3px;}
   #isAlert .mm{font-size:13px;color:#cbd5e1;margin-top:3px;line-height:1.35;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;}
   /* Panel de notificaciones recientes */
+  #isNotifCol{flex:1;max-width:230px;min-width:0;display:flex;flex-direction:column;gap:8px;}
+  #isDist{display:none;text-align:center;font-size:30px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums;}
+  #isDist small{font-size:12px;font-weight:700;letter-spacing:1px;color:#8b95a7;text-transform:uppercase;}
+  #idleSpeedo.has-route #isDist{display:block;}
   #isNotifs{flex:1;max-width:230px;min-width:0;text-align:left;background:rgba(15,23,42,.6);border:1px solid rgba(255,255,255,.07);border-radius:14px;padding:10px 12px;}
   #isNotifs .hd{display:flex;align-items:center;justify-content:space-between;font-size:11px;font-weight:700;letter-spacing:2px;color:#8b95a7;margin-bottom:6px;}
   #isNotifs .bd{background:#ef4444;color:#fff;border-radius:999px;font-size:10px;padding:1px 7px;letter-spacing:0;}
@@ -32884,7 +32888,8 @@ setInterval(function() {
       <div id="isSign"><div class="in"><span class="t">SPEED</span><span class="t">LIMIT</span><span id="isLimit">--</span></div></div>
       <div id="isTrucks"><span>TRUCKS</span></div>
     </div>
-    <div id="isNotifs"></div>
+    <div id="isNotifCol"><div id="isNotifs"></div>
+      <div id="isDist"><span id="isDistV">--</span> <small>mi al destino</small></div></div>
   </div>
   <div id="isHint">TOCA PARA VOLVER</div>
 </div>
@@ -33233,9 +33238,12 @@ setInterval(function() {
     setHeading(h);
   }
 
+  let lastRouteTs = 0;
   function onFix(fix, mph) {
     render(mph);
     if (!fix) return;
+    // Ruta en tiempo real: barra, millas y avisos con cada lectura del GPS
+    if (Date.now() - lastRouteTs > 900) { lastRouteTs = Date.now(); try { renderRoute(); renderNotifs(); } catch (e) {} }
     try { updateCompass(fix); } catch (e) {}
     // Pedir el límite aunque el camión esté parado (las funciones tienen su propio throttle)
     try { if (typeof detectStateAndUpdateLimit === 'function') detectStateAndUpdateLimit(fix.lat, fix.lon); } catch (e) {}
@@ -33262,6 +33270,29 @@ setInterval(function() {
     clearTimeout(alertTimer);
   }
 
+  // Avisos de la ruta: próximas paradas del plan (pausa, descanso, reinicio,
+  // combustible) con el tiempo que falta, y la llegada al destino.
+  function routeNotices() {
+    if (typeof destination === 'undefined' || !destination || !destination.name) return null;
+    const out = [], now = Date.now();
+    const fmtT = d => { try { return new Date(d).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).toUpperCase(); } catch (e) { return ''; } };
+    const inT = ms => { const m = Math.max(0, Math.round(ms / 60000)); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0') + ' m'; };
+    const names = { break30: ['☕', 'Pausa de 30 min'], rest: ['😴', 'Descanso de 10 h'], reset: ['🔄', 'Reinicio de 34 h'], fuel: ['⛽', 'Combustible'] };
+    try {
+      for (const x of (Array.isArray(schedule) ? schedule : [])) {
+        if (!names[x.type]) continue;
+        const t0 = x.start ? new Date(x.start).getTime() : 0, t1 = x.end ? new Date(x.end).getTime() : 0;
+        if (t1 && t0 <= now && now < t1) out.push([names[x.type][0], names[x.type][1] + ' ahora', 'termina ' + fmtT(t1)]);
+        else if (t0 > now) out.push([names[x.type][0], names[x.type][1] + ' en ' + inT(t0 - now), 'a las ' + fmtT(t0)]);
+        if (out.length >= 2) break;
+      }
+    } catch (e) {}
+    const rp = routeProg(), rem = rp ? rp.rem : 0;
+    const spd = (typeof fmCurrentSpeed !== 'undefined' && fmCurrentSpeed > 5) ? fmCurrentSpeed : 55;
+    out.push(['🏁', 'Llegada a ' + destination.name.split(',')[0].trim(), rem > 0 ? fmtT(now + rem / spd * 3600000) : 'calculando…']);
+    return out.slice(0, 3);
+  }
+
   function renderNotifs() {
     const box = $('isNotifs');
     let list = [], unread = 0;
@@ -33269,6 +33300,13 @@ setInterval(function() {
     try { unread = (typeof _notifUnread !== 'undefined') ? _notifUnread : 0; } catch (e) {}
     const ago = ts => { try { return typeof _notifTimeAgo === 'function' ? _notifTimeAgo(ts) : ''; } catch (e) { return ''; } };
     let h = `<div class="hd"><span>${isEs() ? 'ALERTAS' : 'ALERTS'}</span>${unread > 0 ? `<span class="bd">${unread > 9 ? '9+' : unread}</span>` : ''}</div>`;
+    const route = routeNotices();
+    if (route) {
+      h = `<div class="hd"><span>AVISOS DE RUTA</span>${unread > 0 ? `<span class="bd">${unread > 9 ? '9+' : unread}</span>` : ''}</div>`;
+      for (const n of route) h += `<div class="it"><span class="i">${n[0]}</span><div style="min-width:0"><div class="t">${esc(n[1])}</div><div class="a">${esc(n[2])}</div></div></div>`;
+      box.innerHTML = h;
+      return;
+    }
     const items = list.slice(0, 3);
     if (!items.length) h += `<div class="empty">${isEs() ? 'Sin alertas' : 'No alerts'}</div>`;
     for (const n of items) {
@@ -33299,6 +33337,31 @@ setInterval(function() {
 
   // Panel de ruta: solo lee datos que la app ya calcula (destino, millas,
   // ETA, horas del tracker y paradas programadas).
+  // Avance en tiempo real: misma cuenta que el tablero (foto del inicio del
+  // viaje por destino + distancia directa actual al destino).
+  function routeProg() {
+    try {
+      if (typeof destination === 'undefined' || !destination || destination.lat == null) return null;
+      const f = (window.HOSGps && window.HOSGps.lastFix && window.HOSGps.lastFix()) || window.lastFixFm;
+      if (!f || f.lat == null || typeof haversine !== 'function') return null;
+      const d = haversine(f.lat, f.lon, destination.lat, destination.lon);
+      const key = destination.lat.toFixed(3) + ',' + destination.lon.toFixed(3);
+      let snap = window._tripSnap;
+      if (!snap || snap.key !== key) { try { snap = JSON.parse(localStorage.getItem('hos_trip_snap') || 'null'); } catch (e) { snap = null; } }
+      // Igual que el tablero: guardar la distancia del inicio del viaje la primera
+      // vez (o si se aleja más), para medir el avance contra ella.
+      if (!snap || snap.key !== key || d > snap.startMi) {
+        snap = { key, startMi: (snap && snap.key === key) ? Math.max(snap.startMi, d) : d };
+        try { localStorage.setItem('hos_trip_snap', JSON.stringify(snap)); } catch (e) {}
+      }
+      window._tripSnap = snap;
+      const start = Math.max(snap.startMi, 0.1);
+      const total = (typeof routeDistance === 'number' && routeDistance > 0) ? routeDistance : start * 1.25;
+      const rem = Math.max(0, Math.min(total, d * (total / start)));
+      return { rem, pct: Math.max(0, Math.min(100, (total - rem) / total * 100)) };
+    } catch (e) { return null; }
+  }
+
   function renderRoute() {
     const has = typeof destination !== 'undefined' && destination && destination.name;
     el.classList.toggle('has-route', !!has);
@@ -33308,14 +33371,17 @@ setInterval(function() {
     const fmtH = h => { const t = Math.max(0, Math.round(h * 60)); return Math.floor(t / 60) + 'h ' + String(t % 60).padStart(2, '0') + 'm'; };
     const fmtT = d => { try { return new Date(d).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).toUpperCase(); } catch (e) { return ''; } };
     set('isRDest', '🏁 ' + destination.name.split(',').slice(0, 2).join(',').trim());
-    let rem = (typeof window._dashRemainingMi === 'number' && window._dashRemainingMi > 0) ? window._dashRemainingMi
+    const rp = routeProg();
+    let rem = rp ? rp.rem : (typeof window._dashRemainingMi === 'number' && window._dashRemainingMi > 0) ? window._dashRemainingMi
             : (typeof routeDistance === 'number' ? routeDistance : 0);
     // Llegada: misma cuenta que el tablero (velocidad actual o 55 mph promedio)
     const spd = (typeof fmCurrentSpeed !== 'undefined' && fmCurrentSpeed > 5) ? fmCurrentSpeed : 55;
     set('isREta', rem > 0 ? 'Llega ' + fmtT(Date.now() + rem / spd * 3600000) : '');
-    const fw = ($('hosMaxProgFill') && $('hosMaxProgFill').style.width) || '0%';
-    $('isRFill').style.width = fw;
-    set('isRRem', rem > 0 ? Math.round(rem).toLocaleString() + ' mi restantes · ' + parseInt(fw, 10) + '%' : 'Calculando ruta…');
+    const pct = rp ? rp.pct : (parseFloat(($('hosMaxProgFill') && $('hosMaxProgFill').style.width) || '0') || 0);
+    $('isRFill').style.width = Math.max(rem > 0 ? 1 : 0, Math.min(100, pct)).toFixed(1) + '%';
+    set('isRRem', rem > 0 ? Math.round(pct) + '% del recorrido' : 'Calculando ruta…');
+    const miTxt = rem > 0 ? (rem < 10 ? rem.toFixed(1) : Math.round(rem).toLocaleString()) : '--';
+    set('isDistV', miTxt); 
     try {
       const dl = window._hosTracker ? window._hosTracker.driveLeft() : null;
       set('isRDrive', dl != null ? fmtH(dl) : '--');
