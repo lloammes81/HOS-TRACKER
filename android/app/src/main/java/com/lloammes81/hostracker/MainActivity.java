@@ -1,6 +1,7 @@
 package com.lloammes81.hostracker;
 
 import android.Manifest;
+import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
@@ -20,6 +21,12 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+
+        // Tablets (ancho mínimo >= 600dp): permitir girar a horizontal.
+        // Teléfonos se quedan en vertical (manifest).
+        if (getResources().getConfiguration().smallestScreenWidthDp >= 600) {
+            setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_FULL_USER);
+        }
 
         // Override WebChromeClient so navigator.mediaDevices.getUserMedia (camera/mic)
         // and navigator.geolocation prompts are auto-granted at the WebView layer.
