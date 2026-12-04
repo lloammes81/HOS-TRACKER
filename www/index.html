@@ -24537,6 +24537,33 @@ try { init(); } catch(e) { console.error('init() failed:', e); }
 /* ═══════════════════════════════════════════════════════════
    SERVICE WORKER + PUSH NOTIFICATIONS (background)
 ═══════════════════════════════════════════════════════════ */
+// ── Detectar versión nueva publicada (sin depender del Service Worker) ──
+// Cada merge cambia index.html en GitHub Pages pero no sw.js, así que el
+// chequeo del SW no se entera. Se compara el ETag del index publicado: al
+// volver a primer plano y cada 5 min; si cambió, se recarga la app (si va
+// en movimiento, espera a que se detenga).
+(function () {
+  if (!/^https?:$/.test(location.protocol) || /^(localhost|127\.)/.test(location.hostname)) return;
+  let _baseTag = null, _waiting = null;
+  const _reload = () => {
+    const moving = () => typeof fmVehicleMoving !== 'undefined' && fmVehicleMoving;
+    if (!moving()) { location.reload(); return; }
+    if (_waiting) return;
+    _waiting = setInterval(() => { if (!moving()) { clearInterval(_waiting); location.reload(); } }, 30000);
+  };
+  const _tag = () => fetch(location.pathname.replace(/[^/]*$/, '') + 'index.html', { method: 'HEAD', cache: 'no-store' })
+    .then(r => r.ok ? (r.headers.get('etag') || r.headers.get('last-modified')) : null)
+    .catch(() => null);
+  const _check = () => _tag().then(t => {
+    if (!t) return;
+    if (!_baseTag) { _baseTag = t; return; }
+    if (t !== _baseTag) _reload();
+  });
+  _check();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) _check(); });
+  setInterval(_check, 5 * 60 * 1000);
+})();
+
 (function() {
   // ── Versión de la app: visible para diagnóstico ─────────────────────────
   // Debe coincidir con CACHE_VERSION de sw.js. Al detectar cambio de versión
