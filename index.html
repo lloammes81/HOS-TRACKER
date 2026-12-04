@@ -25162,11 +25162,36 @@ function applyUserIconToMap() {
   try { refreshTruckMarkers(); } catch {}
 }
 
+// Reduce la foto (las del iPhone pesan varios MB y llenaban el almacenamiento,
+// así que la foto no se guardaba). Se deja en 512 px JPEG (~40-80 KB).
+function _shrinkPhoto(file, cb) {
+  const url = URL.createObjectURL(file);
+  const img = new Image();
+  img.onload = () => {
+    try {
+      const MAX = 512, k = Math.min(1, MAX / Math.max(img.naturalWidth, img.naturalHeight));
+      const cv = document.createElement('canvas');
+      cv.width = Math.max(1, Math.round(img.naturalWidth * k));
+      cv.height = Math.max(1, Math.round(img.naturalHeight * k));
+      cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+      cb(cv.toDataURL('image/jpeg', 0.85));
+    } catch (e) { cb(null); }
+    URL.revokeObjectURL(url);
+  };
+  img.onerror = () => { URL.revokeObjectURL(url); cb(null); };
+  img.src = url;
+}
+
 function handleProfilePhotoUpload(file) {
   if (!file) return;
-  const reader = new FileReader();
-  reader.onload = () => {
-    const data = String(reader.result || '');
+  _shrinkPhoto(file, data => {
+    if (!data) { showToast('danger','📷','No se pudo cargar','Ese formato de imagen no es compatible. Prueba con otra foto.', 4500); return; }
+    try { _saveProfilePhoto(data); }
+    catch (e) { showToast('danger','📷','No se pudo guardar','No hay espacio suficiente para guardar la foto.', 4500); }
+  });
+}
+
+function _saveProfilePhoto(data) {
     // Guardar en todos los stores para que persista al recargar
     localStorage.setItem('hos_profile_photo', data);
     truckUploadData = data;
@@ -25189,8 +25214,6 @@ function handleProfilePhotoUpload(file) {
     if (typeof applyAllAvatars === 'function') applyAllAvatars();
     if (typeof updateProfileDisplay === 'function') updateProfileDisplay();
     showToast('success','📷','Foto guardada','Tu foto de perfil ha sido guardada.', 3500);
-  };
-  reader.readAsDataURL(file);
 }
 
 function removeProfilePhoto() {
