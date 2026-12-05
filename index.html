@@ -30442,9 +30442,9 @@ setInterval(function() {
   #isRoute .rh{display:flex;align-items:baseline;justify-content:space-between;gap:10px;}
   #isRoute .rd{font-size:18px;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;}
   #isRoute .re{font-size:13px;font-weight:700;color:#10b981;white-space:nowrap;}
-  #isRMove{display:none;font-size:17px;line-height:1;margin:0 2px 0 auto;transform:scaleX(-1);animation:isTruckGo .6s ease-in-out infinite;}
-  #isRoute.moving #isRMove{display:inline-block;}
-  @keyframes isTruckGo{0%,100%{transform:scaleX(-1) translateY(0) rotate(0)}50%{transform:scaleX(-1) translateY(-2px) rotate(-3deg)}}
+  #isRMove{display:none;font-size:20px;line-height:1;margin:0 2px 0 auto;transform:scaleX(-1);animation:isTruckGo 1.4s ease-in-out infinite;}
+  #isRoute.moving #isRMove{display:inline-block;animation-duration:1.4s !important;animation-iteration-count:infinite !important;}
+  @keyframes isTruckGo{0%,100%{transform:scaleX(-1) translateX(8px) translateY(0)}25%{transform:scaleX(-1) translateX(0) translateY(-3px) rotate(-4deg)}50%{transform:scaleX(-1) translateX(-8px) translateY(0)}75%{transform:scaleX(-1) translateX(0) translateY(-3px) rotate(-4deg)}}
   #isRoute .rb{height:7px;border-radius:5px;background:rgba(148,163,184,.25);margin:8px 0 5px;overflow:hidden;}
   #isRoute .rb > div{height:100%;width:0;border-radius:5px;background:linear-gradient(90deg,#10b981,#3b82f6);transition:width 1s ease;}
   #isRoute .rm{font-size:12px;font-weight:600;color:#94a3b8;}
@@ -30869,7 +30869,9 @@ setInterval(function() {
   }
 
   let lastRouteTs = 0;
+  let lastFixMph = 0;
   function onFix(fix, mph) {
+    lastFixMph = +mph || 0;
     render(mph);
     if (!fix) return;
     // Ruta en tiempo real: barra, millas y avisos con cada lectura del GPS
@@ -31045,7 +31047,7 @@ setInterval(function() {
     const _etaMs = rem > 0 ? _hosEtaMs(rem, spd) : 0;
     set('isREta', rem > 0 ? 'Llega ' + _fmtArrDay(_etaMs) + ' · ' + fmtT(_etaMs) : '');
     // Camión animado mientras el vehículo está en movimiento
-    let _mov = (typeof fmCurrentSpeed !== 'undefined' && fmCurrentSpeed > 5);
+    let _mov = (typeof fmCurrentSpeed !== 'undefined' && fmCurrentSpeed > 5) || lastFixMph > 5;
     try { if (!_mov && window._hosTracker && window._hosTracker._debug) _mov = !!window._hosTracker._debug().isMoving; } catch (e) {}
     const _rt = $('isRoute'); if (_rt) _rt.classList.toggle('moving', _mov);
     const pct = rp ? rp.pct : (parseFloat(($('hosMaxProgFill') && $('hosMaxProgFill').style.width) || '0') || 0);
