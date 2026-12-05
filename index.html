@@ -31802,6 +31802,7 @@ body:not(.dark) .card, body:not(.dark) .tool-inline-card, body:not(.dark) .sett-
    al volver al modo oscuro. */
 (function(){
   const SKIP = '.leaflet-container, #hosMapWrap, #lfTop, .tab-bar, #isRoute, svg, canvas, video, img, script, style';
+  const WIN = '[id$="Overlay"], [id*="Popup"], [id$="Sheet"], [id$="Dialog"], [id$="Numpad"], [id$="Panel"], [id$="Modal"], .hos-popup-overlay, .hos-numpad-overlay, .tool-sheet';
   const touched = new Set();
   const isLight = () => !document.body.classList.contains('dark');
   const parse = c => { const m = c && c.match(/rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?/);
@@ -31814,6 +31815,8 @@ body:not(.dark) .card, body:not(.dark) .tool-inline-card, body:not(.dark) .sett-
     el.style.setProperty(prop, val, 'important');
   }
   function bgL(el){
+    // Fondo ya cambiado a blanco por este ajuste (puede seguir en transición CSS)
+    if (el._lt && 'background' in el._lt) return { L: 255, a: 1 };
     const cs = getComputedStyle(el);
     if (cs.backgroundImage && cs.backgroundImage.includes('gradient')) { const L = gradL(cs.backgroundImage); if (L != null) return { L, a: 1, grad: true }; }
     const b = parse(cs.backgroundColor); return b && b.a > .5 ? b : null;
@@ -31842,6 +31845,11 @@ body:not(.dark) .card, body:not(.dark) .tool-inline-card, body:not(.dark) .sett-
     const c = parse(cs.color);
     if (c && c.L > 200 && effBg(el) > 170) {
       set(el, 'color', c.a < .75 ? '#64748b' : '#0f172a');
+    }
+    // Ventanas: letras/números claros (grises, pastel, ámbar) sobre fondo claro → color más oscuro
+    else if (c && c.L > 140 && el.closest(WIN) && effBg(el) > 200) {
+      const m = cs.color.match(/rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)/);
+      if (m) set(el, 'color', `rgb(${Math.round(m[1]*.55)},${Math.round(m[2]*.55)},${Math.round(m[3]*.55)})`);
     }
   }
   function run(root){
