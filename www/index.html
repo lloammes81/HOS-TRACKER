@@ -32276,6 +32276,13 @@ body.dark .ch-bar { background:rgba(255,255,255,.10); }
           const c = parseFloat(document.getElementById('hoursInput')?.value || 70);
           try { localStorage.setItem('hos_no_eld_reg', JSON.stringify({ dailyHrs: d, cycleHrs: c, savedAt: Date.now() })); } catch(e) {}
           window._hosTracker.setInitialHours(d, c);
+          // Arrancar el reloj del turno de 14 h (con horas parciales, descuenta lo ya manejado)
+          if (typeof hosShiftStartTime !== 'undefined') {
+            hosShiftStartTime = Date.now() - Math.max(0, 11 - d) * 3600000;
+            try { localStorage.setItem('hos_shift_start', hosShiftStartTime); } catch(e) {}
+          }
+          if (typeof update14hCircle === 'function') update14hCircle();
+          if (typeof _updateViolationCard === 'function') _updateViolationCard();
           return;
         }
         return origConfirm.apply(this, arguments);
