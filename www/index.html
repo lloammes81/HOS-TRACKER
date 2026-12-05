@@ -33698,7 +33698,7 @@ setInterval(function() {
     font:600 13px/1.15 'DM Sans',sans-serif; color:#0f172a;
   }
   .lf-bubble b { display:block; font-size:15px; font-weight:800; }
-  .lf-bubble small { display:block; font-size:11px; color:#64748b; font-weight:600; }
+  .lf-bubble small { display:block; font-size:11px; color:#64748b; font-weight:600; max-width:170px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   /* Panel inferior */
   #lfSheet { display:none; }
   #hosMapWrap.map-max #lfSheet {
@@ -33821,9 +33821,31 @@ setInterval(function() {
     if (ls) stopSince = ls; else if (!stopSince) stopSince = Date.now();
     wasMoving = false;
     const min = Math.max(0, Math.floor((Date.now() - stopSince) / 60000));
-    if (min < 1) return ['Detenido', 'justo ahora'];
-    if (min < 60) return ['Aquí hace', min + ' min'];
-    return ['Aquí hace', Math.floor(min/60) + ' h ' + (min % 60) + ' min'];
+    const st = streetName();
+    if (min < 1) return [st || 'Detenido', 'justo ahora'];
+    if (min < 60) return [st || 'Aquí hace', min + ' min'];
+    return [st || 'Aquí hace', Math.floor(min/60) + ' h ' + (min % 60) + ' min'];
+  }
+  // Nombre de la calle donde está detenido (TomTom reverse geocode, una vez por lugar)
+  let streetKey = null, streetVal = '', streetBusy = false, streetTry = 0;
+  function streetName(){
+    try {
+      if (typeof hosMinimapTruck === 'undefined' || !hosMinimapTruck) return streetVal;
+      const ll = hosMinimapTruck.getLatLng();
+      const key = ll.lat.toFixed(4) + ',' + ll.lng.toFixed(4);
+      if (key !== streetKey && !streetBusy && Date.now() - streetTry > 30000 && typeof TOMTOM_API_KEY !== 'undefined') {
+        streetBusy = true; streetTry = Date.now();
+        const ctrl = new AbortController(); setTimeout(() => ctrl.abort(), 7000);
+        fetch('https://api.tomtom.com/search/2/reverseGeocode/' + ll.lat + ',' + ll.lng + '.json?key=' + TOMTOM_API_KEY, { signal: ctrl.signal })
+          .then(r => r.json()).then(d => {
+            const a = d.addresses?.[0]?.address || {};
+            streetVal = a.streetName || (a.street) || a.municipalitySubdivision || a.municipality || '';
+            streetKey = key;
+            try { updatePin(); } catch(e){}
+          }).catch(() => {}).finally(() => { streetBusy = false; });
+      }
+    } catch(e){}
+    return streetVal;
   }
 
   function pinHtml(){
