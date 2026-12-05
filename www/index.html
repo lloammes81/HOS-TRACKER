@@ -17757,6 +17757,19 @@ function _hosMinimapFollow(lat, lon) {
       ['touchstart', 'touchmove', 'pointerdown', 'wheel'].forEach(ev => c.addEventListener(ev, mark, { passive: true }));
     }
     if (m._animatingZoom || (m._hosUserTs && Date.now() - m._hosUserTs < 8000)) return;
+    // A más de 30 mph el mapa se aleja al 50 % (un nivel de zoom) para ver más
+    // ruta; por debajo de 30 mph vuelve al zoom de siempre. Se cambia solo si la
+    // velocidad se mantiene 3 s del mismo lado, para no saltar con el GPS.
+    const _spd = (typeof fmCurrentSpeed !== 'undefined') ? fmCurrentSpeed : 0;
+    const _want = _spd > 30 ? true : (_spd < 30 ? false : !!m._hosSpdOut);
+    if (_want !== !!m._hosSpdOut) {
+      if (m._hosSpdPend !== _want) { m._hosSpdPend = _want; m._hosSpdPendTs = Date.now(); }
+      else if (Date.now() - m._hosSpdPendTs >= 3000) {
+        m._hosSpdOut = _want; m._hosSpdPend = null;
+        m.setView([lat, lon], m.getZoom() + (_want ? -1 : 1), { animate: true });
+        return;
+      }
+    } else m._hosSpdPend = null;
     m.panTo([lat, lon], { animate: false });
     return;
   }
