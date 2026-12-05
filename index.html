@@ -32065,5 +32065,109 @@ body.dark .mh-ico{filter:saturate(.8) brightness(.9);}
   setInterval(() => refreshNear(false), 20000);
 })();
 </script>
+<style id="compactHeroStyle">
+/* ── Tarjeta superior compacta (opción C) ── */
+#chTop { display:flex; align-items:center; gap:9px; padding:0 4px 10px; }
+#chTop .ch-logo { width:32px; height:32px; border-radius:9px; object-fit:cover; background:#0b1220; flex-shrink:0; }
+#chTop .ch-name { font-family:'Bebas Neue',sans-serif !important; font-size:21px !important; font-weight:400 !important; letter-spacing:1px !important; color:#0f172a; line-height:1; white-space:nowrap; }
+#chTop .ch-gap { flex:1; }
+#chTop .hero-btns { margin:0 !important; gap:8px; }
+#chTop .hero-btn { width:38px; height:38px; border-radius:12px; background:#fff !important; border:1px solid #e2e8f0 !important; box-shadow:0 2px 8px rgba(15,23,42,.08) !important; }
+body.dark #chTop .ch-name { color:#f1f5f9; }
+body.dark #chTop .hero-btn { background:rgba(255,255,255,.08) !important; border-color:rgba(255,255,255,.12) !important; box-shadow:none !important; }
+
+.hero-wrap.ch-on .hero-top-bar,
+.hero-wrap.ch-on .ch-hide,
+.hero-wrap.ch-on .hero-kpis { display:none !important; }
+.hero-wrap.ch-on .hero-inner { padding:12px 14px !important; }
+#chRow { display:flex; align-items:center; gap:14px; }
+#chRing { flex-shrink:0; display:flex; flex-direction:column; align-items:center; }
+#chRing > div:first-child { display:none !important; }            /* título "DRIVEN" encima del anillo */
+#chRing > div:nth-child(2) { width:116px !important; height:116px !important; }
+#chRing .hero-kpi { width:116px !important; height:116px !important; }
+#chRing #heroManejoInner { width:94px !important; height:94px !important; }
+#chRing #heroValDrive { font-size:38px !important; }
+#chRing #heroMinBadge { display:none !important; }
+#chSide { flex:1; min-width:0; display:grid; gap:9px; }
+#chHead { display:flex; align-items:center; justify-content:space-between; gap:6px; }
+#chHead #heroDutyRow { margin:0 !important; background:#ecfdf5; border-radius:12px; padding:5px 9px; min-width:0; }
+#chHead #heroDutyTxt { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#chDate { font-weight:800; font-size:12.5px; color:#0f172a; white-space:nowrap; cursor:pointer; -webkit-tap-highlight-color:transparent; }
+.ch-bar-row { display:flex; justify-content:space-between; font-size:11.5px; font-weight:800; color:#0f172a; margin-bottom:4px; }
+.ch-bar-row span:first-child { color:#64748b; letter-spacing:.3px; }
+.ch-bar { height:8px; border-radius:5px; background:#e2e8f0; overflow:hidden; }
+.ch-bar b { display:block; height:100%; border-radius:5px; transition:width .6s; }
+body.dark #chHead #heroDutyRow { background:rgba(16,185,129,.12); }
+body.dark #chDate, body.dark .ch-bar-row { color:#f1f5f9; }
+body.dark .ch-bar-row span:first-child { color:#94a3b8; }
+body.dark .ch-bar { background:rgba(255,255,255,.10); }
+</style>
+<script>
+/* Tarjeta superior compacta: reacomoda los elementos existentes (mismos IDs,
+   la lógica que los actualiza no cambia) y agrega barras de Turno 14H y Ciclo 70H. */
+(function(){
+  function fmt(h){ h = Math.max(0, h); const H = Math.floor(h), M = Math.floor((h - H) * 60); return H + 'h ' + String(M).padStart(2,'0') + 'm'; }
+  function build(){
+    const wrap = document.querySelector('#page-plan .hero-wrap');
+    const inner = wrap && wrap.querySelector('.hero-inner');
+    const btns = wrap && wrap.querySelector('.hero-btns');
+    const arc = document.getElementById('heroArcDrive');
+    const duty = document.getElementById('heroDutyRow');
+    if (!inner || !btns || !arc || !duty || document.getElementById('chTop')) return;
+    const ringCol = arc.closest('.hero-kpis > div');
+    const titleRow = wrap.querySelector('.hero-h1') && wrap.querySelector('.hero-h1').parentElement;
+    if (!ringCol || !titleRow) return;
+
+    // Barra superior fuera de la tarjeta: logo + nombre + botones (los mismos nodos)
+    const top = document.createElement('div');
+    top.id = 'chTop';
+    top.innerHTML = '<img src="logo.png" class="ch-logo" alt="Truck Precision"><div class="ch-name">TRUCK PRECISION</div><div class="ch-gap"></div>';
+    top.appendChild(btns);
+    wrap.parentNode.insertBefore(top, wrap);
+
+    // Fila compacta dentro de la tarjeta: anillo de manejo + datos al lado
+    const row = document.createElement('div'); row.id = 'chRow';
+    const ring = document.createElement('div'); ring.id = 'chRing';
+    while (ringCol.firstChild) ring.appendChild(ringCol.firstChild);
+    const side = document.createElement('div'); side.id = 'chSide';
+    side.innerHTML =
+      '<div id="chHead"><div id="chDate" onclick="openWeatherPanel()"></div></div>' +
+      '<div><div class="ch-bar-row"><span>TURNO 14H</span><span id="chShiftTxt">14h 00m</span></div><div class="ch-bar"><b id="chShiftBar" style="width:100%;background:#f59e0b"></b></div></div>' +
+      '<div><div class="ch-bar-row"><span>CICLO 70H</span><span id="chCycleTxt">70h 00m</span></div><div class="ch-bar"><b id="chCycleBar" style="width:100%;background:#6366f1"></b></div></div>';
+    side.querySelector('#chHead').insertBefore(duty, side.querySelector('#chDate'));
+    row.appendChild(ring); row.appendChild(side);
+    titleRow.classList.add('ch-hide');
+    titleRow.parentNode.insertBefore(row, titleRow);
+    wrap.classList.add('ch-on');
+    tick();
+    setInterval(tick, 10000);
+  }
+  function tick(){
+    try {
+      const es = (typeof lang === 'undefined') || lang === 'es';
+      const mES = ['ENE','FEB','MAR','ABR','MAY','JUN','JUL','AGO','SEP','OCT','NOV','DIC'];
+      const mEN = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
+      const d = new Date();
+      const ic = (document.getElementById('heroWxIcon') || {}).textContent || '';
+      const tp = (document.getElementById('heroWxTemp') || {}).textContent || '';
+      const dt = document.getElementById('chDate');
+      if (dt) dt.textContent = d.getDate() + ' ' + (es ? mES : mEN)[d.getMonth()] + ' · ' + ic + ' ' + tp;
+
+      let sRem = 14;
+      if (typeof hosShiftStartTime !== 'undefined' && hosShiftStartTime) sRem = Math.max(0, 14 - (Date.now() - hosShiftStartTime) / 3600000);
+      const sb = document.getElementById('chShiftBar'), st = document.getElementById('chShiftTxt');
+      if (sb) { sb.style.width = (sRem / 14 * 100).toFixed(1) + '%'; sb.style.background = sRem < 2 ? '#ef4444' : '#f59e0b'; }
+      if (st) st.textContent = fmt(sRem);
+
+      const t = window._hosTracker;
+      const cRem = t && typeof t.cycleLeft === 'function' ? Math.max(0, t.cycleLeft()) : 70;
+      const cb = document.getElementById('chCycleBar'), ct = document.getElementById('chCycleTxt');
+      if (cb) { cb.style.width = Math.min(100, cRem / 70 * 100).toFixed(1) + '%'; cb.style.background = cRem < 10 ? '#ef4444' : '#6366f1'; }
+      if (ct) ct.textContent = fmt(cRem);
+    } catch(e) {}
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', build); else build();
+})();
+</script>
 </body>
 </html>
