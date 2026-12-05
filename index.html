@@ -12528,11 +12528,17 @@ async function fetchRoadSpeedLimit(lat, lon) {
     if (valid(g)) osmMph = g;
   }
 
-  const stateLimits = STATE_SPEED_LIMITS[currentStateCode];
+  // Estado en el que está el camión AHORA (consulta sin internet en cada
+  // lectura), para que el máximo para camiones del estado se aplique al
+  // instante al cruzar la línea.
+  let _stCode = currentStateCode;
+  try { const _oc = _coordToStateCode(lat, lon); if (_oc && STATE_SPEED_LIMITS[_oc]) _stCode = _oc; } catch (e) {}
+  const stateLimits = STATE_SPEED_LIMITS[_stCode];
   let truckMph;
   if (valid(hgvMph)) {
-    // Límite específico para camiones marcado en la vía
-    truckMph = hgvMph;
+    // Límite específico para camiones marcado en la vía (nunca más que el
+    // máximo para camiones del estado)
+    truckMph = stateLimits?.truck ? Math.min(hgvMph, stateLimits.truck) : hgvMph;
   } else {
     const posted = valid(osmMph) ? osmMph : (valid(ttMph) ? ttMph : null);
     if (posted) {
@@ -12558,7 +12564,7 @@ async function fetchRoadSpeedLimit(lat, lon) {
 
   if (truckMph) {
     if (truckMph !== currentTruckSpeedLimit) {
-      updateMapSpeedSign(truckMph, stateLimits?.car || truckMph, currentStateCode, currentStateCode);
+      updateMapSpeedSign(truckMph, stateLimits?.car || truckMph, _stCode, _stCode);
     }
   } else if (!currentStateCode) {
     lastRoadSpeedCheck = 0;
