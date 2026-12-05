@@ -674,6 +674,7 @@
     min-height: 52px; display: flex; flex-direction: column; justify-content: center;
   }
   .s-item:last-child { border-bottom: none; }
+  .s-head { position: sticky; top: 0; z-index: 1; padding: 8px 14px; font-size: 13px; font-weight: 700; color: #047857; background: var(--surface2, #f1f5f9); border-bottom: 1px solid var(--border); }
   .s-item:active { background: var(--surface2); }
   .s-name { font-family: 'Bebas Neue', 'Share Tech Mono', monospace; font-weight: 400; font-size: 20px; letter-spacing: 1.5px; text-transform: uppercase; }
   .s-detail { font-size: 15px; color: var(--muted); margin-top: 2px; letter-spacing: .5px; }
@@ -13136,6 +13137,17 @@ function showSuggestions(containerId, items, onSelect) {
   const el = document.getElementById(containerId);
   el.innerHTML = '';
   if (!items.length) { el.style.display = 'none'; return; }
+  // Quitar direcciones repetidas
+  const _seen = new Set();
+  items = items.filter(it => { const k = it.name.toLowerCase(); if (_seen.has(k)) return false; _seen.add(k); return true; });
+  // Varias direcciones parecidas: aviso para deslizar y elegir la correcta
+  if (items.length > 1) {
+    const hd = document.createElement('div');
+    hd.className = 's-head';
+    hd.textContent = items.length + ' opciones · desliza y toca la correcta';
+    el.appendChild(hd);
+  }
+  el.scrollTop = 0;
   items.forEach(it => {
     const div = document.createElement('div');
     div.className = 's-item';
@@ -13144,9 +13156,13 @@ function showSuggestions(containerId, items, onSelect) {
     div.innerHTML = `<div class="s-name">${icon} ${parts[0]}</div><div class="s-detail">${parts.slice(1).join(',')}</div>`;
     // Use mousedown + touchstart so selection fires before blur hides the list on mobile
     // Also add click as fallback for browsers that may not fire mousedown/touchstart
-    const select = (e) => { e.preventDefault(); onSelect(it); el.style.display = 'none'; };
-    div.addEventListener('mousedown', select);
-    div.addEventListener('touchstart', select, { passive: false });
+    // Se elige solo con un toque: si el dedo se desliza (scroll de la lista) no se selecciona nada
+    let _done = false, _ty = null, _moved = false;
+    const select = (e) => { if (_done) return; _done = true; if (e && e.cancelable) e.preventDefault(); onSelect(it); el.style.display = 'none'; };
+    div.addEventListener('touchstart', (e) => { _ty = e.touches[0].clientY; _moved = false; }, { passive: true });
+    div.addEventListener('touchmove', (e) => { if (_ty != null && Math.abs(e.touches[0].clientY - _ty) > 8) _moved = true; }, { passive: true });
+    div.addEventListener('touchend', (e) => { if (!_moved) select(e); _ty = null; }, { passive: false });
+    div.addEventListener('mousedown', (e) => { if (_ty == null) e.preventDefault(); });
     div.addEventListener('click', select);
     el.appendChild(div);
   });
