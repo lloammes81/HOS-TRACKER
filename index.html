@@ -18629,8 +18629,8 @@ function updateDashRouteProgress(pct, remaining) {
   let etaStr = '--:--';
   if (hasDest && remMi > 0) {
     const spd = (typeof fmCurrentSpeed !== 'undefined' && fmCurrentSpeed > 5) ? fmCurrentSpeed : 55;
-    const eta = new Date(Date.now() + (remMi / spd) * 3600000);
-    etaStr = eta.toLocaleTimeString([], {hour:'numeric', minute:'2-digit'}).toUpperCase();
+    const _ms = _hosEtaMs(remMi, spd);
+    etaStr = _fmtArrDay(_ms) + ' · ' + new Date(_ms).toLocaleTimeString([], {hour:'numeric', minute:'2-digit'}).toUpperCase();
   }
   if (etaEl) etaEl.textContent = etaStr;
 
@@ -18649,6 +18649,35 @@ function updateDashRouteProgress(pct, remaining) {
   if (_maxE) _maxE.textContent = 'ETA ' + etaStr;
 
   updateDashRouteHoursRow();
+}
+
+// ── Llegada en tiempo real (compartida por todas las tarjetas) ──────────────
+// Horas de manejo necesarias = millas / velocidad; usa las horas de manejo y del
+// turno de 14 h que quedan, y suma pausas de 30 min y descansos de 10 h.
+function _hosEtaMs(remMi, spd) {
+  let need = remMi / (spd || 55), t = Date.now();
+  let drv = 11;
+  try { const d = window._hosTracker && window._hosTracker.driveLeft(); if (d != null && d >= 0) drv = d; } catch (e) {}
+  let sh = 14;
+  try { if (typeof hosShiftStartTime !== 'undefined' && hosShiftStartTime) sh = Math.max(0, 14 - (Date.now() - hosShiftStartTime) / 3600000); } catch (e) {}
+  let avail = Math.min(drv, sh), guard = 0;
+  while (need > 0 && guard++ < 30) {
+    const d = Math.min(need, avail);
+    t += d * 3600000 + (d > 8 ? 1800000 : 0);   // pausa de 30 min tras 8 h
+    need -= d;
+    if (need > 0) { t += 10 * 3600000; avail = 11; } // descanso de 10 h
+  }
+  return t;
+}
+// "Hoy" / "Mañana" / "Lun 7 dic"
+function _fmtArrDay(ms) {
+  const d = new Date(ms), n = new Date();
+  const k = x => x.getFullYear() + '-' + x.getMonth() + '-' + x.getDate();
+  if (k(d) === k(n)) return 'Hoy';
+  if (k(d) === k(new Date(n.getTime() + 86400000))) return 'Mañana';
+  const dias = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+  const mes = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+  return dias[d.getDay()] + ' ' + d.getDate() + ' ' + mes[d.getMonth()];
 }
 
 function updateDashRouteHoursRow() {
@@ -30886,7 +30915,8 @@ setInterval(function() {
     } catch (e) {}
     const rp = routeProg(), rem = rp ? rp.rem : 0;
     const spd = (typeof fmCurrentSpeed !== 'undefined' && fmCurrentSpeed > 5) ? fmCurrentSpeed : 55;
-    out.push(['🏁', 'Llegada a ' + destination.name.split(',')[0].trim(), rem > 0 ? fmtT(now + rem / spd * 3600000) : 'calculando…']);
+    const _arr = rem > 0 ? _hosEtaMs(rem, spd) : 0;
+    out.push(['🏁', 'Llegada a ' + destination.name.split(',')[0].trim(), rem > 0 ? _fmtArrDay(_arr) + ' · ' + fmtT(_arr) : 'calculando…']);
     return out.slice(0, 3);
   }
 
@@ -31001,33 +31031,8 @@ setInterval(function() {
             : (typeof routeDistance === 'number' ? routeDistance : 0);
     // Llegada: misma cuenta que el tablero (velocidad actual o 55 mph promedio)
     const spd = (typeof fmCurrentSpeed !== 'undefined' && fmCurrentSpeed > 5) ? fmCurrentSpeed : 55;
-    // Llegada en tiempo real: horas de manejo restantes + pausas de 30 min y descansos de 10 h
-    const _etaMs = (() => {
-      let need = rem / spd, t = Date.now();
-      let drv = 11;
-      try { const d = window._hosTracker && window._hosTracker.driveLeft(); if (d != null && d >= 0) drv = d; } catch (e) {}
-      let sh = 14;
-      try { if (typeof hosShiftStartTime !== 'undefined' && hosShiftStartTime) sh = Math.max(0, 14 - (Date.now() - hosShiftStartTime) / 3600000); } catch (e) {}
-      let avail = Math.min(drv, sh), guard = 0;
-      while (need > 0 && guard++ < 30) {
-        const d = Math.min(need, avail);
-        t += d * 3600000 + (d > 8 ? 1800000 : 0);   // pausa de 30 min tras 8 h
-        need -= d;
-        if (need > 0) { t += 10 * 3600000; avail = 11; } // descanso de 10 h
-      }
-      return t;
-    })();
-    const _fmtDay = ms => {
-      const d = new Date(ms), n = new Date();
-      const k = x => x.getFullYear() + '-' + x.getMonth() + '-' + x.getDate();
-      const tm = new Date(n.getTime() + 86400000);
-      if (k(d) === k(n)) return 'Hoy';
-      if (k(d) === k(tm)) return 'Mañana';
-      const dias = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
-      const mes = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
-      return dias[d.getDay()] + ' ' + d.getDate() + ' ' + mes[d.getMonth()];
-    };
-    set('isREta', rem > 0 ? 'Llega ' + _fmtDay(_etaMs) + ' · ' + fmtT(_etaMs) : '');
+    const _etaMs = rem > 0 ? _hosEtaMs(rem, spd) : 0;
+    set('isREta', rem > 0 ? 'Llega ' + _fmtArrDay(_etaMs) + ' · ' + fmtT(_etaMs) : '');
     // Camión animado mientras el vehículo está en movimiento
     let _mov = (typeof fmCurrentSpeed !== 'undefined' && fmCurrentSpeed > 5);
     try { if (!_mov && window._hosTracker && window._hosTracker._debug) _mov = !!window._hosTracker._debug().isMoving; } catch (e) {}
