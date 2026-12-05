@@ -17003,13 +17003,24 @@ function fmStartTracking() {
     updateHosDashMinimap(snapLat, snapLon);
 
     // ── AUTO-ZOOM & FOLLOW (pan to snapped position) ────────
+    // A más de 30 mph: vista amplia (zoom 7, igual que el tablero de ruta).
+    // Por debajo de 30 mph: como antes. Cambia solo si la velocidad se
+    // mantiene 3 s del mismo lado, para no saltar con el GPS.
+    function _fmSpeedZoom(spd) {
+      const want = spd > 30 ? true : (spd < 30 ? false : !!window._fmSpdOut);
+      if (want !== !!window._fmSpdOut) {
+        if (window._fmSpdPend !== want) { window._fmSpdPend = want; window._fmSpdPendTs = Date.now(); }
+        else if (Date.now() - window._fmSpdPendTs >= 3000) { window._fmSpdOut = want; window._fmSpdPend = null; }
+      } else window._fmSpdPend = null;
+      return window._fmSpdOut ? 7 : (spd < 20 ? 15 : 13);
+    }
     if (fmFollowing && fmMapInst) {
       // Only re-pan when truck has moved more than 6m from last pan position
       const _movedM = (_lastPanLat != null)
         ? haversine(snapLat, snapLon, _lastPanLat, _lastPanLon) * 1609.34
         : 99999;
       const _zoomChanged = !fmUserZoomed && (() => {
-        const tz = gpsSpeed < 20 ? 15 : gpsSpeed <= 30 ? 13 : gpsSpeed < 50 ? 12 : 11; // >30 mph: un nivel más lejos (50 %)
+        const tz = _fmSpeedZoom(gpsSpeed);
         return Math.abs(fmCurrentZoom - tz) >= 1;
       })();
 
@@ -17019,7 +17030,7 @@ function fmStartTracking() {
         _lastPanLat = snapLat; _lastPanLon = snapLon;
 
         if (!fmUserZoomed) {
-          const targetZoom = gpsSpeed < 20 ? 15 : gpsSpeed <= 30 ? 13 : gpsSpeed < 50 ? 12 : 11; // >30 mph: un nivel más lejos (50 %)
+          const targetZoom = _fmSpeedZoom(gpsSpeed);
           if (Math.abs(fmCurrentZoom - targetZoom) >= 1) fmCurrentZoom = targetZoom;
         }
         window._fmProgrammaticMove = true;
