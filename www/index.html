@@ -6511,8 +6511,17 @@ if (typeof AbortSignal !== 'undefined' && !AbortSignal.timeout) {
         <div id="planAvatarName"></div>
       </div>
 
+      <!-- ACCESOS RÁPIDOS -->
+      <div id="mhQuick">
+        <button type="button" class="mh-q" onclick="searchNearbyPOI('truck')"><span>⛽</span>Truck Stops</button>
+        <button type="button" class="mh-q" onclick="searchNearbyPOI('weighstation')"><span>⚖️</span>Básculas</button>
+        <button type="button" class="mh-q" onclick="searchNearbyPOI('parking')"><span>🅿️</span>Parqueo</button>
+        <button type="button" class="mh-q" onclick="openWeatherPanel()"><span>🌦️</span>Clima</button>
+      </div>
+
       <!-- FORM -->
       <div class="route-inputs-card">
+        <div class="mh-lbl" id="mhNewRouteLbl">Nueva ruta</div>
         <div class="info" id="infoTxt" style="display:none">💡 Type city name to search globally</div>
 
         <!-- STOPS BUILDER -->
@@ -6532,7 +6541,7 @@ if (typeof AbortSignal !== 'undefined' && !AbortSignal.timeout) {
           <div style="position:relative;margin-bottom:8px">
             <div class="stop-row-mobile" id="stopRowDest">
               <span class="stop-icon">🏁</span>
-              <input id="destInput" placeholder="Destino — ciudad o dirección" autocomplete="off" oninput="handleDestInput(this.value)" style="flex:1;background:transparent;border:none;padding:2px 0;font-size:21px;box-shadow:none;min-height:54px;color:var(--text)" />
+              <input id="destInput" placeholder="¿A dónde vamos?" autocomplete="off" oninput="handleDestInput(this.value)" style="flex:1;background:transparent;border:none;padding:2px 0;font-size:21px;box-shadow:none;min-height:54px;color:var(--text)" />
             </div>
             <div class="suggestions" id="destSugg" style="display:none;position:absolute;top:100%;left:0;right:0;z-index:9999"></div>
           </div>
@@ -6556,6 +6565,7 @@ if (typeof AbortSignal !== 'undefined' && !AbortSignal.timeout) {
         <!-- Cancelar ruta — eliminado a petición del usuario (se cancela desde el dashboard) -->
         <button id="cancelActiveRouteBtn" onclick="cancelActiveRoute()" style="display:none !important;"></button>
 
+        <div id="mhRow">
         <div id="planDepartureSection" style="margin-top:14px">
         <div class="form-section-label">📅 Día y Hora de Salida</div>
         <div class="trip-params-grid" style="margin-top:12px">
@@ -6571,6 +6581,8 @@ if (typeof AbortSignal !== 'undefined' && !AbortSignal.timeout) {
         <input type="number" id="speedInput" value="60" style="display:none" />
         <input type="number" id="dailyHoursInput" value="11" style="display:none" />
         </div><!-- /planDepartureSection -->
+        <button type="button" id="mhCalcBtn" onclick="window._csTriggerCalc && window._csTriggerCalc()">Calcular ➜</button>
+        </div><!-- /mhRow -->
 
         <div class="error" id="errorBox" style="display:none;margin-top:10px"></div>
 
@@ -6583,6 +6595,21 @@ if (typeof AbortSignal !== 'undefined' && !AbortSignal.timeout) {
         <div class="grid2" id="shareTrackBtns" style="display:none;margin-top:10px">
           <button class="btn btn-blue" id="shareBtn" onclick="shareRoute()">📤 Compartir</button>
           <button class="btn btn-purple" id="trackBtn" onclick="launchTrackingDirect()">📍 Rastreo en Vivo</button>
+        </div>
+      </div>
+
+      <!-- CICLO 70 H · 8 DÍAS -->
+      <div class="mh-card" id="mhCycle">
+        <div class="mh-head"><span class="mh-lbl">Ciclo 70 h · 8 días</span><span id="mhCycleFree" class="mh-blue">--</span></div>
+        <div id="mhBars"></div>
+      </div>
+
+      <!-- CERCA DE TI -->
+      <div class="mh-card" id="mhNear">
+        <div class="mh-head"><span class="mh-lbl">Cerca de ti</span><span class="mh-green" onclick="searchNearbyPOI('truck')">Ver mapa ›</span></div>
+        <div class="mh-near-row">
+          <div class="mh-near" onclick="searchNearbyPOI('truck')"><div class="mh-ico" style="background:#fee2e2">⛽</div><div><b id="mhNearT">Buscando…</b><small id="mhNearTd">Truck stop</small></div></div>
+          <div class="mh-near" onclick="searchNearbyPOI('weighstation')"><div class="mh-ico" style="background:#fef3c7">⚖️</div><div><b id="mhNearW">Buscando…</b><small id="mhNearWd">Báscula</small></div></div>
         </div>
       </div>
 
@@ -34499,6 +34526,141 @@ body:not(.dark) .card, body:not(.dark) .tool-inline-card, body:not(.dark) .sett-
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
   else start();
+})();
+</script>
+
+<style id="mainHomeStyle">
+/* Fondo azul marino profesional — solo pestaña Planear Ruta */
+#page-plan.active::before{content:'';position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background:radial-gradient(120% 55% at 100% 0%,rgba(16,185,129,.20),transparent 60%),
+    radial-gradient(90% 50% at 0% 100%,rgba(59,130,246,.16),transparent 60%),
+    linear-gradient(rgba(255,255,255,.035) 1px,transparent 1px) 0 0/28px 28px,
+    linear-gradient(90deg,rgba(255,255,255,.035) 1px,transparent 1px) 0 0/28px 28px,
+    linear-gradient(180deg,#0b1324,#101d36 55%,#0b1324);}
+#stopRowOrigin{display:none !important;}
+.mh-lbl{font-family:'DM Sans',sans-serif;font-size:11px;font-weight:800;letter-spacing:2px;color:#64748b;text-transform:uppercase;}
+#mhNewRouteLbl{margin-bottom:10px;}
+.mh-head{display:flex;justify-content:space-between;align-items:center;font-family:'DM Sans',sans-serif;}
+.mh-blue{font-size:14px;font-weight:800;color:#2563eb;}
+.mh-green{font-size:13px;font-weight:800;color:#10b981;cursor:pointer;}
+#mhQuick{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:16px;}
+.mh-q{background:#fff;border:none;border-radius:22px;padding:12px 4px 10px;display:flex;flex-direction:column;align-items:center;gap:4px;
+  font:800 12px 'DM Sans',sans-serif;color:#0f172a;box-shadow:0 6px 20px rgba(0,0,0,.25);cursor:pointer;}
+.mh-q span{font-size:26px;line-height:1;}
+.route-inputs-card{border-radius:24px !important;margin-top:14px !important;}
+#stopRowDest{background:#f1f5f9 !important;border:none !important;border-radius:16px !important;box-shadow:none !important;padding:4px 14px !important;}
+#destInput{font-size:18px !important;min-height:46px !important;font-family:'DM Sans',sans-serif !important;font-weight:700 !important;}
+#destInput::placeholder{color:#94a3b8 !important;text-transform:none !important;letter-spacing:0 !important;font-family:'DM Sans',sans-serif !important;font-weight:700 !important;}
+#mhRow{display:flex;align-items:center;gap:10px;margin-top:4px;}
+#mhRow #planDepartureSection{flex:1;min-width:0;margin-top:0 !important;}
+#mhRow .form-section-label{display:none !important;}
+#mhRow .trip-params-grid{margin-top:0 !important;display:block !important;}
+#mhRow .param-box.full-width{min-height:0 !important;}
+#mhRow #departureDisplay{font:700 14px 'DM Sans',sans-serif !important;color:#0f172a !important;background:#f1f5f9;border-radius:999px;
+  padding:11px 14px !important;text-align:left !important;letter-spacing:0 !important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+#mhRow #departureDisplay::before{content:'📅 ';}
+#mhCalcBtn{flex-shrink:0;border:none;border-radius:999px;background:#10b981;color:#fff;font:800 15px 'DM Sans',sans-serif;padding:12px 18px;
+  box-shadow:0 6px 16px rgba(16,185,129,.35);cursor:pointer;}
+#calcSlider{display:none !important;}
+.mh-card{background:#fff;border-radius:24px;padding:14px 16px;margin-top:14px;box-shadow:0 6px 20px rgba(0,0,0,.25);color:#0f172a;}
+#mhBars{display:flex;align-items:flex-end;gap:8px;height:74px;margin-top:10px;}
+.mh-bar{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:4px;height:100%;}
+.mh-bar i{display:block;width:100%;border-radius:8px;background:#dbeafe;min-height:4px;}
+.mh-bar.today i{background:linear-gradient(#60a5fa,#2563eb);}
+.mh-bar em{font:800 10px 'DM Sans',sans-serif;font-style:normal;color:#94a3b8;}
+.mh-bar.today em{color:#2563eb;}
+.mh-near-row{display:flex;gap:10px;margin-top:10px;}
+.mh-near{flex:1;min-width:0;display:flex;gap:8px;align-items:center;cursor:pointer;font-family:'DM Sans',sans-serif;}
+.mh-near > div:last-child{min-width:0;}
+.mh-ico{width:40px;height:40px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0;}
+.mh-near b{display:block;font-size:13px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.mh-near small{display:block;font-size:12px;font-weight:700;color:#64748b;}
+/* Tema oscuro: superficies oscuras */
+body.dark .mh-q, body.dark .mh-card{background:#151b28;color:#f0f4ff;box-shadow:0 6px 20px rgba(0,0,0,.5);}
+body.dark #stopRowDest, body.dark #mhRow #departureDisplay{background:#222a3b !important;color:#f0f4ff !important;}
+body.dark .mh-bar i{background:#1e2a44;}
+body.dark .mh-bar.today i{background:linear-gradient(#60a5fa,#2563eb);}
+body.dark .mh-near small{color:#8896b0;}
+body.dark .mh-ico{filter:saturate(.8) brightness(.9);}
+</style>
+<script>
+(function(){
+  /* ── Horas manejadas por día (para la gráfica de 8 días) ── */
+  const KEY = 'hos_day_hours';
+  const dayKey = d => d.getFullYear() + '-' + (d.getMonth()+1) + '-' + d.getDate();
+  function load(){ try { return JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch(e){ return {}; } }
+  function record(){
+    try {
+      const t = window._hosTracker; if (!t || !t.driveLeft) return;
+      const max = parseFloat((document.getElementById('dailyHoursInput')||{}).value) || 11;
+      const driven = Math.max(0, max - t.driveLeft());
+      const st = load(); st.days = st.days || {};
+      const k = dayKey(new Date());
+      if (st.last == null || driven < st.last) st.last = driven;          // reinicio de horas
+      const delta = driven - st.last;
+      if (delta > 0 && delta < 2) st.days[k] = (st.days[k] || 0) + delta;
+      st.last = driven;
+      // conservar solo 10 días
+      const keep = {}; for (let i = 0; i < 10; i++){ const d = new Date(Date.now() - i*86400000); const kk = dayKey(d); if (st.days[kk]) keep[kk] = st.days[kk]; }
+      st.days = keep;
+      localStorage.setItem(KEY, JSON.stringify(st));
+    } catch(e){}
+  }
+  function renderBars(){
+    const box = document.getElementById('mhBars'); if (!box) return;
+    const st = load(), days = st.days || {};
+    const L = ['D','L','M','M','J','V','S'];
+    const arr = []; for (let i = 7; i >= 0; i--){ const d = new Date(Date.now() - i*86400000); arr.push({ h: days[dayKey(d)] || 0, l: L[d.getDay()], today: i === 0 }); }
+    const mx = Math.max(11, ...arr.map(a => a.h));
+    box.innerHTML = arr.map(a => '<div class="mh-bar' + (a.today ? ' today' : '') + '" title="' + a.h.toFixed(1) + ' h"><i style="height:' + Math.max(6, Math.round(a.h / mx * 54)) + 'px"></i><em>' + (a.today ? 'H' : a.l) + '</em></div>').join('');
+    const free = document.getElementById('mhCycleFree');
+    try {
+      const cl = window._hosTracker ? Math.max(0, window._hosTracker.cycleLeft()) : null;
+      if (free && cl != null){ const m = Math.round(cl * 60); free.textContent = Math.floor(m/60) + 'h ' + String(m%60).padStart(2,'0') + 'm libres'; }
+    } catch(e){}
+  }
+
+  /* ── Cerca de ti: truck stop y báscula más cercanos ── */
+  let nearAt = 0, nearLat = null, nearLon = null, nearBusy = false;
+  function nearest(els, lat, lon){
+    let best = null;
+    (els || []).forEach(el => {
+      const la = el.lat ?? el.center?.lat, lo = el.lon ?? el.center?.lon; if (la == null || lo == null) return;
+      const d = haversine(lat, lon, la, lo);
+      if (!best || d < best.d) best = { d, name: el.tags?.name || el.tags?.brand || el.tags?.operator || '' };
+    });
+    return best;
+  }
+  async function getEls(type, lat, lon){
+    const c = (typeof _poiCacheGet === 'function') ? _poiCacheGet(type, lat, lon) : null;
+    if (c) return c.elements || [];
+    const data = await overpassFetch(_buildPoiQuery(type, lat, lon), 40000);
+    try { _poiCacheSet(type, lat, lon, data.elements || []); } catch(e){}
+    return data.elements || [];
+  }
+  function paint(idN, idD, best, fallback){
+    const n = document.getElementById(idN), d = document.getElementById(idD);
+    if (!n || !d) return;
+    if (!best){ n.textContent = 'Sin resultados'; d.textContent = fallback; return; }
+    n.textContent = best.name || fallback;
+    d.textContent = best.d.toFixed(1) + ' mi';
+  }
+  async function refreshNear(force){
+    if (nearBusy) return;
+    const f = window.HOSGps && window.HOSGps.lastFix && window.HOSGps.lastFix();
+    if (!f || f.lat == null) return;
+    const moved = nearLat == null ? 99 : haversine(nearLat, nearLon, f.lat, f.lon);
+    if (!force && moved < 3 && Date.now() - nearAt < 15 * 60000) return;
+    nearBusy = true; nearAt = Date.now(); nearLat = f.lat; nearLon = f.lon;
+    try { paint('mhNearT', 'mhNearTd', nearest(await getEls('truck', f.lat, f.lon), f.lat, f.lon), 'Truck stop'); } catch(e){ nearAt = 0; }
+    try { paint('mhNearW', 'mhNearWd', nearest(await getEls('weighstation', f.lat, f.lon), f.lat, f.lon), 'Báscula'); } catch(e){ nearAt = 0; }
+    nearBusy = false;
+  }
+
+  function tick(){ record(); renderBars(); refreshNear(false); }
+  setTimeout(tick, 3000);
+  setInterval(tick, 60000);
+  setInterval(() => refreshNear(false), 20000);
 })();
 </script>
 </body>
