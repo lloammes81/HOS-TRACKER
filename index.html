@@ -20228,6 +20228,37 @@ async function overpassFetch(query, timeoutMs = 25000) {
   }
 }
 
+// ── Búsqueda de POIs cercanos: TomTom primero (rápido y estable),
+//    Overpass como respaldo si TomTom falla o no devuelve nada ──────────
+async function _poiFetchTomTom(type, lat, lon) {
+  const cfg = type === 'truck'        ? { q: 'truck stop',    cs: '7358' }
+            : type === 'weighstation' ? { q: 'weigh station', cs: '7359' }
+            :                           { q: 'truck parking', cs: '7369004,7395,7358' };
+  const ctrl = new AbortController();
+  const tm = setTimeout(() => ctrl.abort(), 12000);
+  try {
+    const url = `https://api.tomtom.com/search/2/categorySearch/${encodeURIComponent(cfg.q)}.json?key=${TOMTOM_API_KEY}` +
+      `&lat=${lat}&lon=${lon}&radius=160934&limit=100&categorySet=${cfg.cs}&countrySet=US&language=en-US`;
+    const r = await fetch(url, { signal: ctrl.signal });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const d = await r.json();
+    return (d.results || []).filter(x => x.position).map(x => {
+      const a = x.address || {};
+      return { type: 'node', id: x.id, lat: x.position.lat, lon: x.position.lon, tags: {
+        name: x.poi?.name || '', brand: (x.poi?.brands || [])[0]?.name || '',
+        'addr:housenumber': a.streetNumber || '', 'addr:street': a.streetName || '',
+        'addr:city': a.municipality || '', 'addr:state': a.countrySubdivision || '' } };
+    });
+  } finally { clearTimeout(tm); }
+}
+async function _poiFetch(type, lat, lon) {
+  try {
+    const els = await _poiFetchTomTom(type, lat, lon);
+    if (els.length) return { elements: els };
+  } catch (e) {}
+  return overpassFetch(_buildPoiQuery(type, lat, lon), 40000);
+}
+
 // ── showServiceOnMap: called from Community tab service buttons ──────────
 async function showServiceOnMap(type, radiusMiles, _btn) {
   const cfg = POI_ICONS[type] || { emoji:'📍', color:'#10b981', label: type };
@@ -23844,7 +23875,7 @@ function _renderPoiElements(list, subEl, type, lat, lon, rawEls, poiIcon, isTruc
 
 async function _refreshPoiBackground(type, lat, lon, poiIcon, isTruck, isScale, list, subEl) {
   try {
-    const data = await overpassFetch(_buildPoiQuery(type, lat, lon), 40000);
+    const data = await _poiFetch(type, lat, lon);
     _poiCacheSet(type, lat, lon, data.elements || []);
     _renderPoiElements(list, subEl, type, lat, lon, data.elements || [], poiIcon, isTruck, isScale, null);
   } catch(e) { /* cached results stay visible */ }
@@ -23902,7 +23933,7 @@ async function searchNearbyPOI(type) {
   subEl.textContent = `Buscando a ${lat.toFixed(3)}, ${lon.toFixed(3)}…`;
 
   try {
-    const data = await overpassFetch(_buildPoiQuery(type, lat, lon), 40000);
+    const data = await _poiFetch(type, lat, lon);
     _poiCacheSet(type, lat, lon, data.elements || []);
     _renderPoiElements(list, subEl, type, lat, lon, data.elements || [], poiIcon, isTruck, isScale, null);
     if ((data.elements || []).length) {
@@ -34652,7 +34683,7 @@ body.dark .mh-ico{filter:saturate(.8) brightness(.9);}
   async function getEls(type, lat, lon){
     const c = (typeof _poiCacheGet === 'function') ? _poiCacheGet(type, lat, lon) : null;
     if (c) return c.elements || [];
-    const data = await overpassFetch(_buildPoiQuery(type, lat, lon), 40000);
+    const data = await _poiFetch(type, lat, lon);
     try { _poiCacheSet(type, lat, lon, data.elements || []); } catch(e){}
     return data.elements || [];
   }
