@@ -33709,10 +33709,11 @@ setInterval(function() {
   #lfTop .lf-rings { display:flex; justify-content:space-around; align-items:flex-end; margin-top:4px; }
   #lfTop .lf-ring { display:flex; flex-direction:column; align-items:center; gap:3px; }
   #lfTop .lf-ring-c { position:relative; }
-  #lfTop .lf-ring-c svg { display:block; transform:rotate(-90deg); }
+  #lfTop .lf-ring-c svg { display:block; transform:rotate(-90deg); overflow:visible; }
+  #lfTop .lf-arc { filter:drop-shadow(0 0 3px currentColor); transition:stroke-dasharray .6s ease; }
   #lfTop .lf-ring-v { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; line-height:1; }
-  #lfTop .lf-ring-v b { font-family:'Bebas Neue',sans-serif; font-size:21px; font-weight:400; letter-spacing:.5px; color:#0f172a; }
-  #lfTop .lf-ring.big .lf-ring-v b { font-size:26px; }
+  #lfTop .lf-ring-v b { font-family:'Bebas Neue',sans-serif; font-size:23px; font-weight:400; letter-spacing:.5px; color:#0f172a; }
+  #lfTop .lf-ring.big .lf-ring-v b { font-size:28px; }
   #lfTop .lf-ring-v small { font-size:10px; font-weight:700; color:#64748b; margin-top:1px; }
   #lfTop .lf-ring-l { font-size:10px; font-weight:800; letter-spacing:1.5px; color:#64748b; text-transform:uppercase; }
   #lfTop .lf-viol { margin-top:6px; background:#f1f5f9; border-radius:12px; padding:5px 10px; font-size:12px; font-weight:700;
@@ -33743,7 +33744,7 @@ setInterval(function() {
   body.dark #hosMapWrap .lf-fab .lf-badge { border-color:#151b28; }
   body.dark .lf-bubble { background:#151b28; color:#f0f4ff; box-shadow:0 6px 18px rgba(0,0,0,.6); }
   body.dark .lf-bubble small { color:#8896b0; }
-  body.dark #lfTop .lf-ring-c svg circle:first-child { stroke:#2a3347; }
+  body.dark #lfTop .lf-ring-c svg circle:not(.lf-arc) { stroke:#2a3347; }
   `;
   const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
 
@@ -33970,8 +33971,11 @@ setInterval(function() {
   const ring = (cls, size, label, ids) => {
     const r = size / 2 - 5, c = 2 * Math.PI * r;
     return '<div class="lf-ring ' + cls + '"><div class="lf-ring-c" style="width:' + size + 'px;height:' + size + 'px">' +
-      '<svg width="' + size + '" height="' + size + '"><circle cx="' + size/2 + '" cy="' + size/2 + '" r="' + r + '" fill="none" stroke="#e2e8f0" stroke-width="6"/>' +
-      '<circle id="' + ids + 'Arc" cx="' + size/2 + '" cy="' + size/2 + '" r="' + r + '" fill="none" stroke="#10b981" stroke-width="6" stroke-linecap="round" stroke-dasharray="0 ' + c.toFixed(1) + '" data-c="' + c.toFixed(1) + '"/></svg>' +
+      '<svg width="' + size + '" height="' + size + '"><defs>' +
+      ['g:#34d399:#059669', 'a:#fcd34d:#f97316', 'r:#fb7185:#dc2626'].map(x => { const q = x.split(':');
+        return '<linearGradient id="' + ids + 'G' + q[0] + '" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="' + q[1] + '"/><stop offset="1" stop-color="' + q[2] + '"/></linearGradient>'; }).join('') +
+      '</defs><circle cx="' + size/2 + '" cy="' + size/2 + '" r="' + r + '" fill="none" stroke="#e2e8f0" stroke-width="7"/>' +
+      '<circle id="' + ids + 'Arc" class="lf-arc" cx="' + size/2 + '" cy="' + size/2 + '" r="' + r + '" fill="none" stroke="#10b981" stroke-width="7" stroke-linecap="round" stroke-dasharray="0 ' + c.toFixed(1) + '" data-c="' + c.toFixed(1) + '"/></svg>' +
       '<div class="lf-ring-v"><b id="' + ids + 'Val">--</b><small id="' + ids + 'Min"></small></div></div>' +
       '<div class="lf-ring-l">' + label + '</div></div>';
   };
@@ -33981,7 +33985,7 @@ setInterval(function() {
       '<div class="lf-row"><button class="lf-back" id="lfBack" aria-label="Regresar">‹</button>' +
       '<div class="lf-city"><b id="lfCity">--</b><span class="lf-status" id="lfStatus"></span></div>' +
       '<button class="lf-back" id="lfReport" aria-label="Reportar">⚠️</button></div>' +
-      '<div class="lf-rings">' + ring('', 54, 'Turno', 'lfR1') + ring('big', 68, 'Disponible', 'lfR2') + ring('', 54, 'Manejado', 'lfR3') + '</div>' +
+      '<div class="lf-rings">' + ring('', 60, 'Turno', 'lfR1') + ring('big', 76, 'Disponible', 'lfR2') + ring('', 60, 'Manejado', 'lfR3') + '</div>' +
       '<div class="lf-viol" id="lfViol" style="display:none">⏱️ <span id="lfViolTxt"></span></div>';
     ['touchstart','touchend','dblclick'].forEach(ev => topBar.addEventListener(ev, e => e.stopPropagation(), { passive: true }));
     topBar.querySelector('#lfBack').addEventListener('click', e => { e.stopPropagation(); try { backToMainFromDash(); } catch(x){} });
@@ -33996,7 +34000,10 @@ setInterval(function() {
       const frac = (da.length >= 2 && da[1] > 0) ? Math.max(0, Math.min(1, da[0] / da[1])) : 0;
       const c = parseFloat(arc.dataset.c);
       arc.setAttribute('stroke-dasharray', (frac * c).toFixed(1) + ' ' + c);
-      arc.setAttribute('stroke', a.getAttribute('stroke') || '#10b981');
+      const src = (a.getAttribute('stroke') || a.style.stroke || '#10b981').toLowerCase();
+      const k = /ef4444|dc2626|239, ?68/.test(src) ? 'r' : /f59e0b|f97316|245, ?158/.test(src) ? 'a' : 'g';
+      arc.setAttribute('stroke', 'url(#' + ids + 'G' + k + ')');
+      arc.style.color = k === 'r' ? '#ef4444' : k === 'a' ? '#f59e0b' : '#10b981';
     }
     const set = (id, t) => { const e = $(id); if (e) e.textContent = t; };
     if (v) set(ids + 'Val', (v.textContent || '--').trim());
@@ -34229,8 +34236,8 @@ body:not(.dark) .hero-wrap { background:#ffffff !important; border:none !importa
 body:not(.dark) .hero-wrap::before, body:not(.dark) .hero-wrap::after { display:none !important; }
 body:not(.dark) .hero-kpi-inner { background:#ffffff !important; background-image:none !important; border:none !important;
   box-shadow:0 4px 14px rgba(15,23,42,.18) !important; }
-body:not(.dark) #lfTop .lf-ring-v b { font-family:'DM Sans',sans-serif !important; font-weight:800; font-size:17px; letter-spacing:-.3px; }
-body:not(.dark) #lfTop .lf-ring.big .lf-ring-v b { font-size:22px; }
+body:not(.dark) #lfTop .lf-ring-v b { font-family:'DM Sans',sans-serif !important; font-weight:800; font-size:19px; letter-spacing:-.3px; }
+body:not(.dark) #lfTop .lf-ring.big .lf-ring-v b { font-size:24px; }
 body:not(.dark) .hero-kpi-val { font-family:'DM Sans',sans-serif !important; font-weight:800 !important; color:#0f172a !important; letter-spacing:-.5px !important; }
 body:not(.dark) #heroMinBadge, body:not(.dark) #heroCycleMinBadge { background:#ffffff !important; }
 body:not(.dark) #heroValMin, body:not(.dark) #heroValCycleMin { color:#0f172a !important; font-family:'DM Sans',sans-serif !important; font-size:15px !important; font-weight:800 !important; letter-spacing:0 !important; }
