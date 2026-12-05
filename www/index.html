@@ -30402,6 +30402,9 @@ setInterval(function() {
   #isRoute .rh{display:flex;align-items:baseline;justify-content:space-between;gap:10px;}
   #isRoute .rd{font-size:18px;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;}
   #isRoute .re{font-size:13px;font-weight:700;color:#10b981;white-space:nowrap;}
+  #isRMove{display:none;font-size:17px;line-height:1;margin:0 2px 0 auto;transform:scaleX(-1);animation:isTruckGo .6s ease-in-out infinite;}
+  #isRoute.moving #isRMove{display:inline-block;}
+  @keyframes isTruckGo{0%,100%{transform:scaleX(-1) translateY(0) rotate(0)}50%{transform:scaleX(-1) translateY(-2px) rotate(-3deg)}}
   #isRoute .rb{height:7px;border-radius:5px;background:rgba(148,163,184,.25);margin:8px 0 5px;overflow:hidden;}
   #isRoute .rb > div{height:100%;width:0;border-radius:5px;background:linear-gradient(90deg,#10b981,#3b82f6);transition:width 1s ease;}
   #isRoute .rm{font-size:12px;font-weight:600;color:#94a3b8;}
@@ -30451,7 +30454,7 @@ setInterval(function() {
     <div id="isGaugeTxt"><div id="isSpeed">0</div><div id="isUnit">MPH</div><div id="isState"></div><div id="isOverTag">SLOW DOWN</div></div>
   </div>
   <div id="isRoute">
-    <div class="rh"><div class="rd" id="isRDest">--</div><div class="re" id="isREta"></div></div>
+    <div class="rh"><div class="rd" id="isRDest">--</div><span id="isRMove" aria-hidden="true">🚛</span><div class="re" id="isREta"></div></div>
     <div class="rb"><div id="isRFill"></div></div>
     <div class="rm" id="isRRem"></div>
     <div class="rc">
@@ -30998,7 +31001,37 @@ setInterval(function() {
             : (typeof routeDistance === 'number' ? routeDistance : 0);
     // Llegada: misma cuenta que el tablero (velocidad actual o 55 mph promedio)
     const spd = (typeof fmCurrentSpeed !== 'undefined' && fmCurrentSpeed > 5) ? fmCurrentSpeed : 55;
-    set('isREta', rem > 0 ? 'Llega ' + fmtT(Date.now() + rem / spd * 3600000) : '');
+    // Llegada en tiempo real: horas de manejo restantes + pausas de 30 min y descansos de 10 h
+    const _etaMs = (() => {
+      let need = rem / spd, t = Date.now();
+      let drv = 11;
+      try { const d = window._hosTracker && window._hosTracker.driveLeft(); if (d != null && d >= 0) drv = d; } catch (e) {}
+      let sh = 14;
+      try { if (typeof hosShiftStartTime !== 'undefined' && hosShiftStartTime) sh = Math.max(0, 14 - (Date.now() - hosShiftStartTime) / 3600000); } catch (e) {}
+      let avail = Math.min(drv, sh), guard = 0;
+      while (need > 0 && guard++ < 30) {
+        const d = Math.min(need, avail);
+        t += d * 3600000 + (d > 8 ? 1800000 : 0);   // pausa de 30 min tras 8 h
+        need -= d;
+        if (need > 0) { t += 10 * 3600000; avail = 11; } // descanso de 10 h
+      }
+      return t;
+    })();
+    const _fmtDay = ms => {
+      const d = new Date(ms), n = new Date();
+      const k = x => x.getFullYear() + '-' + x.getMonth() + '-' + x.getDate();
+      const tm = new Date(n.getTime() + 86400000);
+      if (k(d) === k(n)) return 'Hoy';
+      if (k(d) === k(tm)) return 'Mañana';
+      const dias = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+      const mes = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+      return dias[d.getDay()] + ' ' + d.getDate() + ' ' + mes[d.getMonth()];
+    };
+    set('isREta', rem > 0 ? 'Llega ' + _fmtDay(_etaMs) + ' · ' + fmtT(_etaMs) : '');
+    // Camión animado mientras el vehículo está en movimiento
+    let _mov = (typeof fmCurrentSpeed !== 'undefined' && fmCurrentSpeed > 5);
+    try { if (!_mov && window._hosTracker && window._hosTracker._debug) _mov = !!window._hosTracker._debug().isMoving; } catch (e) {}
+    const _rt = $('isRoute'); if (_rt) _rt.classList.toggle('moving', _mov);
     const pct = rp ? rp.pct : (parseFloat(($('hosMaxProgFill') && $('hosMaxProgFill').style.width) || '0') || 0);
     $('isRFill').style.width = Math.max(rem > 0 ? 1 : 0, Math.min(100, pct)).toFixed(1) + '%';
     set('isRRem', rem > 0 ? Math.round(pct) + '% del recorrido' : 'Calculando ruta…');
