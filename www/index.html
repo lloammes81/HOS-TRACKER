@@ -18819,7 +18819,52 @@ async function _loadHosMapRoutePOIs(force) {
     checkpoint: { emoji: '🔍', bg: '#16a34a', label: 'Checkpoint'   },
   };
 
-  for (const type of ['truck', 'rest', 'weigh', 'checkpoint']) {
+  // ── Truck stops a lo largo de TODA la ruta: consulta por tramos de la línea
+  //    de la ruta (around sobre polilínea) con servidores espejo de respaldo.
+  try {
+    const _tsPts = [];
+    let _tsAcc = 0, _tsPrev = null;
+    for (const g of roadGeometry) {
+      if (_tsPrev) _tsAcc += haversine(_tsPrev[0], _tsPrev[1], g[0], g[1]);
+      if (!_tsPrev || _tsAcc >= 4) { _tsPts.push(g); _tsAcc = 0; }
+      _tsPrev = g;
+    }
+    if (_tsPrev && _tsPts[_tsPts.length - 1] !== _tsPrev) _tsPts.push(_tsPrev);
+    const _tsSeen = [];
+    const CHUNK = 60;
+    for (let i = 0; i < _tsPts.length; i += CHUNK - 1) {
+      if (!hosMinimapInst || _hosMapPoiDestKey !== _destKey) return;
+      const seg = _tsPts.slice(i, i + CHUNK);
+      if (seg.length < 2) break;
+      const line = seg.map(g => g[0].toFixed(4) + ',' + g[1].toFixed(4)).join(',');
+      const R = 2500;
+      const q = `[out:json][timeout:60];(
+        node["amenity"="truck_stop"](around:${R},${line});
+        way["amenity"="truck_stop"](around:${R},${line});
+        node["amenity"="fuel"]["hgv"="yes"](around:${R},${line});
+        way["amenity"="fuel"]["hgv"="yes"](around:${R},${line});
+        node["amenity"="fuel"]["name"~"Flying J|Pilot|Love's|Loves|TA Travel|TA Express|Petro|Sapp Bros|Kwik Trip|Travel Center|Travel Plaza|Truck",i](around:${R},${line});
+        way["amenity"="fuel"]["name"~"Flying J|Pilot|Love's|Loves|TA Travel|TA Express|Petro|Sapp Bros|Kwik Trip|Travel Center|Travel Plaza|Truck",i](around:${R},${line});
+      );out center;`;
+      let data = null;
+      try { data = await overpassFetch(q, 60000); } catch(e) { continue; }
+      if (!hosMinimapInst || _hosMapPoiDestKey !== _destKey) return;
+      (data.elements || []).forEach(el => {
+        const la = el.lat ?? el.center?.lat, lo = el.lon ?? el.center?.lon;
+        if (!la || !lo) return;
+        if (_tsSeen.some(p => haversine(p[0], p[1], la, lo) < 0.3)) return;
+        _tsSeen.push([la, lo]);
+        const name = el.tags?.name || el.tags?.brand || 'Truck Stop';
+        const icon = L.divIcon({ className: '', html: _makeTruckPinHtml(name), iconAnchor: [17, 17], popupAnchor: [0, -20] });
+        const marker = L.marker([la, lo], { icon, zIndexOffset: 400 })
+          .bindTooltip(name, { permanent: false, direction: 'top', className: 'hosMapTooltip' })
+          .addTo(hosMinimapInst);
+        _hosMapPoiMarkers.push(marker);
+      });
+    }
+  } catch(e) {}
+
+  for (const type of ['rest', 'weigh', 'checkpoint']) {
     if (typeof MINI_POI_QUERIES === 'undefined' || !MINI_POI_QUERIES[type]) continue;
     const cfg = POI_CFG[type];
     const seen = new Set();
