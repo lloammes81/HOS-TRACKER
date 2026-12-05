@@ -12456,7 +12456,7 @@ async function fetchRoadSpeedLimit(lat, lon) {
     `way(around:50,${lat},${lon})` +
     `[highway~"^(motorway|motorway_link|trunk|trunk_link|primary|primary_link|` +
     `secondary|secondary_link|tertiary|tertiary_link|unclassified|residential)$"];` +
-    `out tags 8;`;
+    `out tags geom 12;`;
   const [ttRes, osmRes] = await Promise.allSettled([
     _fetchT(`https://api.tomtom.com/search/2/reverseGeocode/${lat.toFixed(5)},${lon.toFixed(5)}.json?key=${TOMTOM_API_KEY}&returnSpeedLimit=true&roadUse=true`, {}, 6000)
       .then(r => r.ok ? r.json() : null),
@@ -12483,8 +12483,33 @@ async function fetchRoadSpeedLimit(lat, lon) {
                 'primary','primary_link','secondary','secondary_link',
                 'tertiary','tertiary_link','unclassified','residential'];
   const osmOk = osmRes.status === 'fulfilled' && osmRes.value;
-  const els = osmOk ? (osmRes.value.elements || []).sort((a, b) =>
-    prio.indexOf(a.tags?.highway) - prio.indexOf(b.tags?.highway)) : [];
+  // Elegir la vía en la que realmente va el camión: la más cercana y que
+  // corre en la misma dirección del rumbo (antes se tomaba la más
+  // importante en 50 m, y en calles junto a una autopista o bajo un puente
+  // salía el límite de la autopista).
+  const _hdg = (typeof fmLastHeading === 'number' && fmLastHeading >= 0) ? fmLastHeading : null;
+  const _kx = 111320 * Math.cos(lat * Math.PI / 180), _ky = 110540;
+  const _wayScore = el => {
+    const g = el.geometry || [];
+    let best = Infinity;
+    for (let i = 1; i < g.length; i++) {
+      const ax = (g[i-1].lon - lon) * _kx, ay = (g[i-1].lat - lat) * _ky;
+      const bx = (g[i].lon - lon) * _kx,   by = (g[i].lat - lat) * _ky;
+      const dx = bx - ax, dy = by - ay, L2 = dx*dx + dy*dy;
+      const t = L2 ? Math.max(0, Math.min(1, -(ax*dx + ay*dy) / L2)) : 0;
+      let d = Math.hypot(ax + t*dx, ay + t*dy);
+      if (_hdg != null && L2 > 1) {
+        const segB = (Math.atan2(dx, dy) * 180 / Math.PI + 360) % 180;
+        let diff = Math.abs(segB - (_hdg % 180)); if (diff > 90) diff = 180 - diff;
+        if (diff > 40) d += 60;   // vía que cruza (puente, calle transversal)
+      }
+      if (d < best) best = d;
+    }
+    return best;
+  };
+  const els = osmOk ? (osmRes.value.elements || []).map(el => ({ el, sc: _wayScore(el) }))
+    .sort((a, b) => (a.sc - b.sc) || (prio.indexOf(a.el.tags?.highway) - prio.indexOf(b.el.tags?.highway)))
+    .map(x => x.el) : [];
 
   if (!ttMph && !osmOk) {
     // Ninguna fuente respondió — reintentar en el próximo fix
@@ -12494,12 +12519,13 @@ async function fetchRoadSpeedLimit(lat, lon) {
 
   const valid = v => v && v >= 5 && v <= 120;
   let hgvMph = null, osmMph = null;
-  for (const el of els) {
-    const t = el.tags || {};
+  // Solo la vía actual (la primera de la lista): no tomar límites de otras calles
+  if (els[0]) {
+    const t = els[0].tags || {};
     const h = parseOsmMaxspeed(t['maxspeed:hgv'] || t['maxspeed:hgv:forward'] || t['maxspeed:goods'] || t['maxspeed:truck'], isMetric);
-    if (valid(h)) { hgvMph = h; break; }
+    if (valid(h)) hgvMph = h;
     const g = parseOsmMaxspeed(t.maxspeed, isMetric);
-    if (valid(g) && !osmMph) osmMph = g;
+    if (valid(g)) osmMph = g;
   }
 
   const stateLimits = STATE_SPEED_LIMITS[currentStateCode];
