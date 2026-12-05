@@ -12109,6 +12109,15 @@ const STATE_SPEED_LIMITS = {
   ON:{truck:62,car:68}, BC:{truck:56,car:68}, AB:{truck:62,car:68}, QC:{truck:62,car:62},
 };
 
+// Estados que bajan el límite de camiones también FUERA de la interestatal /
+// autopista (el máximo de STATE_SPEED_LIMITS es el de la interestatal):
+//  • MI: camiones 65 en freeway, 55 en las demás carreteras
+//  • MT: camiones 70 en interestatal, 65 en las demás carreteras (de día)
+//  • ID: camiones 70 en interestatal, 65 en las demás carreteras
+// En los demás estados el camión lleva el mismo límite publicado que los autos
+// fuera de la interestatal (CA 55, OR 55 y WA 60 ya son el máximo en todas).
+const STATE_TRUCK_NON_FREEWAY = { MI: 55, MT: 65, ID: 65 };
+
 /* ════════════ STATE DOT REGULATIONS DATABASE ════════════ */
 const STATE_DOT_REGS = {
   AL:{rules:['🚛 Trucks: 70 MPH interstate','⚖️ Peso máx: 80,000 lbs','📋 Permiso para cargas sobredimensionadas']},
@@ -12122,7 +12131,7 @@ const STATE_DOT_REGS = {
   FL:{rules:['🚛 Trucks: 70 MPH interstate','⚖️ Peso máx: 80,000 lbs','🌀 Alertas de huracán — verifica FDOT antes de salir']},
   GA:{rules:['🚛 Trucks: 70 MPH','📋 GA Motor Carrier Compliance activo','⚖️ Peso máx: 80,000 lbs']},
   HI:{rules:['🚛 Trucks: 60 MPH','⚖️ Restricciones especiales de peso por isla','📋 Permisos de importación requeridos']},
-  ID:{rules:['🚛 Trucks: 70 MPH','❄️ Cadenas requeridas en montañas — precaución','⚖️ Peso máx: 80,000 lbs']},
+  ID:{rules:['🚛 Trucks: 70 MPH interestatal · 65 MPH otras carreteras','❄️ Cadenas requeridas en montañas — precaución','⚖️ Peso máx: 80,000 lbs']},
   IL:{rules:['🚛 Trucks: 70 MPH','⚖️ Peso máx: 80,000 lbs','📋 Illinois Truck Travel Permit para cargas especiales']},
   IN:{rules:['🚛 Trucks: 65 MPH','⚖️ Restricciones de peso en primavera (spring thaw)','📋 Indiana INDOT Permit requerido para oversize']},
   IA:{rules:['🚛 Trucks: 70 MPH','❄️ Carreteras restringidas en invierno','⚖️ Peso máx: 80,000 lbs']},
@@ -12132,11 +12141,11 @@ const STATE_DOT_REGS = {
   ME:{rules:['🚛 Trucks: 75 MPH','❄️ Restricciones de peso en temporada de deshielo','⚖️ Peso máx: 80,000 lbs']},
   MD:{rules:['🚛 Trucks: 70 MPH','⚖️ Restricciones en Chesapeake Bay Bridge','📋 MD Weigh Station — cumplimiento obligatorio']},
   MA:{rules:['🚛 Trucks: 65 MPH','⚖️ Restricciones en puentes históricos','📋 MA DOT inspección activa en rutas principales']},
-  MI:{rules:['🚛 Trucks: 65 MPH','❄️ Restricciones invernales de peso (spring thaw)','⚖️ Hasta 84,000 lbs en algunas rutas con permiso']},
+  MI:{rules:['🚛 Trucks: 65 MPH freeway · 55 MPH otras carreteras','❄️ Restricciones invernales de peso (spring thaw)','⚖️ Hasta 84,000 lbs en algunas rutas con permiso']},
   MN:{rules:['🚛 Trucks: 70 MPH','❄️ Carreteras de temporada — restricciones de peso','📋 MN Oversize/Overweight Permit requerido']},
   MS:{rules:['🚛 Trucks: 70 MPH','⚖️ Peso máx: 80,000 lbs','🌀 Alertas de clima severo en temporada']},
   MO:{rules:['🚛 Trucks: 75 MPH','⚖️ Peso máx: 80,000 lbs','📋 MO Commercial Vehicle Enforcement activo en I-70']},
-  MT:{rules:['🚛 Trucks: 70 MPH','❄️ Clima extremo en montañas — precaución','⚖️ Peso máx: 80,000 lbs']},
+  MT:{rules:['🚛 Trucks: 70 MPH interestatal · 65 MPH otras carreteras','❄️ Clima extremo en montañas — precaución','⚖️ Peso máx: 80,000 lbs']},
   NE:{rules:['🚛 Trucks: 75 MPH','⚖️ Peso máx: 80,000 lbs','🌪️ Precaución: temporada de tornados (abr-jun)']},
   NV:{rules:['🚛 Trucks: 80 MPH','☀️ Calor extremo — verifica sistema de enfriamiento','⚖️ Peso máx: 80,000 lbs']},
   NH:{rules:['🚛 Trucks: 65 MPH','❄️ Restricciones de peso en primavera','⚖️ Peso máx: 80,000 lbs']},
@@ -12560,6 +12569,13 @@ async function fetchRoadSpeedLimit(lat, lon) {
         truckMph = 25;                                       // Residencial
       }
     }
+  }
+
+  // Reglas del estado fuera de la interestatal / autopista
+  const _nf = STATE_TRUCK_NON_FREEWAY[_stCode];
+  const _roadType = els[0]?.tags?.highway || '';
+  if (truckMph && _nf && _roadType && !['motorway', 'motorway_link'].includes(_roadType)) {
+    truckMph = Math.min(truckMph, _nf);
   }
 
   if (truckMph) {
