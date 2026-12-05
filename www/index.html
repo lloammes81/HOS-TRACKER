@@ -27149,6 +27149,8 @@ window._hosAutoRecalc = false;
     }, 30 * 60 * 1000);
   })();
 
+  window._hosOpenHoursPopup = function() { _hosOpenPopup1(); };
+
   // Tecla Enter en los popups
   document.addEventListener('keydown', function(e) {
     if (e.key !== 'Enter') return;
@@ -32213,6 +32215,91 @@ body.dark .ch-bar { background:rgba(255,255,255,.10); }
     } catch(e) {}
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', build); else build();
+})();
+</script>
+
+<script id="hosStartupHours">
+/* Horas de manejo: se piden al iniciar la app (una sola vez por turno).
+   Ya registradas, no se vuelven a pedir al agregar destino ni al reabrir la app.
+   Se vuelven a pedir solo cuando termina el ciclo diario (descanso de 10 h). */
+(function() {
+  const KEY = 'hos_shift_hours_reg';
+  const isReg = () => { try { return localStorage.getItem(KEY) === '1'; } catch(e) { return false; } };
+  const setReg = v => { try { v ? localStorage.setItem(KEY, '1') : localStorage.removeItem(KEY); } catch(e) {} };
+  let _userSetting = false;
+
+  function init() {
+    const tr = window._hosTracker;
+    if (!tr || typeof tr.setInitialHours !== 'function' || typeof window._hosStep3Confirm !== 'function') {
+      return setTimeout(init, 300);
+    }
+    // Cualquier reinicio automático de horas (fin del descanso de 10 h) = nuevo turno → volver a pedir
+    const origSet = tr.setInitialHours;
+    tr.setInitialHours = function() {
+      const r = origSet.apply(this, arguments);
+      if (_userSetting) setReg(true); else { setReg(false); askLater(); }
+      return r;
+    };
+
+    // Confirmación del popup de horas (al iniciar o al editar)
+    const origConfirm = window._hosStep3Confirm;
+    window._hosStep3Confirm = function() {
+      _userSetting = true;
+      try {
+        if (window._hosStartupAsk) {
+          window._hosStartupAsk = false;
+          document.getElementById('hosPopup3')?.classList.remove('active');
+          const d = parseFloat(document.getElementById('dailyHoursInput')?.value || 11);
+          const c = parseFloat(document.getElementById('hoursInput')?.value || 70);
+          try { localStorage.setItem('hos_no_eld_reg', JSON.stringify({ dailyHrs: d, cycleHrs: c, savedAt: Date.now() })); } catch(e) {}
+          window._hosTracker.setInitialHours(d, c);
+          return;
+        }
+        return origConfirm.apply(this, arguments);
+      } finally { _userSetting = false; }
+    };
+
+    // Editor rápido de horas (✏️) también cuenta como registro
+    document.addEventListener('click', e => {
+      if (e.target.closest && e.target.closest('#hosEditConfirmBtn')) { _userSetting = true; setTimeout(() => { _userSetting = false; }, 0); }
+    }, true);
+
+    // Al agregar destino: si ya hay horas registradas, calcular directo sin preguntar
+    const origCalc = window.calculateRoute;
+    window.calculateRoute = calculateRoute = function() {
+      if (isReg() && !window._hosAutoRecalc) {
+        const t = window._hosTracker;
+        const cyc = t?.cycleLeft?.();
+        const hi = document.getElementById('hoursInput');
+        if (hi && cyc != null && cyc >= 0) hi.value = Math.max(0, Math.min(70, Math.round(cyc * 10) / 10));
+        window._hosAutoRecalc = true;
+      }
+      return origCalc.apply(this, arguments);
+    };
+
+    askLater();
+  }
+
+  // Abrir el popup al iniciar, cuando no haya otras ventanas de inicio abiertas
+  let _askTimer = null;
+  function askLater() {
+    if (_askTimer || isReg()) return;
+    const tryOpen = () => {
+      _askTimer = null;
+      if (isReg()) return;
+      const busy = ['tcOverlay', 'permsOverlay', 'hosPopup1', 'hosPopup2', 'hosPopup3'].some(id => {
+        const el = document.getElementById(id);
+        return el && (el.classList.contains('active') || getComputedStyle(el).display !== 'none');
+      });
+      if (busy || typeof window._hosOpenHoursPopup !== 'function') { _askTimer = setTimeout(tryOpen, 1000); return; }
+      window._hosStartupAsk = true;
+      window._hosOpenHoursPopup();
+    };
+    _askTimer = setTimeout(tryOpen, 1500);
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
 })();
 </script>
 </body>
