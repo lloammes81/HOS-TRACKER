@@ -12383,8 +12383,16 @@ async function detectStateAndUpdateLimit(lat, lon) {
       const limits = STATE_SPEED_LIMITS[code];
       if (limits) updateMapSpeedSign(limits.truck, limits.car, code, stateRaw);
     }
-    showStateBanner(stateRaw || code);
-    setTimeout(() => showDOTStateNotif(code, stateRaw || code), 3500);
+    // Bienvenida solo al cruzar a otro estado (no al abrir la app en el mismo estado)
+    let _lastWelcome = '';
+    try { _lastWelcome = localStorage.getItem('hos_last_state') || ''; } catch(e) {}
+    if (code !== _lastWelcome) {
+      try { localStorage.setItem('hos_last_state', code); } catch(e) {}
+      if (_lastWelcome) {
+        showStateBanner(stateRaw || code);
+        setTimeout(() => showDOTStateNotif(code, stateRaw || code), 3500);
+      }
+    }
   }
 }
 
