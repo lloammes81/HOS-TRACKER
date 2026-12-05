@@ -3648,6 +3648,10 @@ body.map-active #driveHoursWidget{
 /* Speedometer turns red when over state truck limit */
 #speedometerWidget.over-limit .speedo-sign{ border-color:#ef4444 !important; background:#fff5f5 !important; }
 #speedometerWidget.over-limit .speedo-num{ color:#ef4444 !important; }
+/* Letrero de límite para camiones (navegación de pantalla completa) */
+#speedoLimitSign{ margin-bottom:6px; }
+#speedometerWidget.over-limit #speedoLimitSign{ border-color:#000 !important; background:#fff !important; }
+#speedometerWidget.over-limit #speedoLimitNum{ color:#000 !important; }
 
 /* Drive hours: subtle highlight when driving */
 #driveHoursWidget.boost{ opacity:1 !important; }
@@ -9750,6 +9754,11 @@ window.addEventListener('unhandledrejection', function(ev){ window._hosLogErr(ev
      CIRCULAR SPEEDOMETER WIDGET
 ══════════════════════════════════════ -->
 <div id="speedometerWidget">
+  <div class="speedo-sign" id="speedoLimitSign">
+    <div class="speedo-sign-top">SPEED<br>LIMIT</div>
+    <div class="speedo-num" id="speedoLimitNum">--</div>
+    <div class="speedo-unit">TRUCKS</div>
+  </div>
   <div class="speedo-sign" id="speedoSign">
     <div class="speedo-sign-top">YOUR<br>SPEED</div>
     <div class="speedo-num" id="speedoNum">0</div>
@@ -11686,6 +11695,8 @@ function updateSpeedometer(mph) {
       const sn = document.getElementById('speedoNum');
       const ss = document.getElementById('speedoStatus');
       if (sn) sn.textContent = Math.round(mph);
+      const sl = document.getElementById('speedoLimitNum');
+      if (sl) sl.textContent = currentTruckSpeedLimit || '--';
       if (ss) {
         if (mph >= 5) {
           ss.textContent = over ? '⚠️ SOBRE LÍMITE' : '🚛 EN MOVIMIENTO';
@@ -12591,6 +12602,8 @@ function updateMapSpeedSign(truckMph, carMph, code, stateName) {
   currentTruckSpeedLimit = Number(truckMph) || null;
   const _dl = document.getElementById('dashLimitNum');
   if (_dl && currentTruckSpeedLimit) _dl.textContent = currentTruckSpeedLimit;
+  const _sl = document.getElementById('speedoLimitNum');
+  if (_sl && currentTruckSpeedLimit) _sl.textContent = currentTruckSpeedLimit;
   _scheduleLimitChangeAlert();
 }
 
