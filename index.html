@@ -32768,6 +32768,16 @@ setInterval(function() {
   #isAlert .ic{font-size:24px;line-height:1;}
   #isAlert .tt{font-size:15px;font-weight:800;letter-spacing:.3px;}
   #isAlert .mm{font-size:13px;color:#cbd5e1;margin-top:3px;line-height:1.35;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;}
+  /* Tarjeta emergente: entra con rebote y se cierra sola (barra de tiempo) */
+  #isAlert{border-radius:18px;padding:14px 16px 16px;overflow:hidden;transition:transform .5s cubic-bezier(.34,1.56,.64,1),opacity .25s ease;}
+  #isAlert .ic{font-size:30px;}
+  #isAlert .tt{font-size:17px;}
+  #isAlert .mm{font-size:14px;}
+  #isAlert .bar{position:absolute;left:0;bottom:0;height:3px;width:100%;background:currentColor;opacity:.55;transform-origin:left;}
+  #isAlert.show .bar{animation:isAlertBar var(--isAlertMs,4000ms) linear forwards;}
+  @keyframes isAlertBar{from{transform:scaleX(1)}to{transform:scaleX(0)}}
+  body:not(.dark) #isAlert{background:#fff !important;color:#0f172a !important;box-shadow:0 12px 32px rgba(15,23,42,.25) !important;border-top-color:#e4e9f0 !important;border-right-color:#e4e9f0 !important;border-bottom-color:#e4e9f0 !important;}
+  body:not(.dark) #isAlert .mm{color:#475569 !important;}
   /* Panel de notificaciones recientes */
   #isNotifCol{flex:1;max-width:230px;min-width:0;display:flex;flex-direction:column;gap:8px;}
   #isDist{display:none;text-align:center;font-size:30px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums;}
@@ -32859,7 +32869,7 @@ setInterval(function() {
   @media (min-width: 1000px) and (min-height: 600px) and (orientation: landscape){ #isLoc,#isGauge,#isBottom{zoom:1;} }
 </style>
 <div id="idleSpeedo" role="dialog" aria-label="Speedometer">
-  <div id="isAlert" role="alert" aria-live="assertive"><div class="ic"></div><div><div class="tt"></div><div class="mm"></div></div></div>
+  <div id="isAlert" role="alert" aria-live="assertive"><div class="ic"></div><div><div class="tt"></div><div class="mm"></div></div><div class="bar"></div></div>
   <div id="isTop"><span class="live"><i></i>GPS</span>
     <span id="isClock">--:--</span></div>
   <div id="isLoc">
@@ -33271,6 +33281,7 @@ setInterval(function() {
   // modificar showToast/addNotif (se envuelven y se llama al original).
   const ALERT_COLOR = { danger: '#ef4444', warning: '#f59e0b', success: '#10b981', info: '#3b82f6' };
   let alertTimer = null;
+  const ALERT_MS = 4000;
   function esc(t) { return String(t == null ? '' : t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 
   function showAlert(type, icon, title, msg, ms) {
@@ -33280,9 +33291,15 @@ setInterval(function() {
     a.querySelector('.ic').textContent = icon || '🔔';
     a.querySelector('.tt').textContent = title || '';
     a.querySelector('.mm').textContent = msg || '';
+    // Reiniciar la animación de la barra de tiempo
+    a.classList.remove('show'); void a.offsetWidth;
+    a.style.setProperty('--isAlertMs', ALERT_MS + 'ms');
+    a.style.borderLeftColor = ALERT_COLOR[type] || '#6366f1';
+    a.querySelector('.bar').style.color = ALERT_COLOR[type] || '#6366f1';
     a.classList.add('show');
-    // Se queda fija hasta que el chofer la toque (ver activity)
+    // Tarjeta emergente: se cierra sola a los 4 s (también se cierra al tocarla)
     clearTimeout(alertTimer);
+    alertTimer = setTimeout(() => a.classList.remove('show'), ALERT_MS);
   }
 
   // Avisos de la ruta: próximas paradas del plan (pausa, descanso, reinicio,
@@ -33377,10 +33394,38 @@ setInterval(function() {
     } catch (e) { return null; }
   }
 
+  // Avisos de la ruta como tarjeta emergente: pausa / descanso / reinicio a
+  // 30 min y a 5 min, y llegada cuando faltan menos de 10 millas. Cada aviso
+  // sale una sola vez.
+  const firedRoute = new Set();
+  function routePopups() {
+    if (!el.classList.contains('show')) return;
+    const now = Date.now();
+    const names = { break30: ['☕', 'Pausa de 30 min'], rest: ['😴', 'Descanso de 10 h'], reset: ['🔄', 'Reinicio de 34 h'], fuel: ['⛽', 'Combustible'] };
+    const fmtT = d => { try { return new Date(d).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).toUpperCase(); } catch (e) { return ''; } };
+    for (const x of (Array.isArray(schedule) ? schedule : [])) {
+      if (!names[x.type] || !x.start) continue;
+      const t = new Date(x.start).getTime(), mins = Math.round((t - now) / 60000);
+      if (mins < 0 || mins > 30) continue;
+      const lvl = mins <= 5 ? 5 : 30, key = x.type + t + ':' + lvl;
+      if (firedRoute.has(key)) break;
+      firedRoute.add(key); if (lvl === 5) firedRoute.add(x.type + t + ':30');
+      showAlert(lvl === 5 ? 'warning' : 'info', names[x.type][0], names[x.type][1] + (mins <= 0 ? ' ahora' : ' en ' + mins + ' min'),
+        'Programada a las ' + fmtT(t) + '. Busca dónde estacionarte con tiempo.');
+      return;
+    }
+    const rp = routeProg();
+    if (rp && rp.rem > 0 && rp.rem < 10 && destination && !firedRoute.has('arr:' + destination.name)) {
+      firedRoute.add('arr:' + destination.name);
+      showAlert('success', '🏁', 'Llegando a ' + destination.name.split(',')[0].trim(), 'Faltan ' + rp.rem.toFixed(1) + ' millas para tu destino.');
+    }
+  }
+
   function renderRoute() {
     const has = typeof destination !== 'undefined' && destination && destination.name;
     el.classList.toggle('has-route', !!has);
     if (!has) return;
+    try { routePopups(); } catch (e) {}
     const set = (id, v) => { const e = $(id); if (e) e.textContent = v; };
     const txt = id => { const e = $(id); return e ? (e.textContent || '').trim() : ''; };
     const fmtH = h => { const t = Math.max(0, Math.round(h * 60)); return Math.floor(t / 60) + 'h ' + String(t % 60).padStart(2, '0') + 'm'; };
