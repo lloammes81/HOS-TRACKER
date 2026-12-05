@@ -19901,9 +19901,27 @@ function setDashStatus(status) {
   };
   // Update main status pill
   const mainLbl = document.getElementById('dashMainStatusLabel');
-  if (mainLbl) { mainLbl.textContent = labels[status] || status; mainLbl.style.color = colors[status] || '#10b981'; }
+  if (mainLbl) { mainLbl.textContent = (status === 'wait' ? _parkedLabel() : null) || labels[status] || status; mainLbl.style.color = colors[status] || '#10b981'; }
   if (typeof _syncHeroArcStatus === 'function') _syncHeroArcStatus();
 }
+
+// ── ESTACIONADO: solo etiqueta visual cuando el vehículo está detenido ──
+//    (no cambia el estado HOS; 'wait' sigue contando igual que EN SERVICIO)
+function _parkedLabel() {
+  if (typeof fmVehicleMoving !== 'undefined' && fmVehicleMoving) return null;
+  const st = (typeof _vehicleStopStartMs !== 'undefined' && _vehicleStopStartMs) || 0;
+  if (!st) return 'ESTACIONADO';
+  const m = Math.max(0, Math.floor((Date.now() - st) / 60000));
+  return 'ESTACIONADO · ' + (m >= 60 ? Math.floor(m / 60) + 'h ' + (m % 60) + 'm' : m + ' min');
+}
+setInterval(() => {
+  try {
+    if (_dashCurrentStatus !== 'wait') return;
+    const el = document.getElementById('dashMainStatusLabel');
+    const t = _parkedLabel() || 'EN SERVICIO';
+    if (el && el.textContent !== t) el.textContent = t;
+  } catch(e) {}
+}, 15000);
 
 /* ════════════════════════════════════════════════════════════
    🗺️  POI SYSTEM — Weigh Stations, Truck Stops, Rest Areas
@@ -30227,7 +30245,7 @@ dialog#logbookSheet[open] { display: block; animation: lbFadeIn 0.3s ease; }
     _speed    = 0;
     fmVehicleMoving = false;
     fmCurrentSpeed  = 0;
-    _setDuty('DETENIDO', '#f59e0b');
+    _setDuty('ESTACIONADO', '#f59e0b');
   }
 
   // ── GPS del dispositivo — siempre activo para detección de movimiento ────
@@ -32869,6 +32887,8 @@ setInterval(function() {
   #isGaugeTxt{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;}
   #isSpeed{font-size:clamp(72px,21vw,104px);font-weight:700;line-height:.9;letter-spacing:-3px;font-variant-numeric:tabular-nums;}
   #isUnit{font-size:12px;font-weight:700;letter-spacing:5px;color:#8b95a7;margin-top:4px;}
+  #isState{margin-top:8px;font-size:11px;font-weight:800;letter-spacing:1.5px;padding:4px 10px;border-radius:999px;white-space:nowrap;}
+  #isState:empty{display:none;}
   #isOverTag{position:absolute;bottom:3%;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:10px;font-weight:800;letter-spacing:2px;color:#fff;background:#dc2626;border-radius:999px;padding:4px 12px;visibility:hidden;}
   #idleSpeedo.over #isSpeed{color:#ef4444;}
   #idleSpeedo.over #isOverTag{visibility:visible;}
@@ -32941,7 +32961,7 @@ setInterval(function() {
               stroke-dasharray="414.69 552.92" stroke-dashoffset="414.69" transform="rotate(135 100 100)"/>
       <g id="isTicks"></g>
     </svg>
-    <div id="isGaugeTxt"><div id="isSpeed">0</div><div id="isUnit">MPH</div><div id="isOverTag">SLOW DOWN</div></div>
+    <div id="isGaugeTxt"><div id="isSpeed">0</div><div id="isUnit">MPH</div><div id="isState"></div><div id="isOverTag">SLOW DOWN</div></div>
   </div>
   <div id="isRoute">
     <div class="rh"><div class="rd" id="isRDest">--</div><div class="re" id="isREta"></div></div>
@@ -33046,6 +33066,14 @@ setInterval(function() {
     const arc = $('isArc');
     arc.setAttribute('stroke-dashoffset', ARC * (1 - Math.min(cur, MAX_MPH) / MAX_MPH));
     arc.setAttribute('stroke', over ? '#ef4444' : '#10b981');
+    const stEl = $('isState');
+    if (stEl) {
+      const moving = (typeof fmVehicleMoving !== 'undefined' && fmVehicleMoving) || cur >= 5;
+      const t = moving ? 'CONDUCIENDO' : ((typeof _parkedLabel === 'function' && _parkedLabel()) || 'ESTACIONADO');
+      if (stEl.textContent !== t) stEl.textContent = t;
+      stEl.style.color = moving ? '#10b981' : '#f59e0b';
+      stEl.style.background = moving ? 'rgba(16,185,129,.14)' : 'rgba(245,158,11,.14)';
+    }
   }
 
   // ── Icono de la vía ──────────────────────────────────────────
@@ -33522,7 +33550,7 @@ setInterval(function() {
     sensorStart();
     el.classList.add('show');
     renderNotifs(); try { renderRoute(); } catch (e) {}
-    tickClock(); clockTimer = setInterval(() => { tickClock(); renderNotifs(); try { renderRoute(); } catch (e) {} }, 10000);
+    tickClock(); clockTimer = setInterval(() => { tickClock(); renderNotifs(); try { renderRoute(); } catch (e) {} try { render(null); } catch (e) {} }, 10000);
     render(typeof fmCurrentSpeed !== 'undefined' ? fmCurrentSpeed : 0);
     if (window.HOSGps) {
       unsub = window.HOSGps.onFix(onFix);
