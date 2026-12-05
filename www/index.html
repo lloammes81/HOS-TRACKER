@@ -23690,17 +23690,20 @@ function _poiCacheSet(type, lat, lon, elements) {
 
 function _buildPoiQuery(type, lat, lon) {
   const r = 160934;
-  if (type === 'truck') return `[out:json][timeout:30];
+  // Filtros por nombre/marca (regex) son muy pesados para Overpass en 100 mi y
+  // hacían que la consulta venciera (sin resultados). Se limitan a 25 mi.
+  const rn = 40234;
+  if (type === 'truck') return `[out:json][timeout:60];
 (
   node["amenity"="truck_stop"](around:${r},${lat},${lon});
   node["amenity"="fuel"]["hgv"="yes"](around:${r},${lat},${lon});
-  node["brand"~"Pilot Flying J|Love's Travel Stops|Travel Centers of America|Petro Stopping Centers|Sapp Bros|Flying J|TA Travel Center|TA-Petro",i](around:${r},${lat},${lon});
-  node["name"~"Flying J|Pilot Travel|Loves Travel|TA Travel|TA-Petro|Petro Stop|Sapp Bros|Truck Stop|Travel Plaza|Travel Center",i](around:${r},${lat},${lon});
+  node["brand"~"Pilot Flying J|Love's Travel Stops|Travel Centers of America|Petro Stopping Centers|Sapp Bros|Flying J|TA Travel Center|TA-Petro",i](around:${rn},${lat},${lon});
+  node["name"~"Flying J|Pilot Travel|Loves Travel|TA Travel|TA-Petro|Petro Stop|Sapp Bros|Truck Stop|Travel Plaza|Travel Center",i](around:${rn},${lat},${lon});
   way["amenity"="truck_stop"](around:${r},${lat},${lon});
   way["amenity"="fuel"]["hgv"="yes"](around:${r},${lat},${lon});
 );
 out center qt;`;
-  if (type === 'weighstation') return `[out:json][timeout:30];
+  if (type === 'weighstation') return `[out:json][timeout:60];
 (
   node["amenity"="weigh_station"](around:${r},${lat},${lon});
   node["highway"="weigh_station"](around:${r},${lat},${lon});
@@ -23709,7 +23712,7 @@ out center qt;`;
   node["man_made"="weigh_scale"](around:${r},${lat},${lon});
 );
 out center qt;`;
-  return `[out:json][timeout:30];
+  return `[out:json][timeout:60];
 (
   node["amenity"="parking"]["hgv"="yes"](around:${r},${lat},${lon});
   node["amenity"="parking"]["truck"="yes"](around:${r},${lat},${lon});
@@ -23717,7 +23720,7 @@ out center qt;`;
   node["amenity"="truck_stop"](around:${r},${lat},${lon});
   way["amenity"="parking"]["hgv"="yes"](around:${r},${lat},${lon});
   way["amenity"="parking"]["truck"="yes"](around:${r},${lat},${lon});
-  node["name"~"rest area|rest stop|travel plaza|weigh station",i](around:${r},${lat},${lon});
+  node["name"~"rest area|rest stop|travel plaza|weigh station",i](around:${rn},${lat},${lon});
 );
 out center qt;`;
 }
