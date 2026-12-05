@@ -13851,9 +13851,40 @@ function addInterstateMarkers(map, steps, isFull){
 
 
 // ── Route cache helpers ──────────────────────────────────────
+// ── Medidas del camión pesado según el tipo elegido en el perfil ──────────
+// Se usan para calcular la ruta (TomTom evita las vías prohibidas para ese
+// vehículo: puentes bajos, límites de peso, "No Trucks", etc.) y para los
+// avisos de restricciones mientras se maneja.
+// kg = peso bruto, m = metros. Valores típicos legales en EE. UU.
+const HOS_TRUCK_SPECS = {
+  '18wheeler': { kg:36287, axles:5, len:22.9, w:2.59, h:4.11 },
+  flatbed:     { kg:36287, axles:5, len:22.9, w:2.59, h:4.11 },
+  reefer:      { kg:36287, axles:5, len:22.9, w:2.59, h:4.11 },
+  tanker:      { kg:36287, axles:5, len:21.3, w:2.59, h:4.11 },
+  livestock:   { kg:36287, axles:5, len:22.9, w:2.59, h:4.11 },
+  stepdecks:   { kg:36287, axles:5, len:22.9, w:2.59, h:4.11 },
+  lowboy:      { kg:36287, axles:5, len:24.4, w:2.59, h:4.11 },
+  dump:        { kg:33000, axles:4, len:10.7, w:2.59, h:3.66 },
+  concrete:    { kg:31750, axles:4, len:12.2, w:2.59, h:4.11 },
+  box:         { kg:11793, axles:2, len:10.4, w:2.59, h:3.96 },
+  hotshot:     { kg:11793, axles:3, len:15.2, w:2.59, h:3.66 },
+  tow:         { kg:15000, axles:3, len:10.7, w:2.59, h:3.66 },
+  rv:          { kg:13600, axles:3, len:13.7, w:2.59, h:3.81 },
+};
+function _hosTruckType() {
+  try {
+    if (typeof driverProfile !== 'undefined' && driverProfile && driverProfile.truckType) return driverProfile.truckType;
+    return JSON.parse(localStorage.getItem('hos_driver_profile') || '{}').truckType || '18wheeler';
+  } catch (e) { return '18wheeler'; }
+}
+function _hosTruckSpec() {
+  return HOS_TRUCK_SPECS[_hosTruckType()] || HOS_TRUCK_SPECS['18wheeler'];
+}
+
 function _routeCacheKey(orig, dest) {
   const r = v => Math.round(v * 1000) / 1000; // round to 3 decimals (~111m precision)
-  return `hos_route_${r(orig.lat)}_${r(orig.lon)}_${r(dest.lat)}_${r(dest.lon)}`;
+  // Incluye el tipo de camión: al cambiarlo se recalcula con sus medidas
+  return `hos_route_${r(orig.lat)}_${r(orig.lon)}_${r(dest.lat)}_${r(dest.lon)}_${_hosTruckType()}`;
 }
 function _routeCacheGet(orig, dest) {
   try {
@@ -13897,7 +13928,9 @@ function _tomTomInstructionsToSteps(instructions) {
 }
 
 async function _fetchTomTomRoute(orig, dest) {
-  const url = `https://api.tomtom.com/routing/1/calculateRoute/${orig.lat},${orig.lon}:${dest.lat},${dest.lon}/json?key=${TOMTOM_API_KEY}&travelMode=truck&vehicleMaxSpeed=90&vehicleWeight=36287&vehicleAxleWeight=9072&vehicleLength=22.9&vehicleWidth=2.59&vehicleHeight=4.11&vehicleNumberOfAxles=5&vehicleCommercial=true&routeType=fastest&traffic=true&sectionType=traffic&instructionsType=text&language=en-US`;
+  const _sp = _hosTruckSpec();
+  const _axleKg = Math.min(9072, Math.round(_sp.kg / Math.max(2, _sp.axles - 1)));
+  const url = `https://api.tomtom.com/routing/1/calculateRoute/${orig.lat},${orig.lon}:${dest.lat},${dest.lon}/json?key=${TOMTOM_API_KEY}&travelMode=truck&vehicleMaxSpeed=90&vehicleWeight=${_sp.kg}&vehicleAxleWeight=${_axleKg}&vehicleLength=${_sp.len}&vehicleWidth=${_sp.w}&vehicleHeight=${_sp.h}&vehicleNumberOfAxles=${_sp.axles}&vehicleCommercial=true&routeType=fastest&traffic=true&sectionType=traffic&instructionsType=text&language=en-US`;
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), 15000);
   try {
@@ -21693,10 +21726,28 @@ async function checkRoadRestrictions(lat, lon) {
   if (now - lastRestrCheck < 45000) return;
   lastRestrCheck = now;
 
-  const truckH  = parseFloat(localStorage.getItem('hos_truckHeight') || '13');
-  const truckW  = parseFloat(localStorage.getItem('hos_truckWeight') || '80000');
-  const wTons   = (truckW * 0.000453592).toFixed(1);
-  const hMeters = (truckH * 0.3048).toFixed(2);
+  // Medidas del camión elegido en el perfil
+  const _sp     = _hosTruckSpec();
+  const hMeters = _sp.h.toFixed(2);
+  const truckH  = (_sp.h / 0.3048).toFixed(1);
+  const wTons   = (_sp.kg / 1000).toFixed(1);
+  // OSM: maxheight puede venir en metros ("4.1"), pies/pulgadas ("13'6\"") o "12 ft";
+  // maxweight en toneladas métricas ("20"), "st" (cortas) o "lbs".
+  const _toM = v => {
+    const s = String(v).trim();
+    let m = s.match(/^(\d+(?:\.\d+)?)\s*'\s*(?:(\d+(?:\.\d+)?)\s*"?)?$/);
+    if (m) return (parseFloat(m[1]) * 12 + parseFloat(m[2] || 0)) * 0.0254;
+    m = s.match(/^(\d+(?:\.\d+)?)\s*(ft|feet)$/i); if (m) return parseFloat(m[1]) * 0.3048;
+    m = s.match(/^(\d+(?:\.\d+)?)\s*m?$/i); if (m) return parseFloat(m[1]);
+    return NaN;
+  };
+  const _toT = v => {
+    const s = String(v).trim();
+    let m = s.match(/^(\d+(?:\.\d+)?)\s*st$/i);        if (m) return parseFloat(m[1]) * 0.907185;
+    m = s.match(/^(\d+(?:\.\d+)?)\s*(lbs?|pounds)$/i);  if (m) return parseFloat(m[1]) * 0.000453592;
+    m = s.match(/^(\d+(?:\.\d+)?)\s*t?$/i);             if (m) return parseFloat(m[1]);
+    return NaN;
+  };
   const r = 0.15; // ~150m radius
 
   try {
@@ -21718,7 +21769,7 @@ async function checkRoadRestrictions(lat, lon) {
       const t = el.tags || {};
       // Height restriction
       if (t.maxheight) {
-        const mh = parseFloat(t.maxheight);
+        const mh = _toM(t.maxheight);
         if (!isNaN(mh) && mh < parseFloat(hMeters)) {
           bridgeAlerts.push({ type:'danger', ico:'⚠️', title:`Altura máx: ${t.maxheight}m`, sub:`Tu camión: ${truckH}ft (${hMeters}m) — NO PASA` });
         } else if (!isNaN(mh)) {
@@ -21727,7 +21778,7 @@ async function checkRoadRestrictions(lat, lon) {
       }
       // Weight restriction
       if (t.maxweight) {
-        const mw = parseFloat(t.maxweight);
+        const mw = _toT(t.maxweight);
         if (!isNaN(mw) && mw < parseFloat(wTons)) {
           bridgeAlerts.push({ type:'danger', ico:'⚠️', title:`Peso máx: ${t.maxweight}t`, sub:`Tu camión: ${wTons}t — EXCEDE LÍMITE` });
         }
