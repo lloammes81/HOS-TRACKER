@@ -19901,25 +19901,37 @@ function setDashStatus(status) {
   };
   // Update main status pill
   const mainLbl = document.getElementById('dashMainStatusLabel');
-  if (mainLbl) { mainLbl.textContent = (status === 'wait' ? _parkedLabel() : null) || labels[status] || status; mainLbl.style.color = colors[status] || '#10b981'; }
+  const _st = status !== 'driving' ? _stopState(status) : null;
+  if (mainLbl) { mainLbl.textContent = (_st && _st.t) || labels[status] || status; mainLbl.style.color = (_st && _st.c) || colors[status] || '#10b981'; }
   if (typeof _syncHeroArcStatus === 'function') _syncHeroArcStatus();
 }
 
 // ── ESTACIONADO: solo etiqueta visual cuando el vehículo está detenido ──
 //    (no cambia el estado HOS; 'wait' sigue contando igual que EN SERVICIO)
-function _parkedLabel() {
+//    < 30 min      → ESTACIONADO · tiempo parado
+//    30 – 60 min   → OFF DUTY · tiempo parado
+//    ≥ 60 min      → SLEEPING · cuenta regresiva del descanso de 10 h,
+//                    contada desde que se detuvo (incluye el tiempo ya parado)
+function _fmtHM(min) { min = Math.max(0, Math.floor(min)); return min >= 60 ? Math.floor(min / 60) + 'h ' + (min % 60) + 'm' : min + ' min'; }
+function _stopState(status) {
   if (typeof fmVehicleMoving !== 'undefined' && fmVehicleMoving) return null;
   const st = (typeof _vehicleStopStartMs !== 'undefined' && _vehicleStopStartMs) || 0;
-  if (!st) return 'ESTACIONADO';
-  const m = Math.max(0, Math.floor((Date.now() - st) / 60000));
-  return 'ESTACIONADO · ' + (m >= 60 ? Math.floor(m / 60) + 'h ' + (m % 60) + 'm' : m + ' min');
+  if (!st) return status === 'wait' ? { t: 'ESTACIONADO', c: '#f59e0b' } : null;
+  const m = (Date.now() - st) / 60000;
+  if (m >= 60) return { t: 'SLEEPING · descanso ' + _fmtHM(600 - m), c: '#8b5cf6', sleep: true };
+  if (m >= 30) return { t: 'OFF DUTY · ' + _fmtHM(m), c: '#6366f1' };
+  if (status === 'wait') return { t: 'ESTACIONADO · ' + _fmtHM(m), c: '#f59e0b' };
+  return null;
 }
+function _parkedLabel() { const s = _stopState('wait'); return s ? s.t : null; }
 setInterval(() => {
   try {
-    if (_dashCurrentStatus !== 'wait') return;
+    if (_dashCurrentStatus === 'driving') return;
     const el = document.getElementById('dashMainStatusLabel');
-    const t = _parkedLabel() || 'EN SERVICIO';
-    if (el && el.textContent !== t) el.textContent = t;
+    const s = _stopState(_dashCurrentStatus);
+    if (!el || !s) return;
+    if (el.textContent !== s.t) el.textContent = s.t;
+    el.style.color = s.c;
   } catch(e) {}
 }, 15000);
 
@@ -33069,10 +33081,12 @@ setInterval(function() {
     const stEl = $('isState');
     if (stEl) {
       const moving = (typeof fmVehicleMoving !== 'undefined' && fmVehicleMoving) || cur >= 5;
-      const t = moving ? 'CONDUCIENDO' : ((typeof _parkedLabel === 'function' && _parkedLabel()) || 'ESTACIONADO');
+      const ss = moving ? null : (typeof _stopState === 'function' ? _stopState('wait') : null);
+      const t = moving ? 'CONDUCIENDO' : ((ss && ss.t) || 'ESTACIONADO');
+      const col = moving ? '#10b981' : ((ss && ss.c) || '#f59e0b');
       if (stEl.textContent !== t) stEl.textContent = t;
-      stEl.style.color = moving ? '#10b981' : '#f59e0b';
-      stEl.style.background = moving ? 'rgba(16,185,129,.14)' : 'rgba(245,158,11,.14)';
+      stEl.style.color = col;
+      stEl.style.background = col + '24';
     }
   }
 
