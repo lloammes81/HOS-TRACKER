@@ -18103,7 +18103,17 @@ function _hosMinimapFollow(lat, lon) {
   if (!hosMinimapInst) return;
   // When maximized: preserve the user's zoom — only pan to keep truck centered
   if (_hosMapMaximized) {
-    hosMinimapInst.panTo([lat, lon], { animate: false });
+    // No recentrar mientras el conductor mueve o hace zoom al mapa (ni 8 s
+    // después): el panTo de cada lectura del GPS cortaba el gesto y el mapa
+    // "se regresaba solo" al alejar el zoom.
+    const m = hosMinimapInst, c = m.getContainer();
+    if (!c._hosUserWatch) {
+      c._hosUserWatch = true;
+      const mark = () => { m._hosUserTs = Date.now(); };
+      ['touchstart', 'touchmove', 'pointerdown', 'wheel'].forEach(ev => c.addEventListener(ev, mark, { passive: true }));
+    }
+    if (m._animatingZoom || (m._hosUserTs && Date.now() - m._hosUserTs < 8000)) return;
+    m.panTo([lat, lon], { animate: false });
     return;
   }
   // Mini mapa pequeño: zoom dinámico según velocidad
