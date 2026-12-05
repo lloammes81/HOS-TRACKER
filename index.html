@@ -22000,8 +22000,19 @@ document.addEventListener('visibilitychange', () => {
           const _hosH     = _hosLeft !== null ? Math.floor(Math.max(0, _hosLeft)) : 0;
           const _hosM     = _hosLeft !== null ? Math.round((Math.max(0, _hosLeft) - _hosH) * 60) : 0;
           let _etaStr = '';
-          if (typeof arrivalTime !== 'undefined' && arrivalTime instanceof Date) {
-            _etaStr = ' · ETA ' + arrivalTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+          // Llegada con día y hora: misma cuenta en tiempo real que las tarjetas
+          const _remN = (typeof window._dashRemainingMi === 'number' && window._dashRemainingMi > 0) ? window._dashRemainingMi
+                      : parseFloat(String(_mrVal).replace(/,/g, ''));
+          let _arrMs = null;
+          if (_remN > 0 && typeof _hosEtaMs === 'function') {
+            const _spdN = (typeof fmCurrentSpeed !== 'undefined' && fmCurrentSpeed > 5) ? fmCurrentSpeed : 55;
+            _arrMs = _hosEtaMs(_remN, _spdN);
+          } else if (typeof arrivalTime !== 'undefined' && arrivalTime instanceof Date) {
+            _arrMs = arrivalTime.getTime();
+          }
+          if (_arrMs) {
+            _etaStr = ' · ETA ' + (typeof _fmtArrDay === 'function' ? _fmtArrDay(_arrMs) + ' ' : '')
+              + new Date(_arrMs).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).toUpperCase();
           }
           const _hosStr = _hosLeft !== null
             ? ' · HOS: ' + (_hosH > 0 ? _hosH + 'h ' : '') + _hosM + 'min'
