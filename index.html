@@ -19850,7 +19850,11 @@ async function _poiFetchTomTom(type, lat, lon) {
     const r = await fetch(url, { signal: ctrl.signal });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const d = await r.json();
-    return (d.results || []).filter(x => x.position).map(x => {
+    // Truck stops: mostrar solo gasolineras / truck stops (quita tiendas, dealers, oficinas, etc.)
+    const _fuelRe = /fuel|gas\b|gasoline|diesel|petrol|\boil\b|travel|truck\s*(stop|plaza|shop)|plaza|\bstop\b|petro|valero|texaco|conoco|sinclair|citgo|sunoco|murphy|7-?eleven|road\s*ranger|vp\s*racing|one9|racetrac|quik\s*trip|buc-?ee|station|allsup|whip\s*in/i;
+    const _isFuel = x => { const n = [x.poi?.name, (x.poi?.brands || [])[0]?.name].filter(Boolean).join(' ');
+      return !!(_tsLogo(n) || getTruckBrand(n) || _fuelRe.test(n)); };
+    return (d.results || []).filter(x => x.position && (type !== 'truck' || _isFuel(x))).map(x => {
       const a = x.address || {};
       return { type: 'node', id: x.id, lat: x.position.lat, lon: x.position.lon, tags: {
         name: x.poi?.name || '', brand: (x.poi?.brands || [])[0]?.name || '',
