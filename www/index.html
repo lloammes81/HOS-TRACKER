@@ -2659,6 +2659,11 @@
     text-align: center; margin-top: 3px; padding: 2px 6px;
     border-radius: 4px; background: rgba(0,0,0,.5); white-space: nowrap;
   }
+  .speedo-info {
+    font-size: 9px; font-weight: 800; color: #fff; text-align: center;
+    margin-top: 3px; padding: 2px 6px; border-radius: 4px; background: rgba(0,0,0,.6);
+    max-width: 120px; line-height: 1.25; overflow-wrap: anywhere;
+  }
   .speedo-status.moving    { background: rgba(16,185,129,.7); }
   .speedo-status.over-speed { background: rgba(239,68,68,.8); }
 
@@ -9780,6 +9785,8 @@ window.addEventListener('unhandledrejection', function(ev){ window._hosLogErr(ev
     <div class="speedo-unit">MPH</div>
   </div>
   <div class="speedo-status" id="speedoStatus">⏸ DETENIDO</div>
+  <div class="speedo-info" id="speedoHos">⏱ -- manejo</div>
+  <div class="speedo-info" id="speedoRest">😴 Descanso: --</div>
 </div>
 
 <!-- ══════════════════════════════════════
@@ -11746,6 +11753,24 @@ function updateSpeedometer(mph) {
       if (sn) sn.textContent = Math.round(mph);
       const sl = document.getElementById('speedoLimitNum');
       if (sl) sl.textContent = currentTruckSpeedLimit || '--';
+      // Horas de manejo pendientes y posible lugar de descanso
+      try {
+        const sh = document.getElementById('speedoHos');
+        if (sh && typeof _hosCurrentDriveLeft === 'number') {
+          const _dl = Math.max(0, _hosCurrentDriveLeft);
+          const _h = Math.floor(_dl), _m = Math.floor((_dl - _h) * 60);
+          sh.textContent = '⏱ ' + _h + 'h ' + String(_m).padStart(2, '0') + 'm manejo';
+          sh.style.color = _dl <= 1 ? '#f87171' : _dl <= 2 ? '#fbbf24' : '#fff';
+        }
+        const sr = document.getElementById('speedoRest');
+        if (sr) {
+          const _brk = !b30Complete && (b30Warned30m || b30InBreak);
+          const _breakCity = _brk ? (_hosBreakStopName || _nextBreakCity) : null;
+          const _destCity = (typeof destination === 'object' && destination?.name || '').split(',')[0].trim();
+          const _restCity = _hosHoursStopName || _nextRestCity || _destCity || '--';
+          sr.textContent = _breakCity ? '☕ Pausa: ' + _breakCity : '😴 Descanso: ' + _restCity;
+        }
+      } catch (e) {}
       if (ss) {
         if (mph >= 5) {
           ss.textContent = over ? '⚠️ SOBRE LÍMITE' : '🚛 EN MOVIMIENTO';
@@ -13111,7 +13136,8 @@ function applySpeedometerPos() {
   if (!w) return;
   // Default position: bottom-left, above HUD (TomTom Maps style)
   const defaultX = 12 + (window.safeAreaLeft || 0);
-  const defaultY = window.innerHeight - 148 - (window.safeAreaBottom || 0);
+  // El borde inferior queda fijo: si el widget crece (límite, horas, descanso) crece hacia arriba
+  const defaultY = Math.min(window.innerHeight - 148, window.innerHeight - 60 - (w.offsetHeight || 0)) - (window.safeAreaBottom || 0);
 
   if (speedometerPos && typeof speedometerPos.x === 'number' && typeof speedometerPos.y === 'number') {
     w.style.cssText += ';position:fixed !important;left:' + speedometerPos.x + 'px !important;top:' + speedometerPos.y + 'px !important;right:auto !important;bottom:auto !important;transform:none !important';
