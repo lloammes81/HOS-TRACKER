@@ -9556,6 +9556,21 @@ window.addEventListener('unhandledrejection', function(ev){ window._hosLogErr(ev
   </div>
 </div>
 
+<!-- ══ HOS POPUP PAUSA 30 MIN: ¿ya la tomó? ══ -->
+<div class="hos-popup-overlay" id="hosPopupBreak">
+  <div class="hos-popup-card">
+    <div class="hos-popup-icon">☕</div>
+    <div class="hos-popup-title">¿Ya tomaste tu pausa obligatoria de 30 min?</div>
+    <div class="hos-popup-sub" id="hosBreakSub">
+      Regulación DOT: pausa de <span class="hos-popup-dot">30 min</span> tras 8 horas de manejo.
+    </div>
+    <div style="display:flex;gap:10px;margin-top:6px">
+      <button class="hos-popup-btn" style="background:linear-gradient(135deg,#10b981,#059669)" onclick="_hosBreakAnswer(true)" type="button">Sí</button>
+      <button class="hos-popup-btn" style="background:linear-gradient(135deg,#f59e0b,#d97706)" onclick="_hosBreakAnswer(false)" type="button">No</button>
+    </div>
+  </div>
+</div>
+
 <!-- ══ HOS POPUP 2: Horas semanales 70-hr cycle ══ -->
 <div class="hos-popup-overlay" id="hosPopup2">
   <div class="hos-popup-card">
@@ -14037,6 +14052,10 @@ async function fetchRoadRoute(orig, dest) {
 
 
 
+function _b30FirstLegCap() {
+  try { if (use30min && !b30Complete) return Math.max(0, 8 - b30DriveSecs / 3600); } catch (e) {}
+  return 8;
+}
 function calculateSchedule(start, distance, speed, cycle, firstDayLimit = 11) {
   const sched = [];
   let current = new Date(start), rem = distance, hours = cycle, day = 1, safety = 0;
@@ -14047,12 +14066,14 @@ function calculateSchedule(start, distance, speed, cycle, firstDayLimit = 11) {
       sched.push({ type:'reset', day, start:new Date(current), end, hours:34 });
       current = end; hours = 70; continue;
     }
-    const s1h = Math.min(8, available), s1d = Math.min(rem, speed*s1h), s1t = s1d/speed;
+    const leg1Cap = (day === 1 && sched.length === 0) ? _b30FirstLegCap() : 8;
+    const s1h = Math.min(leg1Cap, available), s1d = Math.min(rem, speed*s1h), s1t = s1d/speed;
     const s1end = new Date(current.getTime() + s1t*3600000);
-    sched.push({ type:'drive', day, start:new Date(current), end:s1end, hours:s1t, distance:s1d });
+    if (s1t > 0) sched.push({ type:'drive', day, start:new Date(current), end:s1end, hours:s1t, distance:s1d });
     rem -= s1d; hours -= s1t; current = s1end;
     if (rem <= 0) break;
-    if (use30min && s1t >= 7.5) {
+    const needBreak = leg1Cap < 8 ? (leg1Cap < available && s1t >= leg1Cap - 1e-6) : s1t >= 7.5;
+    if (use30min && needBreak) {
       const be = new Date(current.getTime() + 0.5*3600000);
       sched.push({ type:'break30', day, start:new Date(current), end:be, hours:0.5 });
       current = be;
@@ -15925,6 +15946,7 @@ function b30UpdateTimer() {
 
   if (remaining <= 0 && !b30Complete) {
     // ¡Pausa completada!
+    window.cancelLocalHOSAlert?.(7016);
     b30Complete = true;
     b30DriveSecs = 0; b30StopSecs = 0;
     b30Warned1h = false; b30Warned30m = false; b30Warned2m = false;
@@ -16124,6 +16146,7 @@ function b30Check(isMoving) {
 // ── Pausa de 30 min satisfecha: estado + aviso al conductor ────────────────
 function b30MarkBreakSatisfied() {
   if (b30Complete) return;
+  window.cancelLocalHOSAlert?.(7016);
   b30Complete = true;
   b30DriveSecs = 0; b30StopSecs = 0;
   b30Warned1h = false; b30Warned30m = false; b30Warned2m = false;
@@ -27339,6 +27362,57 @@ window._hosAutoRecalc = false;
     const tCycle = window._hosTracker?.cycleLeft?.();
     document.getElementById('hoursInput').value = saved ? saved.weeklyHrsRemaining
       : (tCycle != null && tCycle >= 0) ? Math.max(1, Math.min(70, Math.round(tCycle))) : 70;
+    _hosOpenBreakPopup(val);
+  };
+
+  // ── Pausa de 30 min: ¿ya la tomó? ────────────────────
+  function _hosFmtHM(h) {
+    const t = Math.max(0, Math.round(h * 60));
+    const hh = Math.floor(t / 60), mm = t % 60;
+    return (hh > 0 ? hh + 'h ' : '') + mm + 'min';
+  }
+  function _hosOpenBreakPopup(avail) {
+    const driven = Math.max(0, 11 - avail);
+    const sub = document.getElementById('hosBreakSub');
+    if (sub) sub.innerHTML = 'Regulación DOT: pausa de <span class="hos-popup-dot">30 min</span> tras 8 horas de manejo.<br>'
+      + 'Según tus horas, llevas <strong>' + _hosFmtHM(driven) + '</strong> manejando hoy.';
+    document.getElementById('hosPopupBreak')?.classList.add('active');
+  }
+  window._hosBreakAnswer = function(took) {
+    document.getElementById('hosPopupBreak')?.classList.remove('active');
+    const avail  = Math.max(0, Math.min(11, parseFloat(document.getElementById('dailyHoursInput')?.value) || 11));
+    const driven = Math.max(0, 11 - avail);
+    window.cancelLocalHOSAlert?.(7016);
+    b30StopSecs = 0; b30Warned1h = false; b30Warned30m = false; b30Warned2m = false;
+    b30ViolShown = false; b30InBreak = false; b30BreakStart = null;
+    if (took) {
+      // Validar con las horas disponibles: si aún quedan más de 8 h, hará falta otra pausa
+      b30DriveSecs = 0;
+      b30Complete  = avail <= 8;
+      showToast('success', '✅', 'Pausa de 30 min registrada',
+        avail > 8
+          ? 'Tienes ' + _hosFmtHM(avail) + ' disponibles: necesitarás otra pausa de 30 min tras 8 h de manejo. Te avisaremos.'
+          : 'Puedes manejar tus ' + _hosFmtHM(avail) + ' disponibles sin otra pausa.',
+        8000);
+    } else {
+      // Ajustar con las horas registradas: lo manejado hoy cuenta para las 8 h
+      b30DriveSecs = driven * 3600;
+      b30Complete  = false;
+      const left = 8 - driven;
+      if (left <= 0) {
+        showToast('danger', '🛑', 'Pausa de 30 min pendiente',
+          'Llevas ' + _hosFmtHM(driven) + ' manejando sin pausa. Toma tus 30 min antes de seguir manejando.', 0);
+      } else if (left >= avail) {
+        showToast('info', '☕', 'Pausa de 30 min',
+          'Con tus ' + _hosFmtHM(avail) + ' disponibles no llegarás a 8 h de manejo: no necesitas la pausa hoy.', 8000);
+      } else {
+        showToast('warning', '☕', 'Pausa de 30 min pendiente',
+          'Deberás detenerte a tomarla en ' + _hosFmtHM(left) + ' de manejo. Te avisaremos.', 10000);
+        window.scheduleLocalHOSAlert?.(left * 3600000, '☕ Hora de tu pausa de 30 min',
+          'Ya cumples 8 h de manejo. Detente y toma tu pausa obligatoria de 30 min.', 7016)?.catch?.(() => {});
+      }
+    }
+    try { localStorage.setItem('hos_b30', JSON.stringify({driveSecs:b30DriveSecs,complete:b30Complete,warned1h:false,warned30m:false,warned2m:false,stopStart:null,date:new Date().toDateString(),ts:Date.now()})); } catch(e) {}
     window._hosStep3Confirm();
   };
 
