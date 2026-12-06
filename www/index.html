@@ -33,7 +33,7 @@
 
 <title>Truck Precision 🚛</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:wght@400;500;600;700;800;900&family=Share+Tech+Mono&display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:wght@400;500;600;700;800;900&family=Share+Tech+Mono&family=Black+Ops+One&display=swap" rel="stylesheet"/>
 <link href="https://cdn.jsdelivr.net/npm/dseg@0.46.0/css/dseg.min.css" rel="stylesheet"/>
 <style>
   /* ══════════════════════════════════════════
@@ -30731,26 +30731,58 @@ setInterval(function() {
   body:not(.dark) #isRoute .rd, body:not(.dark) #isRoute .ch .v{color:#0f172a;}
   body:not(.dark) #isRoute .rm, body:not(.dark) #isRoute .ch .l, body:not(.dark) #isRoute .ch .s{color:#64748b !important;}
   #isHint{font-size:11px;font-weight:600;letter-spacing:3px;color:#4b5563;}
-  /* Horas de manejo pendientes y posible lugar de descanso */
-  #isHos{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 10px;max-width:420px;width:100%;font-family:'DM Sans',Arial,sans-serif;}
-  #isHos span{font-size:14px;font-weight:800;padding:6px 12px;border-radius:999px;background:rgba(15,23,42,.72);border:1px solid rgba(255,255,255,.08);
-    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;}
-  #isHos span:empty{display:none;}
-  #isHosDrive.warn{color:#f59e0b;} #isHosDrive.bad{color:#ef4444;}
-  body:not(.dark) #isHos span{background:#fff;border-color:#e4e9f0;color:#0f172a;box-shadow:0 4px 12px rgba(15,23,42,.12);}
-  body:not(.dark) #isHosDrive.warn{color:#d97706;} body:not(.dark) #isHosDrive.bad{color:#dc2626;}
+  /* ══ Tablero compacto: carretera + clima arriba, velocímetro, 3 tarjetas, ruta ══ */
+  #isTop{gap:12px;letter-spacing:0;}
+  #isTop #isLoc{flex:1;min-width:0;justify-content:flex-start;}
+  #isTop #isRoad{font-size:clamp(22px,6.6vw,30px);}
+  #isRose{display:none !important;}
+  #isGauge, #idleSpeedo.has-route #isGauge{margin-top:0 !important;}
+  #isHdg{position:absolute;left:0;right:0;top:-9%;text-align:center;font-size:clamp(13px,3.6vw,16px);color:#94a3b8;z-index:1;}
+  #isHdg::before{content:'';display:block;width:0;height:0;margin:0 auto 4px;border-left:7px solid transparent;border-right:7px solid transparent;border-top:9px solid #10b981;}
+  #isSpeed, #isHdg, #isHosDrive, #isRoute .rmi span, #idleSpeedo .mil{font-family:'Black Ops One',monospace !important;letter-spacing:1px !important;font-weight:400 !important;}
+  #isSpeed{letter-spacing:0 !important;}
+  #isCards{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;width:100%;max-width:420px;font-family:'DM Sans',Arial,sans-serif;}
+  #isCards .isc{background:rgba(15,23,42,.72);border:1px solid rgba(255,255,255,.08);border-radius:16px;padding:10px 8px;text-align:center;min-width:0;
+    box-shadow:0 8px 22px rgba(0,0,0,.35);display:flex;flex-direction:column;align-items:center;justify-content:center;}
+  #isCards .l{font-size:10px;font-weight:800;letter-spacing:1px;color:#94a3b8;text-transform:uppercase;white-space:nowrap;}
+  #isCards .v{font-family:'DM Sans',Arial,sans-serif;letter-spacing:0;font-size:clamp(17px,5vw,22px);font-weight:800;margin-top:3px;line-height:1.1;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  #isCards #isHosRest{font-size:clamp(14px,4vw,17px);white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;}
+  #isCards .s{font-size:11px;font-weight:600;color:#94a3b8;margin-top:2px;}
+  #isCards .s:empty{display:none;}
+  #isHosDrive{color:#10b981;}
+  #isCDrive.warn #isHosDrive{color:#f59e0b;} #isCDrive.bad #isHosDrive{color:#ef4444;}
+  #isCards .isc-sign{gap:4px;padding:8px 6px;}
+  #isCards #isSign{box-shadow:none;padding:3px;border-radius:7px;}
+  #isCards #isSign .in{width:clamp(62px,17vw,76px);padding:4px 0 3px;}
+  #isCards #isSign .t{font-size:clamp(9px,2.6vw,11px);}
+  #isCards #isLimit{font-size:clamp(30px,8.5vw,38px);margin-top:1px;}
+  #isCards #isTrucks{box-shadow:none;padding:2px;}
+  #isCards #isTrucks span{font-size:9px;padding:1px 8px;}
+  #isRoute .rmi{white-space:nowrap;font-size:24px;line-height:1;}
+  #isRoute .rmi small{font-size:11px;font-weight:700;color:#94a3b8;}
+  #isRoute .rf{display:flex;justify-content:space-between;align-items:baseline;gap:8px;}
+  #isRoute .rf .re{font-size:13px;}
+  #isRoute .mil{font-size:14px;}
+  #idleSpeedo.has-route #isBottom{display:none !important;}
+  body:not(.dark) #isCards .isc{background:#fff;border-color:#e4e9f0;box-shadow:0 6px 18px rgba(15,23,42,.10);}
+  body:not(.dark) #isCards .v{color:#0f172a;}
+  body:not(.dark) #isHosDrive{color:#059669 !important;}
+  body:not(.dark) #isCDrive.warn #isHosDrive{color:#d97706 !important;} body:not(.dark) #isCDrive.bad #isHosDrive{color:#dc2626 !important;}
+  body:not(.dark) #isCards .l, body:not(.dark) #isCards .s, body:not(.dark) #isRoute .rmi small{color:#64748b;}
+  body:not(.dark) #isRoute .rmi{color:#0f172a;}
+  body:not(.dark) #isRoute .re{color:#059669 !important;}
   /* Tablets: velocímetro más grande */
   @media (min-width: 700px) and (min-height: 1000px){ #isLoc,#isGauge,#isBottom{zoom:1.35;} }
   @media (min-width: 1000px) and (min-height: 600px) and (orientation: landscape){ #isLoc,#isGauge,#isBottom{zoom:1;} }
 </style>
 <div id="idleSpeedo" role="dialog" aria-label="Speedometer">
   <div id="isAlert" role="alert" aria-live="assertive"><div class="ic"></div><div><div class="tt"></div><div class="mm"></div></div><div class="bar"></div></div>
-  <div id="isTop"><span class="live"><i></i>GPS</span>
+  <div id="isTop">
+    <div id="isLoc">
+      <div id="isShield"></div>
+      <div id="isLocTxt"><div id="isRoad">—</div><div id="isCity"></div></div>
+    </div>
     <span id="isClock">--:--</span></div>
-  <div id="isLoc">
-    <div id="isShield"></div>
-    <div id="isLocTxt"><div id="isRoad">—</div><div id="isCity"></div></div>
-  </div>
   <div id="isGauge">
     <!-- Media rosa de los vientos (gira con el rumbo), asomando detrás del aro -->
     <svg id="isRose" viewBox="-16 -24 232 132" aria-label="Compass">
@@ -30771,13 +30803,21 @@ setInterval(function() {
               stroke-dasharray="414.69 552.92" stroke-dashoffset="414.69" transform="rotate(135 100 100)"/>
       <g id="isTicks"></g>
     </svg>
+    <div id="isHdg">--</div>
     <div id="isGaugeTxt"><div id="isSpeed">0</div><div id="isUnit">MPH</div><div id="isState"></div><div id="isOverTag">SLOW DOWN</div></div>
   </div>
-  <div id="isHos"><span id="isHosDrive">⏱ --</span><span id="isHosRest"></span></div>
+  <div id="isCards">
+    <div class="isc" id="isCDrive"><div class="l">⏱ Manejo</div><div class="v" id="isHosDrive">--</div><div class="s">disponible</div></div>
+    <div class="isc" id="isCRest"><div class="l" id="isHosRestL">😴 Descanso</div><div class="v" id="isHosRest">--</div><div class="s" id="isHosRestS"></div></div>
+    <div class="isc isc-sign" id="isSignWrap">
+      <div id="isSign"><div class="in"><span class="t">SPEED</span><span class="t">LIMIT</span><span id="isLimit">--</span></div></div>
+      <div id="isTrucks"><span>TRUCKS</span></div>
+    </div>
+  </div>
   <div id="isRoute">
-    <div class="rh"><div class="rd" id="isRDest">--</div><span id="isRMove" aria-hidden="true"><span class="tk">🚛</span></span><div class="re" id="isREta"></div></div>
+    <div class="rh"><div class="rd" id="isRDest">--</div><span id="isRMove" aria-hidden="true"><span class="tk">🚛</span></span><div class="rmi"><span id="isDistV">--</span> <small>mi</small></div></div>
     <div class="rb"><div id="isRFill"></div></div>
-    <div class="rm" id="isRRem"></div>
+    <div class="rf"><div class="rm" id="isRRem"></div><div class="re" id="isREta"></div></div>
     <div class="rc">
       <div class="ch" id="isRCDrive"><div class="l">⏱️ Manejo</div><div class="v" id="isRDrive">--</div><div class="s">disponible</div></div>
       <div class="ch" id="isRCShift"><div class="l">🕐 Turno 14 h</div><div class="v" id="isRShift">--</div><div class="s">restante</div></div>
@@ -30785,12 +30825,7 @@ setInterval(function() {
     </div>
   </div>
   <div id="isBottom">
-    <div id="isSignWrap">
-      <div id="isSign"><div class="in"><span class="t">SPEED</span><span class="t">LIMIT</span><span id="isLimit">--</span></div></div>
-      <div id="isTrucks"><span>TRUCKS</span></div>
-    </div>
-    <div id="isNotifCol"><div id="isNotifs"></div>
-      <div id="isDist"><span id="isDistV">--</span> <small>mi al destino</small></div></div>
+    <div id="isNotifCol"><div id="isNotifs"></div></div>
   </div>
   <div id="isHint">TOCA PARA VOLVER</div>
 </div>
@@ -30818,7 +30853,7 @@ setInterval(function() {
       const r1 = 82, r2 = major ? 73 : 77;
       g += `<line x1="${p(r1, a)}" y1="${q(r1, a)}" x2="${p(r2, a)}" y2="${q(r2, a)}" stroke="${major ? '#64748b' : '#334155'}" stroke-width="${major ? 2 : 1.2}" stroke-linecap="round"/>`;
       if (major) {
-        g += `<text x="${p(64, a)}" y="${q(64, a)}" text-anchor="middle" dominant-baseline="central" font-family="'DM Sans',Arial,sans-serif" font-size="10" font-weight="700" fill="#8b95a7">${v}</text>`;
+        g += `<text x="${p(64, a)}" y="${q(64, a)}" text-anchor="middle" dominant-baseline="central" font-family="'Black Ops One',monospace" font-size="11" font-weight="400" fill="#8b95a7">${v}</text>`;
       }
     }
     $('isTicks').innerHTML = g;
@@ -31085,6 +31120,10 @@ setInterval(function() {
     if (cmpRaf) return;
     cmpRaf = requestAnimationFrame(() => {
       cmpRaf = 0; const hh = cmpPending;
+      try {
+        const pts = isEs() ? ['N','NE','E','SE','S','SO','O','NO'] : ['N','NE','E','SE','S','SW','W','NW'];
+        $('isHdg').textContent = pts[Math.round(((hh % 360) + 360) % 360 / 45) % 8] + ' · ' + Math.round(((hh % 360) + 360) % 360) + '°';
+      } catch (e) {}
       // Resaltar la letra (N/E/S/O) hacia donde apunta
       const idx = Math.round(hh / 90) % 4;
       ['isCmpN','isCmpE','isCmpS','isCmpW'].forEach((id, i) => $(id).classList.toggle('on', i === idx));
@@ -31310,32 +31349,34 @@ setInterval(function() {
     }
   }
 
-  // Horas de manejo pendientes y posible lugar de descanso
+  // Horas de manejo pendientes y posible lugar de descanso (tarjetas)
   function renderHos(has) {
+    const fH = h => { const t = Math.max(0, Math.round(h * 60)); return Math.floor(t / 60) + 'h ' + String(t % 60).padStart(2, '0') + 'm'; };
     try {
       const dl = window._hosTracker ? window._hosTracker.driveLeft() : (typeof _hosCurrentDriveLeft === 'number' ? _hosCurrentDriveLeft : null);
       const d = $('isHosDrive');
-      if (d) {
-        if (dl != null) {
-          const t = Math.max(0, Math.round(dl * 60));
-          d.textContent = '⏱ ' + Math.floor(t / 60) + 'h ' + String(t % 60).padStart(2, '0') + 'm de manejo';
-        } else d.textContent = '⏱ -- de manejo';
-        d.classList.toggle('bad', dl != null && dl < 1);
-        d.classList.toggle('warn', dl != null && dl >= 1 && dl < 2);
-      }
-      const r = $('isHosRest');
+      if (d) d.textContent = dl != null ? fH(dl) : '--';
+      const c = $('isCDrive');
+      if (c) { c.classList.toggle('bad', dl != null && dl < 1); c.classList.toggle('warn', dl != null && dl >= 1 && dl < 2); }
+      const r = $('isHosRest'), rl = $('isHosRestL'), rs = $('isHosRestS');
       if (!r) return;
-      if (!has) { r.textContent = ''; return; }
+      if (!has) { rl.textContent = '😴 Descanso'; r.textContent = 'Sin ruta'; rs.textContent = ''; return; }
       let city = null, brk = false;
       try { brk = !b30Complete && (b30Warned30m || b30InBreak); } catch (e) {}
       if (brk) { try { city = _hosBreakStopName || _nextBreakCity; } catch (e) {} }
-      if (city) { r.textContent = '☕ Pausa: ' + city; return; }
-      try { city = _hosHoursStopName || _nextRestCity; } catch (e) {}
-      if (!city) {
-        const hasRest = Array.isArray(schedule) && schedule.some(x => x.type === 'rest' || x.type === 'reset');
-        city = hasRest ? 'calculando…' : destination.name.split(',')[0].trim() + ' (destino)';
+      if (brk && city) {
+        rl.textContent = '☕ Pausa';
+        r.textContent = city;
+        let left = null; try { left = Math.max(0, 8 - b30DriveSecs / 3600); } catch (e) {}
+        rs.textContent = left != null ? 'en ' + fH(left) : '';
+        return;
       }
-      r.textContent = '😴 Descanso: ' + city;
+      rl.textContent = '😴 Descanso';
+      try { city = _hosHoursStopName || _nextRestCity; } catch (e) {}
+      const hasRest = Array.isArray(schedule) && schedule.some(x => x.type === 'rest' || x.type === 'reset');
+      if (!city) city = hasRest ? 'Calculando…' : destination.name.split(',')[0].trim();
+      r.textContent = city;
+      rs.textContent = hasRest ? (dl != null ? 'en ' + fH(dl) : '') : 'llegas sin descanso';
     } catch (e) {}
   }
 
@@ -31348,7 +31389,7 @@ setInterval(function() {
     const set = (id, v) => { const e = $(id); if (e) e.textContent = v; };
     const txt = id => { const e = $(id); return e ? (e.textContent || '').trim() : ''; };
     const fmtH = h => { const t = Math.max(0, Math.round(h * 60)); return Math.floor(t / 60) + 'h ' + String(t % 60).padStart(2, '0') + 'm'; };
-    const fmtT = d => { try { return new Date(d).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).toUpperCase(); } catch (e) { return ''; } };
+    const fmtT = d => { try { return new Date(d).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false }); } catch (e) { return ''; } };
     set('isRDest', '🏁 ' + destination.name.split(',').slice(0, 2).join(',').trim());
     const rp = routeProg();
     let rem = rp ? rp.rem : (typeof window._dashRemainingMi === 'number' && window._dashRemainingMi > 0) ? window._dashRemainingMi
@@ -31356,14 +31397,14 @@ setInterval(function() {
     // Llegada: misma cuenta que el tablero (velocidad actual o 55 mph promedio)
     const spd = (typeof fmCurrentSpeed !== 'undefined' && fmCurrentSpeed > 5) ? fmCurrentSpeed : 55;
     const _etaMs = rem > 0 ? _hosEtaMs(rem, spd) : 0;
-    set('isREta', rem > 0 ? 'Llega ' + _fmtArrDay(_etaMs) + ' · ' + fmtT(_etaMs) : '');
+    { const e = $('isREta'); if (e) e.innerHTML = rem > 0 ? 'Llega ' + _fmtArrDay(_etaMs) + ' · <span class="mil">' + fmtT(_etaMs) + '</span>' : ''; }
     // Camión animado mientras el vehículo está en movimiento
     let _mov = (typeof fmCurrentSpeed !== 'undefined' && fmCurrentSpeed > 5) || lastFixMph > 5;
     try { if (!_mov && window._hosTracker && window._hosTracker._debug) _mov = !!window._hosTracker._debug().isMoving; } catch (e) {}
     const _rt = $('isRoute'); if (_rt) _rt.classList.toggle('moving', _mov);
     const pct = rp ? rp.pct : (parseFloat(($('hosMaxProgFill') && $('hosMaxProgFill').style.width) || '0') || 0);
     $('isRFill').style.width = Math.max(rem > 0 ? 1 : 0, Math.min(100, pct)).toFixed(1) + '%';
-    set('isRRem', rem > 0 ? Math.round(pct) + '% del recorrido' : 'Calculando ruta…');
+    { const e = $('isRRem'); if (e) e.innerHTML = rem > 0 ? '<span class="mil">' + Math.round(pct) + '%</span> del recorrido' : 'Calculando ruta…'; }
     const miTxt = rem > 0 ? (rem < 10 ? rem.toFixed(1) : Math.round(rem).toLocaleString()) : '--';
     set('isDistV', miTxt); 
     try {
