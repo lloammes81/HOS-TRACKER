@@ -32631,7 +32631,7 @@ body.dark .ch-bar { background:rgba(255,255,255,.10); }
     const origSet = tr.setInitialHours;
     tr.setInitialHours = function() {
       const r = origSet.apply(this, arguments);
-      if (_userSetting) setReg(true); else { setReg(false); askLater(); }
+      if (_userSetting) setReg(true); else setReg(false);
       return r;
     };
 
@@ -32665,20 +32665,7 @@ body.dark .ch-bar { background:rgba(255,255,255,.10); }
       if (e.target.closest && e.target.closest('#hosEditConfirmBtn')) { _userSetting = true; setTimeout(() => { _userSetting = false; }, 0); }
     }, true);
 
-    // Al agregar destino: si ya hay horas registradas, calcular directo sin preguntar
-    const origCalc = window.calculateRoute;
-    window.calculateRoute = calculateRoute = function() {
-      if (isReg() && !window._hosAutoRecalc) {
-        const t = window._hosTracker;
-        const cyc = t?.cycleLeft?.();
-        const hi = document.getElementById('hoursInput');
-        if (hi && cyc != null && cyc >= 0) hi.value = Math.max(0, Math.min(70, Math.round(cyc * 10) / 10));
-        window._hosAutoRecalc = true;
-      }
-      return origCalc.apply(this, arguments);
-    };
-
-    askLater();
+    // Las preguntas de horas (manejo y pausa) se hacen solo al ingresar un destino
   }
 
   // Abrir el popup al iniciar, cuando no haya otras ventanas de inicio abiertas
