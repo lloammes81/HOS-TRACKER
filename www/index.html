@@ -29699,6 +29699,7 @@ window._hosAutoRecalc = false;
       cycleMs    : _cycleMs,        // base; período actual se mide desde dutyStartTs
       dutyStartTs: _dutyStartTs,    // null = fuera de servicio
       driveDate  : new Date().toDateString(),
+      moving     : !!(_isMoving && _sessionStart), // estatus al cerrar la app
       savedAt    : Date.now()
     }));
   }
@@ -29720,6 +29721,13 @@ window._hosAutoRecalc = false;
       } else {
         _driveMs = d.driveMs || 0;
         _cycleMs = d.cycleMs || 0;
+        // Si se cerró la app manejando, seguir el estatus: el tiempo cerrado
+        // cuenta como manejo hasta que el GPS confirme que está detenido.
+        // (Máx. 4h cerrada, igual que el regreso desde segundo plano.)
+        if (d.moving && d.savedAt && Date.now() - d.savedAt < 4 * 3600000) {
+          _isMoving     = true;
+          _sessionStart = new Date(d.savedAt);
+        }
       }
       _dutyStartTs = d.dutyStartTs || null;
     } catch(e){}
@@ -29929,8 +29937,11 @@ window._hosAutoRecalc = false;
       try { localStorage.setItem('hos_shift_start', hosShiftStartTime); } catch(e){}
     }
   }
-  _setDuty('SIN GPS', '#6b7280');
+  _setDuty(_isMoving ? 'EN MOVIMIENTO' : 'SIN GPS', _isMoving ? '#00e5a0' : '#6b7280');
   _updateRings();
+  // Guardar el estatus justo al cerrar / mandar a segundo plano
+  try { document.addEventListener('visibilitychange', () => { if (document.hidden) _save(); }); } catch(e){}
+  try { window.addEventListener('pagehide', _save); } catch(e){}
 
   // GPS del dispositivo — siempre activo para acumular horas conducidas
   setTimeout(() => { _startGpsMode(); }, 500);
