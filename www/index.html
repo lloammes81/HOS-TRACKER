@@ -13096,8 +13096,9 @@ function applyLang() {
   try { if (typeof updateDepartureDisplay === 'function') updateDepartureDisplay(); } catch(e) {}
   try { if (window._hosCalMonth) window._hosCalMonth(); } catch(e) {}
   try { if (document.getElementById('historyOverlay')?.classList.contains('open')) renderHistoryList(); } catch(e) {}
-  if (window._esTr) window._esTr.apply();
-  if (window._enTr) window._enTr.apply();
+  // Primero se restaura el texto original del otro idioma y luego se traduce
+  if (lang === 'es') { if (window._enTr) window._enTr.apply(); if (window._esTr) window._esTr.apply(); }
+  else { if (window._esTr) window._esTr.apply(); if (window._enTr) window._enTr.apply(); }
 }
 
 function updateSettingsChecks() {
@@ -32895,7 +32896,7 @@ body:not(.dark) .card, body:not(.dark) .tool-inline-card, body:not(.dark) .sett-
 })();
 </script>
 <script>
-/* ── Planear Ruta y Herramientas: textos fijos en español → inglés cuando el idioma es English ──
+/* ── Planear Ruta, Herramientas y Servicios: textos fijos en español → inglés cuando el idioma es English ──
    Al volver a Español se restaura el texto original. */
 (function(){
   const D = {
@@ -32937,7 +32938,19 @@ body:not(.dark) .card, body:not(.dark) .tool-inline-card, body:not(.dark) .sett-
     'Tu navegador no soporta acceso a la cámara. Usa Chrome o Safari actualizado.':'Your browser does not support camera access. Use an updated Chrome or Safari.',
     'Permiso de cámara denegado. Permite el acceso en los ajustes del navegador.':'Camera permission denied. Allow access in your browser settings.',
     'No se encontró ninguna cámara en este dispositivo.':'No camera was found on this device.',
-    'La cámara está siendo usada por otra app. Ciérrala e intenta de nuevo.':'The camera is being used by another app. Close it and try again.'
+    'La cámara está siendo usada por otra app. Ciérrala e intenta de nuevo.':'The camera is being used by another app. Close it and try again.',
+    // Servicios
+    'Towing / Grúa':'Towing','100 mi · lista':'100 mi · list','Diesel Barato':'Cheap Diesel','Restaurantes':'Restaurants',
+    'Propano / CNG':'Propane / CNG','Cargando…':'Loading…','Obteniendo GPS':'Getting GPS',
+    // Hoja de Truck Stops / Básculas / Parqueos cercanos
+    'Truck Stops Cercanos':'Nearby Truck Stops','Weigh Stations Cercanas':'Nearby Weigh Stations','Parqueos Cercanos':'Nearby Parking',
+    'Obteniendo ubicación…':'Getting location…','📍 GPS necesario.':'📍 GPS needed.','GPS no disponible':'GPS not available',
+    'Buscando Truck Stops…':'Searching Truck Stops…','Buscando Weigh Stations…':'Searching Weigh Stations…','Buscando Parqueos…':'Searching Parking…',
+    '⚡ La próxima búsqueda será instantánea':'⚡ The next search will be instant',
+    'Sin conexión a la base de datos':'No connection to the database','Verifica tu internet e intenta de nuevo':'Check your internet and try again',
+    '🗺️ Buscar en TomTom Maps':'🗺️ Search in TomTom Maps','Error de conexión':'Connection error',
+    'Sin resultados en 100 millas':'No results within 100 miles','Verifica tu conexión o amplía la búsqueda':'Check your connection or widen the search',
+    'Parada de trucks':'Truck stop','Báscula DOT':'DOT scale','Estacionamiento':'Parking','➕ A la ruta':'➕ Add to route'
   };
   const R = [
     [/^(\d+h \d{2}m) libres$/, '$1 free'],
@@ -32949,13 +32962,16 @@ body:not(.dark) .card, body:not(.dark) .tool-inline-card, body:not(.dark) .sett-
     [/^(\d+) dispositivos? · solo búsqueda, no se conecta$/, (m, n) => n + (n === '1' ? ' device' : ' devices') + ' · search only, no connection'],
     [/^Fabricante: (.*)$/, 'Manufacturer: $1'],
     [/^Servicios: (.*)$/, 'Services: $1'],
-    [/^(\d+) páginas?$/, (m, n) => n + (n === '1' ? ' page' : ' pages')]
+    [/^(\d+) páginas?$/, (m, n) => n + (n === '1' ? ' page' : ' pages')],
+    [/^Buscando a (.+)…$/, 'Searching at $1…'],
+    [/^(\d+) encontrados · 100 mi( · 🗃️ (\S+) atrás)?$/, (m, n, x, t) => n + ' found · 100 mi' + (t ? ' · 🗃️ ' + t + ' ago' : '')],
+    [/^Capacidad: (.+) trucks$/, 'Capacity: $1 trucks']
   ];
   const PH = { '¿A dónde vamos?':'Where to?', 'Ej: T-1042':'e.g. T-1042', 'BOL / Factura / Inspeccion...':'BOL / Invoice / Inspection...' };
   const DAY_EN = ['S','M','T','W','T','F','S'];
   const ORIG = new WeakMap();
   const isEn = () => (typeof lang !== 'undefined' ? lang : 'es') === 'en';
-  const ROOTS = ['page-plan', 'page-tools', 'eldBleOverlay', 'scannerSheet'];
+  const ROOTS = ['page-plan', 'page-tools', 'eldBleOverlay', 'scannerSheet', 'page-community', 'nearbyPoiOverlay'];
   const roots = () => ROOTS.map(id => document.getElementById(id)).filter(Boolean);
 
   function trText(t){
