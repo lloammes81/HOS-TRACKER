@@ -6321,7 +6321,7 @@ if (typeof AbortSignal !== 'undefined' && !AbortSignal.timeout) {
         <select id="countrySelectMenu" style="display:none"></select>
       </div>
     </div>
-<script>(function(){try{var now=new Date(),m=now.getMonth(),d=now.getDate(),mEN=['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];document.getElementById('calDayNum').textContent=d;document.getElementById('calMonthName').textContent=mEN[m];}catch(e){}})()</script>
+<script>window._hosCalMonth=function(){try{var now=new Date(),m=now.getMonth(),d=now.getDate(),en=(localStorage.getItem('hos_lang')==='en'),mEN=['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'],mES=['ENE','FEB','MAR','ABR','MAY','JUN','JUL','AGO','SEP','OCT','NOV','DIC'];document.getElementById('calDayNum').textContent=d;document.getElementById('calMonthName').textContent=(en?mEN:mES)[m];}catch(e){}};window._hosCalMonth();</script>
 
     <!-- TÍTULO + BOTONES en la misma fila -->
     <div style="display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:4px">
@@ -13024,9 +13024,12 @@ function updateDepartureDisplay() {
   const input   = document.getElementById('departureInput');
   const display = document.getElementById('departureDisplay');
   if (!display) return;
-  if (!input || !input.value) { display.textContent = '📅 SELECCIONAR FECHA'; return; }
+  const _es = (typeof lang === 'undefined' || lang === 'es');
+  if (!input || !input.value) { display.textContent = _es ? '📅 SELECCIONAR FECHA' : '📅 SELECT DATE'; return; }
   const dt  = new Date(input.value);
-  const MON = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
+  const MON = _es
+    ? ['ENE','FEB','MAR','ABR','MAY','JUN','JUL','AGO','SEP','OCT','NOV','DIC']
+    : ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
   const day = String(dt.getDate()).padStart(2,'0');
   const h = dt.getHours(), m = dt.getMinutes();
   const ap = h >= 12 ? 'PM' : 'AM', h12 = h % 12 || 12;
@@ -13089,6 +13092,10 @@ function applyLang() {
   renderDrives();
   renderSummary();
   const _lb = document.getElementById("langToggleBtn"); if (_lb) _lb.textContent = lang.toUpperCase();
+  // Fechas y meses siguen el idioma elegido
+  try { if (typeof updateDepartureDisplay === 'function') updateDepartureDisplay(); } catch(e) {}
+  try { if (window._hosCalMonth) window._hosCalMonth(); } catch(e) {}
+  try { if (document.getElementById('historyOverlay')?.classList.contains('open')) renderHistoryList(); } catch(e) {}
   if (window._esTr) window._esTr.apply();
 }
 
@@ -26552,7 +26559,7 @@ function deleteScanPage(idx) {
 function setScanDate() {
   const now = new Date();
   document.getElementById('scanDateVal').textContent =
-    now.toLocaleDateString('es-US',{weekday:'short',year:'numeric',month:'short',day:'numeric'}) +
+    now.toLocaleDateString((typeof lang !== 'undefined' && lang === 'en') ? 'en-US' : 'es-US',{weekday:'short',year:'numeric',month:'short',day:'numeric'}) +
     '  ' + now.toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit'});
 }
 
