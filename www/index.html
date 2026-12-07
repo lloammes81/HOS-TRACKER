@@ -23619,8 +23619,14 @@ function _renderPoiElements(list, subEl, type, lat, lon, rawEls, poiIcon, isTruc
 
     const card = document.createElement('div');
     card.className = 'poi-card';
-    if (isTruck) { card.onclick = () => _addTruckStopToRoute(name, elLat, elLon); }
-    else { card.onclick = () => window.open(mapsUrl, '_blank'); }
+    // Al seleccionar: resaltar la tarjeta (fondo + efecto 3D)
+    card.addEventListener('click', () => {
+      list.querySelectorAll('.poi-card.poi-sel').forEach(c => { if (c !== card) c.classList.remove('poi-sel'); });
+      card.classList.add('poi-sel');
+    });
+    // Pequeña pausa para que se vea la tarjeta seleccionada antes de continuar
+    if (isTruck) { card.onclick = () => setTimeout(() => _addTruckStopToRoute(name, elLat, elLon), 450); }
+    else { card.onclick = () => setTimeout(() => window.open(mapsUrl, '_blank'), 450); }
     const cardIcon = isTruck ? (_poiBrandBadge(name, el.tags?.operator, el.tags?.brand) || poiIcon) : poiIcon;
     card.innerHTML = `
       <div class="poi-card-icon">${cardIcon}</div>
@@ -28627,6 +28633,18 @@ window._hosAutoRecalc = false;
 body.dark #nearbyPoiList .poi-card-meta { color: #cbd5e1; }
 #nearbyPoiList .poi-card-dist { font-size: 17px; }
 #nearbyPoiList .poi-card-dist > div { font-size: 12px !important; }
+#nearbyPoiList .poi-card { transition: transform .25s cubic-bezier(.34,1.56,.64,1), box-shadow .25s, background .25s; }
+#nearbyPoiList .poi-card.poi-sel {
+  background: linear-gradient(180deg, #ecfdf5, #d1fae5) !important;
+  border-color: #10b981 !important;
+  transform: translateY(-4px) scale(1.02);
+  box-shadow: 0 14px 28px rgba(16,185,129,.28), 0 4px 0 #059669, inset 0 1px 0 rgba(255,255,255,.9) !important;
+  position: relative; z-index: 1;
+}
+body.dark #nearbyPoiList .poi-card.poi-sel {
+  background: linear-gradient(180deg, rgba(16,185,129,.28), rgba(16,185,129,.14)) !important;
+  box-shadow: 0 14px 28px rgba(0,0,0,.55), 0 4px 0 #059669 !important;
+}
 
 /* Pre-trip / Off-duty location detail in logbook */
 
