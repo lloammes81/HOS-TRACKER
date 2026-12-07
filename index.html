@@ -29965,6 +29965,7 @@ body.dark #nearbyPoiList .poi-card.poi-sel {
       _save();
     }
     _isMoving = false;
+    _restViolAlerted = false;
     _speed    = 0;
     fmVehicleMoving = false;
     fmCurrentSpeed  = 0;
@@ -30034,6 +30035,38 @@ body.dark #nearbyPoiList .poi-card.poi-sel {
           'Horas recalculadas (DOT): ' + newLeft.toFixed(1) + ' h de manejo disponibles.', 9000);
       }
     } catch(e){}
+  }
+
+  // ── Alerta: manejar sin haber cumplido el descanso de 10 h ──
+  // Si ya no quedan horas de manejo (11 h) o la ventana de 14 h venció, el
+  // conductor debe tomar 10 h consecutivas de descanso antes de manejar.
+  // Se avisa una vez por arranque, tras 60 s de movimiento sostenido
+  // (evita falsas alarmas por saltos del GPS estando parado).
+  let _restViolAlerted = false;
+  function _checkMoveWithoutRest(){
+    if (_restViolAlerted || !_isMoving || !_sessionStart) return;
+    if (Date.now() - _sessionStart.getTime() < 60000) return;
+    _restViolAlerted = true;
+    const noDrive = _driveLeft() <= 0;
+    const win14 = (typeof hosShiftStartTime !== 'undefined' && hosShiftStartTime)
+      ? (Date.now() - hosShiftStartTime) >= 14 * 3600000 : false;
+    if (!noDrive && !win14) return;
+    const es = (typeof lang === 'undefined' || lang === 'es');
+    const t = es ? '🚨 ¡VIOLACIÓN HOS — SIN DESCANSO DE 10 H!' : '🚨 HOS VIOLATION — 10-HR REST NOT COMPLETED!';
+    const b = es
+      ? (noDrive ? 'Ya usaste tus 11 h de manejo' : 'Tu ventana de 14 h ya venció') +
+        ' y no has cumplido 10 h consecutivas de descanso. Manejar así viola la regulación FMCSA §395.3: multa DOT hasta $16,000 por infracción, vehículo fuera de servicio (Out of Service) y registro en tu DAC Report. Detente y completa tu descanso.'
+      : (noDrive ? 'You used your 11 driving hours' : 'Your 14-hour window has expired') +
+        ' and have not completed 10 consecutive hours of rest. Driving violates FMCSA §395.3: DOT fine up to $16,000 per violation, Out of Service and a mark on your DAC Report. Stop and complete your rest.';
+    try { if (typeof showToast === 'function') showToast('danger', '🚨', t, b, 0); } catch(e){}
+    try { if (typeof vibrate === 'function') vibrate([800, 200, 800, 200, 800]); } catch(e){}
+    try { if (typeof flashDanger === 'function') flashDanger(6000); } catch(e){}
+    try {
+      if (typeof showFullscreenAlert === 'function')
+        showFullscreenAlert('danger', '🚨', t,
+          es ? 'Multa: hasta $16,000 · Out of Service · DAC Report' : 'Fine: up to $16,000 · Out of Service · DAC Report', '', 0);
+    } catch(e){}
+    try { window.scheduleLocalHOSAlert?.(500, t, b, 7018)?.catch?.(() => {}); } catch(e){}
   }
 
   // ── Helpers de horas disponibles ──────────────────────────
@@ -30201,6 +30234,7 @@ body.dark #nearbyPoiList .poi-card.poi-sel {
       // Solo detener si el GPS externo lleva >8s sin fix de movimiento
       if (_fixAge > 8000) _onStopped();
     }
+    _checkMoveWithoutRest();
     _updateRings();
   }, 1000);
   setInterval(_save, 30000);
