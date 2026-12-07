@@ -32919,7 +32919,7 @@ body:not(.dark) .card, body:not(.dark) .tool-inline-card, body:not(.dark) .sett-
 })();
 </script>
 <script>
-/* ── Planear Ruta, Herramientas, Servicios y Ajustes: textos fijos en español → inglés cuando el idioma es English ──
+/* ── Planear Ruta, Herramientas, Servicios, Ajustes y mapa: textos fijos en español → inglés cuando el idioma es English ──
    Al volver a Español se restaura el texto original. */
 (function(){
   const D = {
@@ -32993,7 +32993,23 @@ body:not(.dark) .card, body:not(.dark) .tool-inline-card, body:not(.dark) .sett-
     'Teléfono (opcional)':'Phone (optional)','Método de pago':'Payment method','No registrado':'Not registered',
     'Últimos 4 dígitos de tu tarjeta':'Last 4 digits of your card','Editar':'Edit','Tarjeta de crédito/débito':'Credit/debit card',
     '🔒 Solo guardamos los últimos 4 dígitos localmente':'🔒 We only store the last 4 digits locally','Guardar tarjeta':'Save card',
-    '💾 Guardar cambios':'💾 Save changes','Cancelar suscripción':'Cancel subscription'
+    '💾 Guardar cambios':'💾 Save changes','Cancelar suscripción':'Cancel subscription',
+    // Mapa: anillos, estado y panel inferior
+    'Turno':'Shift','Disponible':'Available','Manejado':'Driven',
+    'FUERA':'OFF','CONDUCIENDO':'DRIVING','DESCANSO':'REST','EN SERVICIO':'ON DUTY','ESTACIONADO':'PARKED',
+    'Sin ruta activa':'No active route','Planea una ruta para ver tu progreso':'Plan a route to see your progress','Sin destino':'No destination',
+    'Llegada estimada':'Estimated arrival','Horas de manejo disponibles':'Available driving hours','Máximo 11 h por día':'Max 11 h per day',
+    'Próxima parada':'Next stop','Sin paradas programadas':'No stops scheduled',
+    'Pausa de 30 min':'30 min break','Descanso de 10 h':'10 h rest','Reinicio de 34 h':'34 h reset','Combustible':'Fuel',
+    'Pausa 30 Min':'30 Min Break','Descanso 10h':'10h Rest',
+    '➤ Abrir en Mapas':'➤ Open in Maps','✕ Cancelar':'✕ Cancel','📋 Reglas del día (FMCSA)':'📋 Today\'s rules (FMCSA)',
+    'máximo de manejo':'max driving','ventana de turno':'shift window','pausa tras 8 h manejando':'break after 8 h of driving',
+    'libres antes de otro turno':'off before the next shift',
+    'justo ahora':'just now','Detenido':'Stopped','Aquí hace':'Here for','En ruta':'En route',
+    // Mapa: reportes y cancelar ruta
+    '¿Qué quieres reportar?':'What do you want to report?','Inspección':'Inspection','Accidente':'Accident',
+    '¿Cancelar ruta actual?':'Cancel current route?','Se borrará el destino y la ruta calculada.':'The destination and the calculated route will be deleted.',
+    'Sí, cancelar':'Yes, cancel'
   };
   const R = [
     [/^(\d+h \d{2}m) libres$/, '$1 free'],
@@ -33009,15 +33025,30 @@ body:not(.dark) .card, body:not(.dark) .tool-inline-card, body:not(.dark) .sett-
     [/^Buscando a (.+)…$/, 'Searching at $1…'],
     [/^(\d+) encontrados · 100 mi( · 🗃️ (\S+) atrás)?$/, (m, n, x, t) => n + ' found · 100 mi' + (t ? ' · 🗃️ ' + t + ' ago' : '')],
     [/^Capacidad: (.+) trucks$/, 'Capacity: $1 trucks'],
-    [/^Plan (Mensual|Anual) ([—·]) (\$[\d.]+)\/(mes|año)$/, (m, k, sep, pr, u) => (k === 'Anual' ? 'Annual' : 'Monthly') + ' Plan ' + sep + ' ' + pr + '/' + (u === 'año' ? 'year' : 'month')]
+    [/^Plan (Mensual|Anual) ([—·]) (\$[\d.]+)\/(mes|año)$/, (m, k, sep, pr, u) => (k === 'Anual' ? 'Annual' : 'Monthly') + ' Plan ' + sep + ' ' + pr + '/' + (u === 'año' ? 'year' : 'month')],
+    [/^ESTACIONADO · (.+)$/, 'PARKED · $1'],
+    [/^SLEEPING · descanso (.+)$/, 'SLEEPING · rest $1'],
+    [/^Desde (.+)$/, 'From $1'],
+    [/^([\d,.]+) mi restantes(.*)$/, '$1 mi left$2'],
+    [/^Llegada (.+)$/, 'Arrival $1'],
+    [/^A las (.+)$/, 'At $1'],
+    [/^Plan: (\S+?)\.?, (\d+) (\S+?)\.?( · .*)?$/, (m, wd, d, mo, rest) => {
+      const W = { dom:'Sun', lun:'Mon', mar:'Tue', 'mié':'Wed', jue:'Thu', vie:'Fri', 'sáb':'Sat' };
+      const M = { ene:'Jan', feb:'Feb', mar:'Mar', abr:'Apr', may:'May', jun:'Jun', jul:'Jul', ago:'Aug', sept:'Sep', sep:'Sep', oct:'Oct', nov:'Nov', dic:'Dec' };
+      return 'Plan: ' + (W[wd] || wd) + ', ' + (M[mo] || mo) + ' ' + d + (rest || '');
+    }]
   ];
   const PH = { '¿A dónde vamos?':'Where to?', 'Ej: T-1042':'e.g. T-1042', 'BOL / Factura / Inspeccion...':'BOL / Invoice / Inspection...',
     'Ej: Maria García':'e.g. Maria García', 'Ej: +1 305 555 0123':'e.g. +1 305 555 0123', 'Ej: Juan García':'e.g. Juan García', 'tu@correo.com':'you@email.com' };
   const DAY_EN = ['S','M','T','W','T','F','S'];
   const ORIG = new WeakMap();
   const isEn = () => (typeof lang !== 'undefined' ? lang : 'es') === 'en';
-  const ROOTS = ['page-plan', 'page-tools', 'eldBleOverlay', 'scannerSheet', 'page-community', 'nearbyPoiOverlay', 'page-settings', 'subscribeModal', 'proManageModal'];
-  const roots = () => ROOTS.map(id => document.getElementById(id)).filter(Boolean);
+  const ROOTS = ['page-plan', 'page-tools', 'eldBleOverlay', 'scannerSheet', 'page-community', 'nearbyPoiOverlay', 'page-settings', 'subscribeModal', 'proManageModal',
+                 'lfTop', 'lfSheet', 'reportPopup', 'cancelRouteModal'];
+  // Mapa: la burbuja del camión vive dentro del mapa (solo se traduce esa parte)
+  const SEL = ROOTS.map(id => '#' + id).join(',') + ',.lf-bubble';
+  const roots = () => [...document.querySelectorAll(SEL)];
+  const inRoot = n => { const e = n.nodeType === 1 ? n : n.parentElement; return !!(e && e.closest(SEL)); };
 
   function trText(t){
     if (D[t]) return D[t];
@@ -33063,12 +33094,15 @@ body:not(.dark) .card, body:not(.dark) .tool-inline-card, body:not(.dark) .sett-
     const mo = new MutationObserver(recs => {
       if (!isEn()) return;
       for (const m of recs){
-        if (m.type === 'characterData') doNode(m.target, true);
-        else m.addedNodes.forEach(n => walk(n, true));
+        if (m.type === 'characterData'){ if (inRoot(m.target)) doNode(m.target, true); }
+        else m.addedNodes.forEach(n => {
+          if (inRoot(n)) walk(n, true);
+          else if (n.nodeType === 1) n.querySelectorAll(SEL).forEach(r => walk(r, true));
+        });
       }
       doBars(true);
     });
-    roots().forEach(r => mo.observe(r, { childList: true, subtree: true, characterData: true }));
+    mo.observe(document.body, { childList: true, subtree: true, characterData: true });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
   else start();
