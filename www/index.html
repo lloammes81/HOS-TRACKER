@@ -21628,19 +21628,28 @@ function bindEvents() {
     bar._slideBound = true;
     const btns = () => [...bar.querySelectorAll('.tab-btn')];
     const clear = () => btns().forEach(b => b.classList.remove('tab-slide', 'tab-near'));
+    let startBtn = null, curBtn = null;
     const mark = (x, y) => {
       const el = document.elementFromPoint(x, y);
       const hit = el && el.closest ? el.closest('.tab-bar .tab-btn') : null;
       const list = btns(), i = list.indexOf(hit);
+      curBtn = hit;
       list.forEach((b, j) => {
         b.classList.toggle('tab-slide', j === i);
         b.classList.toggle('tab-near', i >= 0 && Math.abs(j - i) === 1);
       });
     };
-    bar.addEventListener('touchstart', e => { const t = e.touches[0]; if (t) mark(t.clientX, t.clientY); }, { passive: true });
+    bar.addEventListener('touchstart', e => { const t = e.touches[0]; if (t) { mark(t.clientX, t.clientY); startBtn = curBtn; } }, { passive: true });
     bar.addEventListener('touchmove',  e => { const t = e.touches[0]; if (t) mark(t.clientX, t.clientY); }, { passive: true });
-    bar.addEventListener('touchend', clear, { passive: true });
-    bar.addEventListener('touchcancel', clear, { passive: true });
+    // Al soltar sobre otro icono (después de deslizar), abrir esa pestaña.
+    // Si se suelta sobre el mismo botón donde empezó, el toque normal ya la abre.
+    bar.addEventListener('touchend', () => {
+      const target = curBtn;
+      clear();
+      if (target && target !== startBtn && target.dataset.tab) switchTab(target.dataset.tab);
+      startBtn = curBtn = null;
+    }, { passive: true });
+    bar.addEventListener('touchcancel', () => { clear(); startBtn = curBtn = null; }, { passive: true });
   })();
 
   const setTheme = dark => { themeMode = dark ? 'dark' : 'light'; isDark = dark; localStorage.setItem('hos_theme', themeMode); applyTheme(); };
