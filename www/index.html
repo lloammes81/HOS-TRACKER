@@ -33105,7 +33105,11 @@ body:not(.dark) .card, body:not(.dark) .tool-inline-card, body:not(.dark) .sett-
     'Dispositivo de Registro Electrónico (ELD)':'Electronic Logging Device (ELD)','certificado por FMCSA.':'certified by FMCSA.',
     '💰 Multas por Incumplimiento':'💰 Penalties for Violations','Violaciones HOS: hasta':'HOS violations: up to',
     'por infracción. Operación fuera de servicio: hasta':'per violation. Operating while out of service: up to',
-    '. Las multas se duplican si hay accidente.':'. Fines double if there is a crash.'
+    '. Las multas se duplican si hay accidente.':'. Fines double if there is a crash.',
+    // Notificaciones (campanita) y avisos de ruta
+    'Notificaciones':'Notifications','Sin notificaciones':'No notifications','🗑️ Limpiar todo':'🗑️ Clear all',
+    'Aquí aparecerán alertas de ruta, HOS y comunidad':'Route, HOS and community alerts will show up here','Ahora':'Now',
+    'AVISOS DE RUTA':'ROUTE ALERTS','calculando…':'calculating…'
   };
   const R = [
     [/^(\d+h \d{2}m) libres$/, '$1 free'],
@@ -33126,8 +33130,14 @@ body:not(.dark) .card, body:not(.dark) .tool-inline-card, body:not(.dark) .sett-
     [/^SLEEPING · descanso (.+)$/, 'SLEEPING · rest $1'],
     [/^Desde (.+)$/, 'From $1'],
     [/^([\d,.]+) mi restantes(.*)$/, '$1 mi left$2'],
-    [/^Llegada (.+)$/, 'Arrival $1'],
+    [/^Llegada (?!a )(.+)$/, 'Arrival $1'],
     [/^A las (.+)$/, 'At $1'],
+    [/^(\d+) notificaci(?:ones|ón|on)(.*)$/, (m, n, r) => n + (n === '1' ? ' notification' : ' notifications') + r.replace(/sin leer/, 'unread')],
+    [/^Llegada a (.+)$/, 'Arrival at $1'],
+    [/^termina (.+)$/, 'ends $1'],
+    [/^a las (.+)$/, 'at $1'],
+    [/^(Pausa de 30 min|Descanso de 10 h|Reinicio de 34 h|Combustible) ahora$/, (m, a) => D[a] + ' now'],
+    [/^(Pausa de 30 min|Descanso de 10 h|Reinicio de 34 h|Combustible) en (.+)$/, (m, a, b) => D[a] + ' in ' + b],
     [/^Actualizado: (.+)$/, () => 'Updated: ' + new Date().toLocaleDateString('en-US', { weekday:'long', year:'numeric', month:'long', day:'numeric' })],
     [/^Plan: (\S+?)\.?, (\d+) (\S+?)\.?( · .*)?$/, (m, wd, d, mo, rest) => {
       const W = { dom:'Sun', lun:'Mon', mar:'Tue', 'mié':'Wed', jue:'Thu', vie:'Fri', 'sáb':'Sat' };
@@ -33141,7 +33151,7 @@ body:not(.dark) .card, body:not(.dark) .tool-inline-card, body:not(.dark) .sett-
   const ORIG = new WeakMap();
   const isEn = () => (typeof lang !== 'undefined' ? lang : 'es') === 'en';
   const ROOTS = ['page-plan', 'page-tools', 'eldBleOverlay', 'scannerSheet', 'page-community', 'nearbyPoiOverlay', 'page-settings', 'subscribeModal', 'proManageModal',
-                 'lfTop', 'lfSheet', 'reportPopup', 'cancelRouteModal', 'dotPanelOverlay'];
+                 'lfTop', 'lfSheet', 'reportPopup', 'cancelRouteModal', 'dotPanelOverlay', 'notifPanelOverlay', 'isNotifs'];
   // Mapa: la burbuja del camión vive dentro del mapa (solo se traduce esa parte)
   const SEL = ROOTS.map(id => '#' + id).join(',') + ',.lf-bubble';
   const roots = () => [...document.querySelectorAll(SEL)];
@@ -33625,6 +33635,184 @@ body:not(.dark) #page-settings div[style*="color:var(--accent)"] { color:#047857
   document.addEventListener('visibilitychange', () => { if (!document.hidden) awake(); });
   window.addEventListener('pageshow', awake);
   awake();
+})();
+</script>
+<script>
+/* ── Alertas (avisos de arriba): se muestran en el idioma elegido ──
+   Solo traduce el título y el mensaje justo antes de mostrarlos; no cambia
+   cuándo ni por qué aparece cada aviso. */
+(function(){
+  // Español → inglés (cuando el idioma es English)
+  const ES_EN = {
+    'Sin cámara':'No camera','Conecta una cámara antes de grabar.':'Connect a camera before recording.',
+    'Sin imagen':'No image','No hay video activo.':'No active video.',
+    '⚠️ PUENTE MUY BAJO EN TU RUTA!':'⚠️ VERY LOW BRIDGE ON YOUR ROUTE!','Puente con poco espacio':'Low clearance bridge',
+    '15 min para descansar':'15 min until rest',
+    'Alarmas activadas':'Alarms on','Te avisaremos antes de que terminen las 10 horas':'We will alert you before the 10 hours are up',
+    'Permiso denegado':'Permission denied','Activa las notificaciones en la configuración del teléfono':'Turn on notifications in your phone settings',
+    'Notificaciones bloqueadas':'Notifications blocked',
+    'Activa las notificaciones en la configuración del teléfono para recibir alarmas':'Turn on notifications in your phone settings to get alarms',
+    'Alarmas canceladas':'Alarms canceled','No recibirás notificaciones de descanso':'You will not get rest notifications',
+    'Diesel Más Barato Cercano':'Cheapest Diesel Nearby','Sin ruta disponible':'No route available',
+    'Verifica tu conexión a internet y toca Reintentar.':'Check your internet connection and tap Retry.',
+    '☕ PAUSA EN 1 HORA':'☕ BREAK IN 1 HOUR',
+    'Llevas 7 horas manejando. En 1 hora necesitarás pausa obligatoria de 30 min (FMCSA).':'You have been driving 7 hours. In 1 hour you will need the mandatory 30-min break (FMCSA).',
+    '⏰ PAUSA EN 30 MINUTOS':'⏰ BREAK IN 30 MINUTES',
+    'Llevas 7.5 horas. En 30 min debes detenerte 30 min obligatorios por ley federal.':'You have driven 7.5 hours. In 30 min you must stop for the 30 minutes required by federal law.',
+    '🛑 ¡DETENTE EN 2 MINUTOS!':'🛑 STOP IN 2 MINUTES!',
+    'Quedan 2 min para completar 8h. DETENTE a descansar 30 min obligatorios ahora.':'2 min left to reach 8h. STOP now for your mandatory 30-min break.',
+    '⚖️ VIOLACIÓN HOS':'⚖️ HOS VIOLATION','Multa $1,000–$16,000. Detente AHORA.':'Fine $1,000–$16,000. Stop NOW.',
+    'Límite guardado':'Limit saved','Buscando…':'Searching…',
+    'Error de conexión':'Connection error','No se pudo cargar. Verifica tu internet.':'Could not load. Check your internet.',
+    'Hay tramos con restricciones para camiones en tu ruta. Revisa el mapa (líneas de colores).':'There are sections with truck restrictions on your route. Check the map (colored lines).',
+    '⚠️ RESTRICCIÓN EN TU RUTA':'⚠️ RESTRICTION ON YOUR ROUTE',
+    'Sin ubicación':'No location','Activa el GPS primero.':'Turn on GPS first.',
+    'Confirmado':'Confirmed','Gracias por confirmar el aviso.':'Thanks for confirming the alert.',
+    'Aviso eliminado':'Alert removed','4 choferes confirmaron que ya no está.':'4 drivers confirmed it is gone.','Voto registrado':'Vote registered',
+    'Restricción de altura/peso':'Height/weight restriction','Verifica la ruta — posible restricción adelante':'Check the route — possible restriction ahead',
+    'Zona restringida para camiones':'Truck-restricted zone','No-truck zone detectada cerca de tu posición':'No-truck zone detected near you',
+    'Sin orden que optimizar':'Nothing to optimize','Agrega al menos 2 paradas':'Add at least 2 stops',
+    'Falta origen':'Missing origin','Selecciona origen primero':'Select the origin first',
+    'Orden optimizado':'Order optimized','Recalcula la ruta para aplicar':'Recalculate the route to apply it',
+    'Ruta actualizada en mapa':'Route updated on map','Ruta cargada':'Route loaded',
+    'Toca Calcular para usar esta ruta de nuevo':'Tap Go to use this route again',
+    'Selecciona tu origen primero':'Select your origin first',
+    'Toca uno para agregar a tu ruta':'Tap one to add it to your route','Toca uno para navegar':'Tap one to navigate',
+    'App actualizada':'App updated',
+    'No se pudo cargar':'Could not load','Ese formato de imagen no es compatible. Prueba con otra foto.':'That image format is not supported. Try another photo.',
+    'No se pudo guardar':'Could not save','No hay espacio suficiente para guardar la foto.':'Not enough space to save the photo.',
+    'Foto guardada':'Photo saved','Tu foto de perfil ha sido guardada.':'Your profile photo has been saved.',
+    'Foto eliminada':'Photo removed','Volvimos al icono con emoji.':'We went back to the emoji icon.',
+    'Por favor ingresa tu nombre o apodo.':'Please enter your name or nickname.','El PIN debe ser de 4 dígitos.':'The PIN must be 4 digits.',
+    'Nombre en uso':'Name taken','Ese nombre ya existe. Elige otro o inicia sesión.':'That name already exists. Choose another one or sign in.',
+    'Perfil creado exitosamente 🚛':'Profile created successfully 🚛','Ingresa tu nombre y PIN.':'Enter your name and PIN.',
+    'No encontrado':'Not found','No existe perfil con ese nombre.':'There is no profile with that name.',
+    'PIN incorrecto':'Wrong PIN','Intenta de nuevo.':'Try again.','Sesión iniciada correctamente.':'Signed in successfully.',
+    'Sesión cerrada':'Signed out','Hasta pronto.':'See you soon.','Perfil eliminado':'Profile deleted','Tu perfil ha sido eliminado.':'Your profile has been deleted.',
+    'Tarjeta inválida':'Invalid card','Ingresa un número de tarjeta válido.':'Enter a valid card number.','Tarjeta guardada':'Card saved',
+    'Falta el nombre':'Missing name','Ingresa tu nombre.':'Enter your name.',
+    'Cambios guardados':'Changes saved','Tu información ha sido actualizada.':'Your information has been updated.',
+    'Suscripción cancelada':'Subscription canceled','Tu plan Pro ha sido cancelado.':'Your Pro plan has been canceled.',
+    'Completa los campos':'Fill in the fields','Ingresa tu nombre y correo para continuar.':'Enter your name and email to continue.',
+    'Correo inválido':'Invalid email','Ingresa un correo válido.':'Enter a valid email.',
+    'ELD Conectado':'ELD Connected','Error de Conexión':'Connection Error','Verifica que el dispositivo ELD está encendido':'Make sure the ELD device is on',
+    'ELD Desconectado':'ELD Disconnected','Volviendo a modo GPS':'Back to GPS mode',
+    'Cámara no disponible':'Camera not available','Flash no disponible':'Flash not available','Cámara no lista':'Camera not ready',
+    'Página capturada':'Page captured','Sin páginas':'No pages','Toma al menos una foto primero':'Take at least one photo first',
+    'jsPDF no cargado':'jsPDF not loaded','Recarga la página':'Reload the page','Descargando JPGs':'Downloading JPGs',
+    'Guardado':'Saved','Documento guardado en Descargas':'Document saved to Downloads',
+    'WhatsApp abierto':'WhatsApp opened','Adjunta el archivo manualmente si es necesario':'Attach the file manually if needed',
+    'Email abierto':'Email opened','El archivo fue descargado — adjúntalo al correo':'The file was downloaded — attach it to the email',
+    'Pausa de 30 min registrada':'30-min break recorded','Pausa de 30 min pendiente':'30-min break pending','Pausa de 30 min':'30-min break',
+    'Notificaciones activadas':'Notifications on','Recibirás alertas DOT y actualizaciones en pantalla':'You will get DOT alerts and on-screen updates',
+    'Noticias DOT':'DOT News','Revisa las últimas actualizaciones del DOT en el panel lateral':'Check the latest DOT updates in the side panel',
+    'Tu navegador no soporta acceso a la cámara. Usa Chrome o Safari actualizado.':'Your browser does not support camera access. Use an updated Chrome or Safari.',
+    'Permiso de cámara denegado. Permite el acceso en los ajustes del navegador.':'Camera permission denied. Allow access in your browser settings.',
+    'No se encontró ninguna cámara en este dispositivo.':'No camera was found on this device.',
+    'La cámara está siendo usada por otra app. Ciérrala e intenta de nuevo.':'The camera is being used by another app. Close it and try again.',
+    'Error desconocido':'Unknown error'
+  };
+  const ES_EN_R = [
+    [/^(.+): ([\d.]+)ft — Tu tráiler: ([\d.]+)ft\. ¡DESVÍATE AHORA!$/, '$1: $2ft — Your trailer: $3ft. DETOUR NOW!'],
+    [/^(.+): ([\d.]+)ft — Tu tráiler: ([\d.]+)ft\. Solo ([\d.]+)ft de margen\.$/, '$1: $2ft — Your trailer: $3ft. Only $4ft of clearance.'],
+    [/^En 15 min deberás detenerte a descansar \((30 min|10 horas)\)$/, (m, a) => 'In 15 min you must stop to rest (' + (a === '10 horas' ? '10 hours' : a) + ')'],
+    [/^🚧 En 5 millas: (.+)$/, '🚧 In 5 miles: $1'],
+    [/^(.+), en 5 millas entrarás a (.+)$/, '$1, in 5 miles you will enter $2'],
+    [/^Entrando al estado de (.+)$/, 'Entering the state of $1'],
+    [/^Ruta aérea(.*)$/, 'Straight-line route$1'],
+    [/^Error: (.+)$/, 'Error: $1'],
+    [/^(.+) reportó en tu área$/, '$1 reported in your area'],
+    [/^(.+) — ¿Sigue ahí\?$/, '$1 — Still there?'],
+    [/^Velocidad máxima ajustada a (\d+) mph para esta ruta$/, 'Max speed set to $1 mph for this route'],
+    [/^(.+) en (\d+) mi$/, '$1 within $2 mi'],
+    [/^⚠️ (\d+) restricci(?:ón|ones) en tu ruta$/, (m, n) => '⚠️ ' + n + (n === '1' ? ' restriction' : ' restrictions') + ' on your route'],
+    [/^Hay una vía restringida para camiones a ([\d.]+) millas\. Verifica la ruta\.$/, 'There is a truck-restricted road $1 miles ahead. Check the route.'],
+    [/^(\d+)\/4 choferes dicen que ya no está\.$/, '$1/4 drivers say it is gone.'],
+    [/^Destino: (.+) — ahora elige desde dónde saldrás$/, 'Destination: $1 — now choose where you will leave from'],
+    [/^(\d+) parqueos$/, '$1 parking spots'],
+    [/^Versión (.+) instalada\.$/, 'Version $1 installed.'],
+    [/^¡Bienvenido (.+)!$/, 'Welcome $1!'],
+    [/^¡Hola (.+)!$/, 'Hi $1!'],
+    [/^Terminada en (\d+)\.$/, 'Ending in $1.'],
+    [/^Sincronizando datos de (.+)\.\.\.$/, 'Syncing data from $1...'],
+    [/^(\d+) página\(s\) en total$/, '$1 page(s) total'],
+    [/^(\d+) archivos$/, '$1 files'],
+    [/^Tienes (.+) disponibles: necesitarás otra pausa de 30 min tras 8 h de manejo\. Te avisaremos\.$/, 'You have $1 available: you will need another 30-min break after 8 h of driving. We will remind you.'],
+    [/^Puedes manejar tus (.+) disponibles sin otra pausa\.$/, 'You can drive your $1 available without another break.'],
+    [/^Llevas (.+) manejando sin pausa\. Toma tus 30 min antes de seguir manejando\.$/, 'You have driven $1 without a break. Take your 30 min before you keep driving.'],
+    [/^Con tus (.+) disponibles no llegarás a 8 h de manejo: no necesitas la pausa hoy\.$/, 'With your $1 available you will not reach 8 h of driving: you do not need the break today.'],
+    [/^Deberás detenerte a tomarla en (.+) de manejo\. Te avisaremos\.$/, 'You must stop to take it in $1 of driving. We will remind you.'],
+    [/^Sleeper dividido (.+) h \+ (.+) h$/, 'Split sleeper $1 h + $2 h'],
+    [/^Horas recalculadas \(DOT\): (.+) h de manejo disponibles\.$/, 'Hours recalculated (DOT): $1 h of driving available.']
+  ];
+  // Inglés → español (cuando el idioma es Español)
+  const EN_ES = {
+    '⚠️ DANGEROUS WEATHER':'⚠️ CLIMA PELIGROSO','Weather Alert':'Alerta del clima','High Wind Warning':'Alerta de vientos fuertes',
+    '14H SHIFT EXPIRED':'TURNO DE 14H VENCIDO',
+    'Your on-duty window has ended. You must take a 10-hour rest break.':'Tu ventana de servicio terminó. Debes tomar un descanso de 10 horas.',
+    'HOS VIOLATION — DRIVING IN REST PERIOD':'VIOLACIÓN HOS — MANEJANDO EN DESCANSO',
+    'Federal fine up to $16,000. Every minute driven during rest is added to your violation record.':'Multa federal de hasta $16,000. Cada minuto manejado durante el descanso se suma a tu violación.',
+    '10-Hour Rest Complete':'Descanso de 10 horas completado',
+    'Your HOS cycle has been reset. You may begin a new shift.':'Tu ciclo HOS se reinició. Puedes empezar un nuevo turno.',
+    'Mandatory Rest Started':'Descanso obligatorio iniciado',
+    'On-duty time limit reached. 10H rest countdown has begun.':'Llegaste al límite de servicio. Empezó la cuenta del descanso de 10 h.',
+    'HOS VIOLATION — DRIVING DURING REST':'VIOLACIÓN HOS — MANEJANDO EN DESCANSO',
+    'You must complete your 10H mandatory rest before driving again.':'Debes completar tu descanso obligatorio de 10 h antes de volver a manejar.',
+    '10H Rest Complete — All Clocks Reset':'Descanso de 10 h completado — relojes reiniciados',
+    'Full 11H driving and 14H on-duty window available.':'Tienes 11 h de manejo y 14 h de ventana de servicio disponibles.',
+    'GPS needed':'GPS necesario','Enable location access and try again':'Activa el acceso a la ubicación e intenta de nuevo',
+    '34-Hour Reset Started':'Reinicio de 34 horas iniciado',
+    'Countdown running. You will be notified when complete.':'Cuenta regresiva en marcha. Te avisaremos al terminar.',
+    '34-Hour Reset Complete!':'¡Reinicio de 34 horas completado!',
+    'Your 70-hour cycle has been fully reset. Safe travels!':'Tu ciclo de 70 horas se reinició por completo. ¡Buen viaje!',
+    '1 Hour Left!':'¡Falta 1 hora!','Your 34-hour reset completes in 1 hour.':'Tu reinicio de 34 horas termina en 1 hora.',
+    'Reports Refreshed':'Reportes actualizados','Max stops reached':'Máximo de paradas','Route Updated':'Ruta actualizada',
+    'Switched to Interstate':'Cambiado a interestatal','You can now route to any state':'Ya puedes hacer rutas a cualquier estado',
+    'Reported as still active':'Reportado como activo',
+    '4 drivers confirmed the road is clear. Alert removed.':'4 choferes confirmaron que el camino está libre. Aviso eliminado.',
+    'All clear vote registered':'Voto de camino libre registrado',
+    'REST PERIOD INTERRUPTED':'DESCANSO INTERRUMPIDO',
+    'Vehicle moved before completing 10H rest. Stopped time will count as ON SHIFT, not rest.':'El vehículo se movió antes de completar las 10 h de descanso. El tiempo detenido contará como EN TURNO, no como descanso.',
+    '10H Rest Complete — HOS Reset':'Descanso de 10 h completado — HOS reiniciado',
+    'All clocks reset. You have full 11H driving and 14H on-shift available.':'Relojes reiniciados. Tienes 11 h de manejo y 14 h de turno disponibles.'
+  };
+  const EN_ES_R = [
+    [/^(.+) — (-?\d+)°F, winds (\d+)mph\. Consider pulling over\.$/, '$1 — $2°F, vientos de $3 mph. Considera orillarte.'],
+    [/^(.+) — (-?\d+)°F, winds (\d+)mph\. Drive with caution\.$/, '$1 — $2°F, vientos de $3 mph. Maneja con precaución.'],
+    [/^(\d+)mph winds — Risk of rollover for high-profile trucks!$/, 'Vientos de $1 mph — ¡Riesgo de volcadura para camiones altos!'],
+    [/^([\d.]+) mi ahead$/, 'A $1 mi'],
+    [/^(\d+) active reports in your area$/, '$1 reportes activos en tu zona'],
+    [/^You can add up to (\d+) stops$/, 'Puedes agregar hasta $1 paradas'],
+    [/^([\d.,]+) miles · (.+)$/, '$1 millas · $2'],
+    [/^(\d+) weigh stations$/, '$1 básculas'],
+    [/^(.+) on your route!$/, '¡$1 en tu ruta!'],
+    [/^(.*) · by (.+)$/, '$1 · por $2'],
+    [/^(\d+) drivers? confirmed$/, (m, n) => n + (n === '1' ? ' chofer confirmó' : ' choferes confirmaron')],
+    [/^(.+) cleared!$/, '¡$1 despejado!'],
+    [/^(\d+)\/4 drivers say it's gone$/, '$1/4 choferes dicen que ya no está']
+  ];
+  function tr(t, en){
+    if (typeof t !== 'string' || !t) return t;
+    const s = t.trim(), D = en ? ES_EN : EN_ES, R = en ? ES_EN_R : EN_ES_R;
+    if (D[s]) return D[s];
+    for (const [re, rep] of R) if (re.test(s)) return s.replace(re, rep);
+    return t;
+  }
+  window._toastTr = tr;
+  function wrap(){
+    if (typeof window.showToast !== 'function' || window.showToast._trWrapped) return;
+    const orig = window.showToast;
+    const w = function(type, icon, title, msg){
+      const en = (typeof lang !== 'undefined' ? lang : 'es') === 'en';
+      const a = Array.prototype.slice.call(arguments);
+      a[2] = tr(title, en); a[3] = tr(msg, en);
+      return orig.apply(this, a);
+    };
+    w._trWrapped = true;
+    window.showToast = w;
+  }
+  // Se instala al final, por encima de los demás envoltorios del aviso
+  if (document.readyState === 'complete') wrap(); else window.addEventListener('load', wrap);
 })();
 </script>
 </body>
