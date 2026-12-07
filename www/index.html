@@ -16461,6 +16461,22 @@ const _AUTO_STOP_THRESHOLD  = 180;   // 3 min → auto-Descanso si pausa debida
 const _AUTO_SLEEP_THRESHOLD = 1800;  // 30 min → Sleeper parpadea índigo
 const _AUTO_REST_RESET_HRS  = 10;    // 10 h parado → resetea ventana de 14h
 let _vehicleStopStartMs = null;      // timestamp del primer momento que el vehículo se detuvo
+// Movimiento confirmado: una lectura suelta del GPS (p. ej. al reabrir la app,
+// con el GPS en frío) NO debe borrar un descanso en curso. Se exige ≥60 s de
+// movimiento continuo antes de cancelar un descanso ya iniciado (≥5 min parado).
+let _moveStreakStart = null, _moveStreakLast = 0;
+function _hosMoveStreak(isMoving) {
+  const now = Date.now();
+  if (!isMoving) { _moveStreakStart = null; _moveStreakLast = 0; return 0; }
+  if (!_moveStreakStart || now - _moveStreakLast > 15000) _moveStreakStart = now;
+  _moveStreakLast = now;
+  return now - _moveStreakStart;
+}
+function _hosRestProtected() {
+  // true si hay un descanso en curso que aún no debe cancelarse
+  return !!(_vehicleStopStartMs && Date.now() - _vehicleStopStartMs >= 5 * 60000 &&
+            (!_moveStreakStart || Date.now() - _moveStreakStart < 60000));
+}
 
 // ── REST MODE: 10-hour mandatory rest countdown ───────────────────────────
 // Auto: stopped > 5 min. Manual: tap the MANEJO circle center (vehicle must be stopped).
@@ -16727,10 +16743,11 @@ function autoUpdateDashStatus(isMoving) {
   const breakDue = !b30Complete &&
     (b30Warned30m || (typeof b30DriveSecs !== 'undefined' && b30DriveSecs >= B30_DRIVE_LIMIT - 120));
 
+  _hosMoveStreak(isMoving);
   if (isMoving) {
     // ── Vehículo en movimiento ─────────────────────────────────
     // Si había una parada registrada, verificar si completó ≥10h de descanso
-    if (_vehicleStopStartMs) {
+    if (_vehicleStopStartMs && !_hosRestProtected()) {
       const stopHrs = (now - _vehicleStopStartMs) / 3600000;
       if (stopHrs >= _AUTO_REST_RESET_HRS && hosShiftStartTime) {
         hosShiftStartTime = null;
@@ -29875,7 +29892,8 @@ body.dark #nearbyPoiList .poi-card.poi-sel {
           if (typeof update14hCircle === 'function') update14hCircle();
         }
       }
-      if (typeof _vehicleStopStartMs !== 'undefined' && _vehicleStopStartMs) {
+      if (typeof _vehicleStopStartMs !== 'undefined' && _vehicleStopStartMs &&
+          !(typeof _hosRestProtected === 'function' && _hosRestProtected())) {
         _vehicleStopStartMs = null;
         try { localStorage.removeItem('hos_stop_start'); } catch(e) {}
       }
