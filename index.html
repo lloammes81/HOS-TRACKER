@@ -13097,6 +13097,7 @@ function applyLang() {
   try { if (window._hosCalMonth) window._hosCalMonth(); } catch(e) {}
   try { if (document.getElementById('historyOverlay')?.classList.contains('open')) renderHistoryList(); } catch(e) {}
   if (window._esTr) window._esTr.apply();
+  if (window._enTr) window._enTr.apply();
 }
 
 function updateSettingsChecks() {
@@ -32873,6 +32874,82 @@ body:not(.dark) .card, body:not(.dark) .tool-inline-card, body:not(.dark) .sett-
         else r.addedNodes.forEach(n => walk(n, true));
       }
     }).observe(document.body, { childList: true, subtree: true, characterData: true });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+  else start();
+})();
+</script>
+<script>
+/* ── Planear Ruta: textos fijos en español → inglés cuando el idioma es English ──
+   Al volver a Español se restaura el texto original. */
+(function(){
+  const D = {
+    'Manejo':'Drive','TURNO 14H':'SHIFT 14H','CICLO 70H':'CYCLE 70H',
+    'Básculas':'Scales','Parqueo':'Parking','Clima':'Weather',
+    'Nueva ruta':'New route','Historial':'History','🕐 Historial':'🕐 History',
+    '📍 Locación Actual':'📍 Current Location','Calcular ➜':'Calculate ➜',
+    'Ciclo 70 h · 8 días':'70 h cycle · 8 days',
+    'Cerca de ti':'Near you','Ver mapa ›':'View map ›',
+    'Buscando…':'Searching…','Báscula':'Scale','Sin resultados':'No results',
+    '📡 Obteniendo tu ubicación…':'📡 Getting your location…','📡 Obteniendo ubicación…':'📡 Getting your location…'
+  };
+  const R = [ [/^(\d+h \d{2}m) libres$/, '$1 free'] ];
+  const PH = { '¿A dónde vamos?':'Where to?' };
+  const DAY_EN = ['S','M','T','W','T','F','S'];
+  const ORIG = new WeakMap();
+  const isEn = () => (typeof lang !== 'undefined' ? lang : 'es') === 'en';
+  const root = () => document.getElementById('page-plan');
+
+  function trText(t){
+    if (D[t]) return D[t];
+    for (const [re, rep] of R) if (re.test(t)) return t.replace(re, rep);
+    return null;
+  }
+  function setNode(n, en, tr){
+    const raw = n.nodeValue, t = raw.trim();
+    if (en){ if (tr != null && tr !== t){ ORIG.set(n, t); n.nodeValue = raw.replace(t, tr); } }
+    else if (ORIG.has(n)){ n.nodeValue = raw.replace(t, ORIG.get(n)); ORIG.delete(n); }
+  }
+  function doNode(n, en){
+    const raw = n.nodeValue; if (!raw || !raw.trim()) return;
+    setNode(n, en, en ? trText(raw.trim()) : null);
+  }
+  // Letras de los días en la gráfica semanal (últimos 8 días, el último es hoy)
+  function doBars(en){
+    const ems = document.querySelectorAll('#mhBars em');
+    ems.forEach((e, i) => {
+      const n = e.firstChild; if (!n || n.nodeType !== 3) return;
+      const d = new Date(Date.now() - (ems.length - 1 - i) * 86400000);
+      setNode(n, en, en ? DAY_EN[d.getDay()] : null);
+    });
+  }
+  function walk(node, en){
+    if (!node) return;
+    if (node.nodeType === 3){ doNode(node, en); return; }
+    if (node.nodeType !== 1 || node.tagName === 'SCRIPT' || node.tagName === 'STYLE') return;
+    const w = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+    let n; while ((n = w.nextNode())) doNode(n, en);
+    const inputs = node.tagName === 'INPUT' ? [node] : node.querySelectorAll('input[placeholder]');
+    inputs.forEach(i => {
+      if (en && PH[i.placeholder]){ i.dataset.phEs = i.placeholder; i.placeholder = PH[i.placeholder]; }
+      else if (!en && i.dataset.phEs){ i.placeholder = i.dataset.phEs; delete i.dataset.phEs; }
+    });
+  }
+  function apply(){ const en = isEn(); walk(root(), en); doBars(en); }
+  window._enTr = { apply };
+
+  function start(){
+    const r = root(); if (!r) return;
+    apply();
+    // Textos que la app escribe después (búsquedas, gráfica, contadores)
+    new MutationObserver(recs => {
+      if (!isEn()) return;
+      for (const m of recs){
+        if (m.type === 'characterData') doNode(m.target, true);
+        else m.addedNodes.forEach(n => walk(n, true));
+      }
+      doBars(true);
+    }).observe(r, { childList: true, subtree: true, characterData: true });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
   else start();
