@@ -16644,11 +16644,15 @@ function _updateRestMode() {
     _restAlarmFor = null; // la alarma nativa ya sonó: no cancelarla
     fmDriveSeconds = 0;
     try { localStorage.removeItem('hos_fm_drive_secs'); } catch(e) {}
+    // FMCSA §395.3: 10 h consecutivas fuera de servicio reinician las 11 h de
+    // manejo, la ventana de 14 h y el contador de la pausa de 30 min.
     if (window._hosTracker) {
-      const dailyMax  = parseFloat(document.getElementById('dailyHoursInput')?.value) || 11;
       const cycleLeft = Math.max(0, window._hosTracker.cycleLeft());
-      window._hosTracker.setInitialHours(dailyMax, cycleLeft);
+      window._hosTracker.setInitialHours(11, cycleLeft);
     }
+    try { hosShiftStartTime = null; localStorage.removeItem('hos_shift_start'); } catch(e) {}
+    if (typeof b30Reset === 'function') b30Reset();
+    if (typeof update14hCircle === 'function') update14hCircle();
     // Clear the stop timer so the next app start doesn't re-trigger this reset
     _vehicleStopStartMs = null;
     try { localStorage.removeItem('hos_stop_start'); } catch(e) {}
@@ -29854,8 +29858,10 @@ body.dark #nearbyPoiList .poi-card.poi-sel {
       }
       // Resetear turno si tiene más de 24h (ventana diaria DOT)
       _shiftStart  = (d.shiftTs && Date.now() - d.shiftTs < 24 * 3600000) ? new Date(d.shiftTs) : null;
-      // Reiniciar horas diarias si cambió el día calendario; pasar las horas de manejo al base del ciclo
-      if (d.driveDate && d.driveDate !== new Date().toDateString()) {
+      // FMCSA §395.3: las 11 h de manejo NO se reinician por día calendario,
+      // solo tras 10 h consecutivas fuera de servicio. Si la app estuvo cerrada
+      // (detenido) 10 h o más, cuenta como descanso: pasar el manejo al ciclo.
+      if (!d.moving && d.savedAt && Date.now() - d.savedAt >= 10 * 3600000) {
         _cycleMs = Math.min(CYCLE_MAX * 3600000, (d.cycleMs || 0) + (d.driveMs || 0));
         _driveMs = 0;
       } else {
@@ -29890,12 +29896,17 @@ body.dark #nearbyPoiList .poi-card.poi-sel {
         // Only reset the 14H window when: no shift exists yet (no destination was set),
         // OR the previous 14H window has fully expired (>= 14h ago).
         // Never override a shift that was started when the user set a destination.
-        if (_shiftAgeH >= 14) {
+        // FMCSA §395.3(a)(2): la ventana de 14 h solo se reinicia tras 10 h
+        // consecutivas fuera de servicio (el descanso pone hosShiftStartTime=null).
+        // Respaldo: si pasaron 24 h desde el inicio, el descanso ya ocurrió.
+        if (_shiftAgeH >= 24) {
           hosShiftStartTime = Date.now();
+          _shiftStart = new Date();
           try { localStorage.setItem('hos_shift_start', hosShiftStartTime); } catch(e){}
           if (typeof update14hCircle === 'function') update14hCircle();
         } else if (!hosShiftStartTime) {
           hosShiftStartTime = Date.now();
+          _shiftStart = new Date();
           try { localStorage.setItem('hos_shift_start', hosShiftStartTime); } catch(e){}
           if (typeof update14hCircle === 'function') update14hCircle();
         }
@@ -30095,21 +30106,8 @@ body.dark #nearbyPoiList .poi-card.poi-sel {
     }
   }, 30000);
 
-  // Cruce de medianoche: las horas diarias (11h) arrancan en 0; el manejo
-  // del día (incluido el tramo en curso) pasa a la base del ciclo 70h.
-  let _sessionDay = new Date().toDateString();
-  setInterval(function() {
-    const today = new Date().toDateString();
-    if (today === _sessionDay) return;
-    _sessionDay = today;
-    if (_isMoving && _sessionStart) {
-      _driveMs += Date.now() - _sessionStart.getTime(); // cerrar tramo previo a medianoche
-      _sessionStart = new Date();                        // re-anclar al nuevo día
-    }
-    _cycleMs = Math.min(CYCLE_MAX * 3600000, _cycleMs + _driveMs);
-    _driveMs = 0;                                    // horas diarias reinician
-    _save();
-  }, 60000);
+  // FMCSA §395.3: la medianoche NO reinicia las 11 h de manejo; solo el
+  // descanso de 10 h consecutivas (ver _updateRestMode).
 
   // Loop: actualizar anillos cada segundo, guardar cada 30s
   setInterval(function() {
