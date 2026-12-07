@@ -9923,6 +9923,115 @@ window.addEventListener('unhandledrejection', function(ev){ window._hosLogErr(ev
 <script src="https://unpkg.com/leaflet-rotate@0.2.8/dist/leaflet-rotate-src.js"></script>
 
 <script>
+// Notificaciones del sistema (iPhone / navegador) en el idioma elegido.
+// Solo traduce el texto que se muestra; no cambia cuándo ni por qué se avisa.
+(function(){
+  const ES_EN = {
+    '⏰ Falta 1 hora — Truck Precision':'⏰ 1 hour left — Truck Precision',
+    '⏰ Faltan 30 minutos — Truck Precision':'⏰ 30 minutes left — Truck Precision',
+    'Casi listo. En 30 min podrás volver al volante.':'Almost done. In 30 min you can get back behind the wheel.',
+    '⏰ Faltan 10 minutos — Truck Precision':'⏰ 10 minutes left — Truck Precision',
+    '¡10 min para poder manejar! Prepara el camión.':'10 min until you can drive! Get the truck ready.',
+    '🔄 ¡Ciclo renovado! — Truck Precision':'🔄 Cycle renewed! — Truck Precision',
+    '✅ ¡Ya puedes manejar! — Truck Precision':'✅ You can drive now! — Truck Precision',
+    'Tus 34 horas se completaron. Ciclo de 70h reiniciado.':'Your 34 hours are complete. 70h cycle reset.',
+    'Tus 10 horas de descanso se completaron. ¡Buen viaje!':'Your 10-hour rest is complete. Safe travels!',
+    '🚛 Truck Precision — Noticias DOT':'🚛 Truck Precision — DOT News',
+    'Revisa las últimas alertas y regulaciones del día.':"Check today's latest alerts and regulations.",
+    'Hay nuevas noticias y regulaciones DOT disponibles.':'New DOT news and regulations are available.',
+    'Alerta en tu ruta':'Alert on your route',
+    '¿Sigue el problema? Toca el ícono en el mapa para confirmar.':'Is the problem still there? Tap the icon on the map to confirm.',
+    '📋 Nueva ruta asignada':'📋 New route assigned',
+    'Has sido retirado de la flota':'You have been removed from the fleet',
+    'Límite diario de conducción excedido':'Daily driving limit exceeded',
+    'Ciclo de 70 hrs / 8 días excedido':'70-hr / 8-day cycle exceeded',
+    'Ciclo semanal insuficiente — Reset 34 hrs necesario':'Weekly cycle too low — 34-hr reset needed',
+    'Pausa obligatoria de 30 min desactivada':'Mandatory 30-min break turned off',
+    'Riesgo de fatiga del conductor':'Driver fatigue risk'
+  };
+  const TAGS = { '🚨 ALERTA':'🚨 ALERT', '⚠️ REGULACIÓN':'⚠️ REGULATION', '📢 AVISO':'📢 NOTICE', '✅ ACTUALIZACIÓN':'✅ UPDATE', '💡 RECORDATORIO':'💡 REMINDER' };
+  const ES_EN_R = [
+    [/^En 1 hora se completan tus (\d+) horas de descanso\. Prepárate\.$/, 'Your $1-hour rest completes in 1 hour. Get ready.'],
+    [/^Exceso de conducción — Día (.+)$/, 'Driving limit exceeded — Day $1'],
+    [/^Ventana on-duty de 14 hrs excedida — Día (.+)$/, '14-hr on-duty window exceeded — Day $1'],
+    [/^🚛 (.+) — Truck Precision$/, (m, t) => TAGS[t] ? '🚛 ' + TAGS[t] + ' — Truck Precision' : m],
+    [/^(.+) — reportado por (.+)$/, '$1 — reported by $2'],
+    [/^Reportado por (.+) · Ahora$/, (m, w) => 'Reported by ' + (w === 'otro conductor' ? 'another driver' : w) + ' · Now'],
+    [/^(🚛 .*)Alerta en ruta$/, '$1Route alert']
+  ];
+  const EN_ES = { 'Truck Precision — DOT Update':'Truck Precision — Novedades DOT' };
+  function news(s, en){
+    const a = typeof _dotNewsData !== 'undefined' ? _dotNewsData : [];
+    const b = typeof _dotNewsDataEn !== 'undefined' ? _dotNewsDataEn : [];
+    const src = en ? a : b, dst = en ? b : a;
+    for (let i = 0; i < src.length; i++) if (src[i] && dst[i] && src[i].title === s) return dst[i].title;
+    return null;
+  }
+  function one(s, en){
+    if (en) {
+      if (ES_EN[s]) return ES_EN[s];
+      for (const [re, rep] of ES_EN_R) if (re.test(s)) return s.replace(re, rep);
+    } else if (EN_ES[s]) return EN_ES[s];
+    const n = news(s, en); if (n) return n;
+    return window._toastTr ? window._toastTr(s, en) : s;
+  }
+  function tr(t){
+    if (typeof t !== 'string' || !t) return t;
+    const en = (typeof lang !== 'undefined' ? lang : 'es') === 'en';
+    const s = t.trim(), r = one(s, en);
+    if (r !== s) return r;
+    // "Título · código": se traduce solo la primera parte
+    const i = s.indexOf(' · ');
+    if (i > 0) { const h = s.slice(0, i), h2 = one(h, en); if (h2 !== h) return h2 + s.slice(i); }
+    return t;
+  }
+  window._sysNotifTr = tr;
+  // Notificación web directa
+  try {
+    if (typeof window.Notification === 'function') {
+      const N = window.Notification;
+      window.Notification = new Proxy(N, {
+        construct(T, args){
+          const a = Array.from(args);
+          a[0] = tr(a[0]);
+          if (a[1] && typeof a[1] === 'object') a[1] = Object.assign({}, a[1], { body: tr(a[1].body) });
+          return new T(...a);
+        },
+        get(T, p){ const v = T[p]; return typeof v === 'function' ? v.bind(T) : v; }
+      });
+    }
+  } catch (e) {}
+  // Notificación mostrada por el registro del Service Worker
+  try {
+    const P = window.ServiceWorkerRegistration && ServiceWorkerRegistration.prototype;
+    if (P && P.showNotification) {
+      const o = P.showNotification;
+      P.showNotification = function(t, opt){
+        if (opt && typeof opt === 'object') opt = Object.assign({}, opt, { body: tr(opt.body) });
+        return o.call(this, tr(t), opt);
+      };
+    }
+  } catch (e) {}
+  // Mensajes de aviso enviados al Service Worker (el texto ya va traducido)
+  try {
+    const W = window.ServiceWorker && ServiceWorker.prototype;
+    if (W && W.postMessage) {
+      const o = W.postMessage;
+      W.postMessage = function(m){
+        if (m && typeof m === 'object' && (m.type === 'SCHEDULE_NOTIFICATION' || m.type === 'HOS_ALERT')) {
+          const a = Array.from(arguments);
+          a[0] = Object.assign({}, m);
+          if ('title' in m) a[0].title = tr(m.title);
+          if ('body' in m) a[0].body = tr(m.body);
+          return o.apply(this, a);
+        }
+        return o.apply(this, arguments);
+      };
+    }
+  } catch (e) {}
+})();
+</script>
+<script>
 const T = {
   en: {
     subtitle:'DOT Hours of Service Planner',info:'Type city name to search globally',lblFrom:'📍 Origin',lblTo:'🎯 Destination',
@@ -24909,6 +25018,7 @@ try { init(); } catch(e) { console.error('init() failed:', e); }
 
       const allNotifs = [...newsNotifs, dailyNotif];
       if (allNotifs.length) {
+        if (window._sysNotifTr) allNotifs.forEach(n => { n.title = window._sysNotifTr(n.title); n.body = window._sysNotifTr(n.body); });
         await LocalNotifications.schedule({ notifications: allNotifs });
         // Marcar items como "notificados"
         const nowSeen = [...seenNews, ...newItems.map(i => i.id)];
@@ -24928,6 +25038,7 @@ try { init(); } catch(e) { console.error('init() failed:', e); }
     // ── Exponer función para alertas HOS nativas ────────────────
     window.scheduleLocalHOSAlert = async function(delayMs, title, body, id) {
       if (!window._localNotif) return;
+      if (window._sysNotifTr) { title = window._sysNotifTr(title); body = window._sysNotifTr(body); }
       await window._localNotif.cancel({ notifications: [{ id }] }).catch(() => {});
       await window._localNotif.schedule({ notifications: [{
         id,
