@@ -6488,7 +6488,10 @@ if (typeof AbortSignal !== 'undefined' && !AbortSignal.timeout) {
 
       <!-- FORM -->
       <div class="route-inputs-card">
-        <div class="mh-lbl" id="mhNewRouteLbl">Nueva ruta</div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px">
+          <div class="mh-lbl" id="mhNewRouteLbl" style="margin-bottom:0">Nueva ruta</div>
+          <button type="button" onclick="openRouteHistory()" style="display:inline-flex;align-items:center;gap:5px;padding:6px 12px;border-radius:999px;border:1px solid rgba(59,130,246,.35);background:rgba(59,130,246,.1);color:#2563eb;font:700 13px 'DM Sans',sans-serif;cursor:pointer;-webkit-tap-highlight-color:transparent">🕐 Historial</button>
+        </div>
         <div class="info" id="infoTxt" style="display:none">💡 Type city name to search globally</div>
 
         <!-- STOPS BUILDER -->
@@ -22702,6 +22705,12 @@ function updateHistCount() {
   // Función vinculada a una opción eliminada (elemento(s) inexistente(s)); no-op.
 }
 
+function openRouteHistory() {
+  renderHistoryList();
+  document.getElementById('historyOverlay').classList.add('open');
+  document.body.style.overflow = 'hidden';
+}
+
 function closeRouteHistory() {
   document.getElementById('historyOverlay').classList.remove('open');
   document.body.style.overflow = '';
@@ -22743,8 +22752,7 @@ function loadHistoryRoute(idx) {
   const h = routeHistory[idx];
   if (!h) return;
 
-  // Geocodificar origen del historial
-  geocodeAndSet(h.origin, 'origin');
+  // El origen es la ubicación actual (GPS); del historial se toman destino y paradas.
 
   // Fill destination
   document.getElementById('destInput').value = h.destination;
