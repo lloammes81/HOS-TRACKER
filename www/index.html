@@ -23637,7 +23637,44 @@ function _renderPoiElements(list, subEl, type, lat, lon, rawEls, poiIcon, isTruc
       <div class="poi-card-dist">${distMi} mi<div style="font-size:10px;color:var(--muted)">${distKm} km</div>${isTruck ? '<div style="font-size:10px;color:#10b981;font-weight:700;margin-top:2px">➕ A la ruta</div>' : ''}</div>`;
     list.appendChild(card);
   });
+  _poiFocusSync();
 }
+
+// Al deslizar la lista, la tarjeta a la vista se resalta (fondo + 3D)
+function _poiFocusSync() {
+  const sc = document.getElementById('nearbyPoiBody');
+  const list = document.getElementById('nearbyPoiList');
+  if (!sc || !list) return;
+  const cards = list.querySelectorAll('.poi-card');
+  if (!cards.length) return;
+  let pick = null;
+  if (sc.scrollTop < 8) {
+    pick = cards[0];                              // arriba del todo: la primera
+  } else if (sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 4) {
+    pick = cards[cards.length - 1];               // al final: la última
+  } else {
+    const r = sc.getBoundingClientRect();
+    const focusY = r.top + Math.min(sc.clientHeight * 0.35, 260);
+    let best = Infinity;
+    cards.forEach(c => {
+      const cr = c.getBoundingClientRect();
+      const d = Math.abs((cr.top + cr.bottom) / 2 - focusY);
+      if (d < best) { best = d; pick = c; }
+    });
+  }
+  cards.forEach(c => { if (c !== pick) c.classList.remove('poi-sel'); });
+  if (pick) pick.classList.add('poi-sel');
+}
+(function(){
+  let raf = 0;
+  const bind = () => {
+    const sc = document.getElementById('nearbyPoiBody');
+    if (!sc || sc._poiFocusBound) return;
+    sc._poiFocusBound = true;
+    sc.addEventListener('scroll', () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(_poiFocusSync); }, { passive: true });
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind); else bind();
+})();
 
 async function _refreshPoiBackground(type, lat, lon, poiIcon, isTruck, isScale, list, subEl) {
   try {
