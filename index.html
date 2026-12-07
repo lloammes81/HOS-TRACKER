@@ -22679,6 +22679,24 @@ function selectAltRoute(idx) {
 ════════════════════════════════════════════════════════════ */
 let routeHistory = JSON.parse(localStorage.getItem('hos_route_history') || '[]');
 
+// El historial guarda solo las rutas de la semana actual (lunes a domingo):
+// cada lunes a las 00:00 se borran las de la semana anterior.
+function _histWeekStart() {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); // lunes
+  return d.getTime();
+}
+function _histPruneWeek() {
+  const ws = _histWeekStart();
+  const kept = routeHistory.filter(h => { const t = new Date(h.date).getTime(); return t >= ws; });
+  if (kept.length !== routeHistory.length) {
+    routeHistory = kept;
+    try { localStorage.setItem('hos_route_history', JSON.stringify(routeHistory)); } catch(e) {}
+  }
+}
+_histPruneWeek();
+
 function saveToHistory(orig, dest, miles, wps) {
   const entry = {
     id: Date.now(),
@@ -22691,6 +22709,7 @@ function saveToHistory(orig, dest, miles, wps) {
     speed: parseFloat(document.getElementById('speedInput')?.value || 60),
   };
   routeHistory.unshift(entry);
+  _histPruneWeek();
   if (routeHistory.length > 25) routeHistory = routeHistory.slice(0, 25);
   localStorage.setItem('hos_route_history', JSON.stringify(routeHistory));
   updateHistCount();
@@ -22712,6 +22731,7 @@ function closeRouteHistory() {
 }
 
 function renderHistoryList() {
+  _histPruneWeek();
   const list = document.getElementById('histList');
   document.getElementById('histSubtitle').textContent = routeHistory.length + ' saved routes';
   if (!routeHistory.length) {
@@ -22723,7 +22743,7 @@ function renderHistoryList() {
     const wpsHtml = h.waypoints?.length
       ? '<div class="hist-waypoints">via ' + h.waypoints.map(w => `<span class="hist-stop-chip">${w.split(',')[0]}</span>`).join('') + '</div>'
       : '';
-    return `<div class="hist-card" onclick="loadHistoryRoute(${i})">
+    return `<div class="hist-card" onclick="_histPick(this, ${i})">
       <div class="hist-card-top">
         <div class="hist-route-text">
           <div class="hist-origin">📍 ${h.origin.split(',').slice(0,2).join(',')}</div>
@@ -22731,7 +22751,7 @@ function renderHistoryList() {
           <div class="hist-dest">🏁 ${h.destination.split(',').slice(0,2).join(',')}</div>
           ${wpsHtml}
         </div>
-        <button class="hist-use-btn" onclick="event.stopPropagation();loadHistoryRoute(${i})">Use →</button>
+        <button class="hist-use-btn" onclick="event.stopPropagation();_histPick(this.closest('.hist-card'), ${i})">Use →</button>
       </div>
       <div class="hist-meta">
         <span class="hist-stat">🛣️ <span>${h.miles || '?'} mi</span></span>
@@ -22741,7 +22761,53 @@ function renderHistoryList() {
       </div>
     </div>`;
   }).join('');
+  _histFocusSync();
 }
+
+// Tocar una ruta: se resalta (color + 3D) y luego se carga para la nueva ruta
+function _histPick(card, idx) {
+  const list = document.getElementById('histList');
+  list?.querySelectorAll('.hist-card.hist-sel').forEach(c => { if (c !== card) c.classList.remove('hist-sel'); });
+  card?.classList.add('hist-sel');
+  list && (list._histPicking = true);
+  setTimeout(() => { if (list) list._histPicking = false; loadHistoryRoute(idx); }, 450);
+}
+
+// Al deslizar el historial, la ruta a la vista se resalta (color + 3D)
+function _histFocusSync() {
+  const sc = document.querySelector('#historySheet .hist-body');
+  const list = document.getElementById('histList');
+  if (!sc || !list || list._histPicking) return;
+  const cards = list.querySelectorAll('.hist-card');
+  if (!cards.length) return;
+  let pick = null;
+  if (sc.scrollTop < 8) {
+    pick = cards[0];
+  } else if (sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 4) {
+    pick = cards[cards.length - 1];
+  } else {
+    const r = sc.getBoundingClientRect();
+    const focusY = r.top + Math.min(sc.clientHeight * 0.35, 260);
+    let best = Infinity;
+    cards.forEach(c => {
+      const cr = c.getBoundingClientRect();
+      const d = Math.abs((cr.top + cr.bottom) / 2 - focusY);
+      if (d < best) { best = d; pick = c; }
+    });
+  }
+  cards.forEach(c => { if (c !== pick) c.classList.remove('hist-sel'); });
+  if (pick) pick.classList.add('hist-sel');
+}
+(function(){
+  let raf = 0;
+  const bind = () => {
+    const sc = document.querySelector('#historySheet .hist-body');
+    if (!sc || sc._histFocusBound) return;
+    sc._histFocusBound = true;
+    sc.addEventListener('scroll', () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(_histFocusSync); }, { passive: true });
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind); else bind();
+})();
 
 function loadHistoryRoute(idx) {
   const h = routeHistory[idx];
@@ -28783,6 +28849,19 @@ body.dark .hero-kpi.hk-rest #heroRestChronometer { background: rgba(96,165,250,.
   position: relative; z-index: 1;
 }
 body.dark #nearbyPoiList .poi-card.poi-sel {
+  background: linear-gradient(180deg, rgba(16,185,129,.28), rgba(16,185,129,.14)) !important;
+  box-shadow: 0 14px 28px rgba(0,0,0,.55), 0 4px 0 #059669 !important;
+}
+/* Historial de rutas: tarjeta seleccionada / en foco al deslizar (color + 3D) */
+#histList .hist-card { transition: transform .25s cubic-bezier(.34,1.56,.64,1), box-shadow .25s, background .25s; }
+#histList .hist-card.hist-sel {
+  background: linear-gradient(180deg, #ecfdf5, #d1fae5) !important;
+  border-color: #10b981 !important;
+  transform: translateY(-4px) scale(1.02);
+  box-shadow: 0 14px 28px rgba(16,185,129,.28), 0 4px 0 #059669, inset 0 1px 0 rgba(255,255,255,.9) !important;
+  position: relative; z-index: 1;
+}
+body.dark #histList .hist-card.hist-sel {
   background: linear-gradient(180deg, rgba(16,185,129,.28), rgba(16,185,129,.14)) !important;
   box-shadow: 0 14px 28px rgba(0,0,0,.55), 0 4px 0 #059669 !important;
 }
