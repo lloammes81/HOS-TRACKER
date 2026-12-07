@@ -21621,6 +21621,27 @@ function switchTab(tab) {
 
 function bindEvents() {
   document.querySelectorAll('.tab-btn').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
+  // Al deslizar el dedo por el menú inferior, el icono bajo el dedo crece y cambia de color
+  (function(){
+    const bar = document.querySelector('.tab-bar');
+    if (!bar || bar._slideBound) return;
+    bar._slideBound = true;
+    const btns = () => [...bar.querySelectorAll('.tab-btn')];
+    const clear = () => btns().forEach(b => b.classList.remove('tab-slide', 'tab-near'));
+    const mark = (x, y) => {
+      const el = document.elementFromPoint(x, y);
+      const hit = el && el.closest ? el.closest('.tab-bar .tab-btn') : null;
+      const list = btns(), i = list.indexOf(hit);
+      list.forEach((b, j) => {
+        b.classList.toggle('tab-slide', j === i);
+        b.classList.toggle('tab-near', i >= 0 && Math.abs(j - i) === 1);
+      });
+    };
+    bar.addEventListener('touchstart', e => { const t = e.touches[0]; if (t) mark(t.clientX, t.clientY); }, { passive: true });
+    bar.addEventListener('touchmove',  e => { const t = e.touches[0]; if (t) mark(t.clientX, t.clientY); }, { passive: true });
+    bar.addEventListener('touchend', clear, { passive: true });
+    bar.addEventListener('touchcancel', clear, { passive: true });
+  })();
 
   const setTheme = dark => { themeMode = dark ? 'dark' : 'light'; isDark = dark; localStorage.setItem('hos_theme', themeMode); applyTheme(); };
   document.getElementById('autoModeRow')?.addEventListener('click', () => { themeMode = 'auto'; localStorage.setItem('hos_theme', 'auto'); isDark = _hosIsNightNow(); applyTheme(); });
@@ -32864,6 +32885,25 @@ body.dark #page-plan.active::before{
 .tab-bar .tab-btn .tab-emo{font-size:30px !important;}
 body:not(.dark) .tab-bar .tab-btn .tab-emo{font-size:31px !important;}
 body:not(.dark) .tab-bar .tab-btn, body:not(.dark) .tab-bar .tab-btn span{font-size:12px !important;}
+/* Menú inferior: iconos con relieve + animación al deslizar el dedo */
+.tab-bar .tab-btn{--tc:#10b981;--tcbg:rgba(16,185,129,.16);--tcsh:rgba(16,185,129,.55);
+  border-radius:18px;transition:background .25s ease,color .25s ease;}
+.tab-bar .tab-btn[data-tab="tools"]{--tc:#2563eb;--tcbg:rgba(37,99,235,.14);--tcsh:rgba(37,99,235,.5);}
+.tab-bar .tab-btn[data-tab="community"]{--tc:#7c3aed;--tcbg:rgba(124,58,237,.14);--tcsh:rgba(124,58,237,.5);}
+.tab-bar .tab-btn[data-tab="settings"]{--tc:#d97706;--tcbg:rgba(245,158,11,.16);--tcsh:rgba(217,119,6,.5);}
+.tab-bar .tab-btn .tab-emo{
+  filter:drop-shadow(0 3px 3px rgba(15,23,42,.28));
+  transition:transform .32s cubic-bezier(.34,1.56,.64,1), filter .32s ease !important;
+  will-change:transform;
+}
+.tab-bar .tab-btn.active .tab-emo{transform:translateY(-2px) scale(1.12);animation:tabPop .45s cubic-bezier(.34,1.56,.64,1);}
+@keyframes tabPop{0%{transform:scale(.85)}60%{transform:translateY(-4px) scale(1.22)}100%{transform:translateY(-2px) scale(1.12)}}
+.tab-bar .tab-btn.tab-near .tab-emo{transform:translateY(-3px) scale(1.15);}
+.tab-bar .tab-btn.tab-slide .tab-emo{transform:translateY(-9px) scale(1.42);filter:drop-shadow(0 7px 8px var(--tcsh));animation:none;}
+.tab-bar .tab-btn.tab-slide{background:var(--tcbg) !important;}
+.tab-bar .tab-btn.tab-slide, .tab-bar .tab-btn.tab-slide span{color:var(--tc) !important;}
+.tab-bar .tab-btn span{transition:color .25s ease;}
+@media (prefers-reduced-motion: reduce){.tab-bar .tab-btn .tab-emo{transition:none !important;animation:none !important;}}
 .mh-q,.mh-card{box-shadow:0 6px 20px rgba(15,23,42,.14),0 1px 3px rgba(15,23,42,.08);}
 .mh-lbl{font-family:'DM Sans',sans-serif;font-size:11px;font-weight:800;letter-spacing:2px;color:#64748b;text-transform:uppercase;}
 #mhNewRouteLbl{margin-bottom:10px;}
