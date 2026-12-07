@@ -16489,7 +16489,9 @@ function _updateSleepOverlayTime() {
 function _playRestAlarm() {
   try {
     const ctx  = new (window.AudioContext || window.webkitAudioContext)();
-    [[880, 0], [1100, 0.55], [880, 1.1]].forEach(([freq, t]) => {
+    // Alarma: el patrón de 3 tonos se repite 3 veces + vibración
+    try { navigator.vibrate?.([600, 300, 600, 300, 600, 300, 600]); } catch(e) {}
+    [0, 2, 4].flatMap(o => [[880, o], [1100, o + 0.55], [880, o + 1.1]]).forEach(([freq, t]) => {
       const osc = ctx.createOscillator();
       const g   = ctx.createGain();
       osc.connect(g); g.connect(ctx.destination);
@@ -16499,7 +16501,7 @@ function _playRestAlarm() {
       osc.start(ctx.currentTime + t);
       osc.stop(ctx.currentTime + t + 0.45);
     });
-    setTimeout(() => ctx.close(), 2500);
+    setTimeout(() => ctx.close(), 6500);
   } catch(e) {}
   // SW notification (reaches lock screen)
   navigator.serviceWorker?.ready.then(reg => {
@@ -16570,12 +16572,32 @@ function startManualRest() {
   else _attach();
 })();
 
+// Alarma nativa (suena aunque la app esté cerrada) al cumplir las 10 h de descanso
+let _restAlarmFor = null;
+function _scheduleRestDoneAlarm() {
+  if (!_vehicleStopStartMs || _restAlarmFor === _vehicleStopStartMs) return;
+  const delay = _vehicleStopStartMs + 10 * 3600000 - Date.now();
+  if (delay <= 0 || !window.scheduleLocalHOSAlert) return;
+  _restAlarmFor = _vehicleStopStartMs;
+  const es = (typeof lang === 'undefined' || lang === 'es');
+  window.scheduleLocalHOSAlert(delay,
+    es ? '⏰ ¡Descanso de 10 horas completado!' : '⏰ 10-hour rest complete!',
+    es ? '✅ Ya puedes manejar: tienes 11 h de manejo y un nuevo turno de 14 h disponibles.' : '✅ You can drive: 11 driving hours and a new 14-hour shift available.',
+    7017).catch(() => { _restAlarmFor = null; });
+}
+function _cancelRestDoneAlarm() {
+  if (_restAlarmFor === null) return;
+  _restAlarmFor = null;
+  window.cancelLocalHOSAlert?.(7017);
+}
+
 function _updateRestMode() {
   if (!_vehicleStopStartMs) {
     if (_restModeActive) {
       _restModeActive = false; _restResetDone = false; _manualRestActivated = false;
       _restoreManejo();
     }
+    _cancelRestDoneAlarm();
     return;
   }
   const stopHrs = (Date.now() - _vehicleStopStartMs) / 3600000;
@@ -16589,11 +16611,13 @@ function _updateRestMode() {
   }
 
   _restModeActive = true;
+  _scheduleRestDoneAlarm();
   const restRemaining = Math.max(0, 10 - stopHrs);
   const restPct       = Math.min(1, stopHrs / 10);
 
   if (restRemaining <= 0 && !_restResetDone) {
     _restResetDone = true;
+    _restAlarmFor = null; // la alarma nativa ya sonó: no cancelarla
     fmDriveSeconds = 0;
     try { localStorage.removeItem('hos_fm_drive_secs'); } catch(e) {}
     if (window._hosTracker) {
