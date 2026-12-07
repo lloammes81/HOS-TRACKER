@@ -8,3 +8,5 @@
    pida explícitamente.
 4. Cuidado especial con la funcionalidad del **clima** — no modificar su lógica
    salvo pedido directo.
+5. La app **no es un ELD** (libro electrónico de registro); es una ayuda para
+   el día a día del conductor. No implementar reglas del ciclo de 70 horas.
