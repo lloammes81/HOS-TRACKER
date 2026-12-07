@@ -16772,6 +16772,7 @@ function autoUpdateDashStatus(isMoving) {
             : `Rested ${stopHrs.toFixed(1)}h · 14h window has been reset`,
           6000);
       }
+      try { window._hosTracker?.splitStopEnd?.(_vehicleStopStartMs); } catch(e) {}
       _vehicleStopStartMs = null;
       localStorage.removeItem('hos_stop_start');
     }
@@ -29913,6 +29914,7 @@ body.dark #nearbyPoiList .poi-card.poi-sel {
       }
       if (typeof _vehicleStopStartMs !== 'undefined' && _vehicleStopStartMs &&
           !(typeof _hosRestProtected === 'function' && _hosRestProtected())) {
+        _splitStopEnd(_vehicleStopStartMs);
         _vehicleStopStartMs = null;
         try { localStorage.removeItem('hos_stop_start'); } catch(e) {}
       }
@@ -29961,6 +29963,52 @@ body.dark #nearbyPoiList .poi-card.poi-sel {
     // No detener el GPS central: otros módulos dependen de él. Solo soltar
     // la bandera local (el central sigue alimentando reportMoving).
     _gpsActive = false;
+  }
+
+  // ── Sleeper dividido (FMCSA §395.1(g)(1)(ii)) ─────────────
+  // Un periodo de ≥7 h (sleeper) + otro de ≥2 h (off duty/sleeper), en
+  // cualquier orden, que juntos sumen ≥10 h. Al completarse el par, las 11 h
+  // y la ventana de 14 h se recalculan desde el final del PRIMER periodo, y
+  // ninguno de los dos periodos cuenta contra la ventana de 14 h.
+  // El GPS no distingue sleeper de off duty: parada ≥7 h = periodo largo.
+  const SPLIT_KEY = 'hos_split_last';
+  const H = 3600000;
+  function _splitStopEnd(stopStartMs){
+    try {
+      if (!stopStartMs) return;
+      const end = Date.now(), dur = end - stopStartMs;
+      if (dur < 2 * H || dur >= 10 * H) return;    // <2 h no califica; ≥10 h ya es descanso completo
+      const prev = JSON.parse(localStorage.getItem(SPLIT_KEY) || 'null');
+      if (prev && prev.s === stopStartMs) return;  // ya registrada
+      const leftNow = _driveLeft();
+      localStorage.setItem(SPLIT_KEY, JSON.stringify({ s: stopStartMs, e: end, dur: dur, left: leftNow }));
+      if (!prev || !prev.e || end - prev.e > 24 * H) return;
+      const pair = (prev.dur >= 7 * H && dur >= 2 * H) || (prev.dur >= 2 * H && dur >= 7 * H);
+      if (!pair || prev.dur + dur < 10 * H) return;
+      // Manejo hecho desde el final del primer periodo
+      const usedSinceA = Math.max(0, (prev.left || 0) - leftNow);
+      const newLeft    = Math.max(0, DRIVE_MAX - usedSinceA);
+      if (newLeft > leftNow) {
+        const cur = (_sessionStart && _isMoving) ? Date.now() - _sessionStart.getTime() : 0;
+        const newDriveMs = Math.max(0, (DRIVE_MAX - newLeft) * H - cur);
+        _cycleMs += Math.max(0, _driveMs - newDriveMs);  // el ciclo 70 h no cambia
+        _driveMs  = newDriveMs;
+      }
+      // Ventana 14 h: desde el final del primer periodo, sin contar el segundo
+      const newShift = prev.e + dur;
+      if (typeof hosShiftStartTime !== 'undefined' && (!hosShiftStartTime || newShift > hosShiftStartTime)) {
+        hosShiftStartTime = newShift;
+        _shiftStart = new Date(newShift);
+        try { localStorage.setItem('hos_shift_start', hosShiftStartTime); } catch(e){}
+        if (typeof update14hCircle === 'function') update14hCircle();
+      }
+      _save();
+      if (typeof showToast === 'function') {
+        const a = Math.round(prev.dur / H * 10) / 10, b = Math.round(dur / H * 10) / 10;
+        showToast('success', '🛏️', 'Sleeper dividido ' + a + ' h + ' + b + ' h',
+          'Horas recalculadas (DOT): ' + newLeft.toFixed(1) + ' h de manejo disponibles.', 9000);
+      }
+    } catch(e){}
   }
 
   // ── Helpers de horas disponibles ──────────────────────────
@@ -30140,12 +30188,14 @@ body.dark #nearbyPoiList .poi-card.poi-sel {
   window._hosTracker = {
     driveLeft:     _driveLeft,
     cycleLeft:     _cycleLeft,
+    splitStopEnd:  _splitStopEnd,
     // Inicializa el tracker con las horas RESTANTES que el driver ingresó
     setInitialHours: function(dailyHrsLeft, cycleHrsLeft) {
       _driveMs     = Math.max(0, (DRIVE_MAX - dailyHrsLeft) * 3600000);
       // _cycleMs es la base SIN el manejo de hoy (_cycleLeft suma _driveMs aparte)
       _cycleMs     = Math.max(0, (CYCLE_MAX - cycleHrsLeft) * 3600000 - _driveMs);
       _dutyStartTs = _isMoving ? Date.now() : null; // reiniciar reloj de servicio (70h)
+      try { localStorage.removeItem(SPLIT_KEY); } catch(e){} // nuevo turno: sin periodo previo
       _sessionStart = _isMoving ? new Date() : null;
       if (!_shiftStart) _shiftStart = new Date();
       _save();
