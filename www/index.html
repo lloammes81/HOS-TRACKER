@@ -33046,8 +33046,24 @@ body:not(.dark) .card, body:not(.dark) .tool-inline-card, body:not(.dark) .sett-
     'Does it work in Mexico and Canada?':'¿Funciona en México y Canadá?',
     'Maps are global but HOS rules and POI data are optimized for the US. Hours regulations differ in Mexico and Canada.':'Los mapas son globales, pero las reglas HOS y los puntos de interés están optimizados para EE. UU. Las regulaciones de horas son distintas en México y Canadá.'
   };
+  // Descripción del clima (solo lo que se muestra; la lógica del clima no cambia)
+  const WX = {
+    'Clear sky':'Despejado','Mainly clear':'Mayormente despejado','Partly cloudy':'Parcialmente nublado','Overcast':'Nublado',
+    'Fog':'Niebla','Icy fog':'Niebla helada','Light drizzle':'Llovizna ligera','Moderate drizzle':'Llovizna moderada','Heavy drizzle':'Llovizna intensa',
+    'Freezing drizzle':'Llovizna helada','Heavy freezing drizzle':'Llovizna helada intensa',
+    'Light rain':'Lluvia ligera','Moderate rain':'Lluvia moderada','Heavy rain':'Lluvia intensa',
+    'Freezing rain':'Lluvia helada','Heavy freezing rain':'Lluvia helada intensa',
+    'Light snow':'Nevada ligera','Moderate snow':'Nevada moderada','Heavy snow':'Nevada intensa','Snow grains':'Granos de nieve',
+    'Light showers':'Chubascos ligeros','Moderate showers':'Chubascos moderados','Violent showers':'Chubascos fuertes',
+    'Snow showers':'Chubascos de nieve','Heavy snow showers':'Chubascos de nieve intensos',
+    '⚡ Thunderstorm':'⚡ Tormenta eléctrica','Thunderstorm+hail':'Tormenta con granizo','Heavy thunderstorm+hail':'Tormenta fuerte con granizo',
+    'Unknown':'Desconocido'
+  };
+  window._wxDescEs = WX;
+  Object.assign(D, WX);
   const R = [
     [/^(\d+) reports? · tap to see on map$/, '$1 reportes · toca para ver en el mapa'],
+    [new RegExp('^(.+?) (-?\\d+)°F · (' + Object.keys(WX).map(k => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')$'), (m, i, t, d) => i + ' ' + t + '°F · ' + WX[d]],
     [/^(\d+) mi radius$/, 'Radio de $1 mi']
   ];
   const PH = { 'Your name (e.g. Carlos R.)':'Tu nombre (ej. Carlos R.)' };
@@ -33889,8 +33905,8 @@ body:not(.dark) #page-settings div[style*="color:var(--accent)"] { color:#047857
     'All clocks reset. You have full 11H driving and 14H on-shift available.':'Relojes reiniciados. Tienes 11 h de manejo y 14 h de turno disponibles.'
   };
   const EN_ES_R = [
-    [/^(.+) — (-?\d+)°F, winds (\d+)mph\. Consider pulling over\.$/, '$1 — $2°F, vientos de $3 mph. Considera orillarte.'],
-    [/^(.+) — (-?\d+)°F, winds (\d+)mph\. Drive with caution\.$/, '$1 — $2°F, vientos de $3 mph. Maneja con precaución.'],
+    [/^(.+) — (-?\d+)°F, winds (\d+)mph\. Consider pulling over\.$/, (m, d, t, w) => ((window._wxDescEs && window._wxDescEs[d]) || d) + ' — ' + t + '°F, vientos de ' + w + ' mph. Considera orillarte.'],
+    [/^(.+) — (-?\d+)°F, winds (\d+)mph\. Drive with caution\.$/, (m, d, t, w) => ((window._wxDescEs && window._wxDescEs[d]) || d) + ' — ' + t + '°F, vientos de ' + w + ' mph. Maneja con precaución.'],
     [/^(\d+)mph winds — Risk of rollover for high-profile trucks!$/, 'Vientos de $1 mph — ¡Riesgo de volcadura para camiones altos!'],
     [/^([\d.]+) mi ahead$/, 'A $1 mi'],
     [/^(\d+) active reports in your area$/, '$1 reportes activos en tu zona'],
