@@ -16068,10 +16068,18 @@ function b30Check(isMoving) {
   b30LastTs = now;
 
   if (isMoving) {
-    // b30Complete SE MANTIENE al retomar marcha: una pausa válida de ≥30 min
-    // satisface el requisito por el resto del turno y la tarjeta de violación
-    // pasa a contar las 11h de manejo / ventana 14h (descanso 10h). El ciclo
-    // se reinicia con b30Reset() al terminar la ruta o tras el descanso de 10h.
+    // FMCSA §395.3(a)(3)(ii): tras una pausa válida el contador de 8 h vuelve a
+    // empezar. Al retomar marcha, si aún quedan más de 8 h de manejo disponibles
+    // (11 h), hará falta otra pausa de 30 min tras 8 h acumuladas de manejo.
+    if (b30Complete && !b30InBreak &&
+        !(typeof _hosRestProtected === 'function' && _hosRestProtected())) {
+      let _dl = 11;
+      try { if (window._hosTracker) _dl = window._hosTracker.driveLeft(); } catch (e) {}
+      if (_dl > 8) {
+        b30Complete = false; b30DriveSecs = 0;
+        b30Warned1h = false; b30Warned30m = false; b30Warned2m = false;
+      }
+    }
     // Si el driver retoma marcha en medio de una pausa incompleta, cancelar pausa
     if (b30InBreak && b30StopSecs < B30_BREAK_MIN) {
       b30InBreak = false;
