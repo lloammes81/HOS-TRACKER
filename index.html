@@ -16644,7 +16644,12 @@ function _updateRestMode() {
 function _showRestInManejoCircle(restRemaining, restPct) {
   const C    = 251.3; // 2π×40 hero circle circumference
   const done = restRemaining <= 0;
-  const arcCol = done ? '#10b981' : '#f97316'; // green=done, orange=resting
+  const arcCol = done ? '#10b981' : '#3b82f6'; // verde=listo, azul=descansando
+  // Diseño de descanso (azul) en el anillo
+  const kpi = document.getElementById('heroManejoInner')?.closest('.hero-kpi');
+  if (kpi) kpi.classList.toggle('hk-rest', !done);
+  const _badge = document.getElementById('heroMinBadge');
+  if (_badge) _badge.style.display = done ? '' : 'none';
 
   // Hero MANEJO circle
   const arcD = document.getElementById('heroArcDrive');
@@ -16653,9 +16658,10 @@ function _showRestInManejoCircle(restRemaining, restPct) {
   if (arcD) { arcD.style.stroke = arcCol; arcD.style.strokeDashoffset = C * (1 - restPct); }
   if (valD) {
     const h = Math.floor(restRemaining), m = Math.round((restRemaining - h) * 60);
-    valD.textContent  = done ? '11H' : `${h}H`;
+    const _h = (m === 60) ? h + 1 : h, _m = (m === 60) ? 0 : m;
+    valD.textContent  = done ? '11H' : `${_h}:${String(_m).padStart(2,'0')}`;
     valD.style.color  = '#ffffff';
-    valD.style.fontSize = '42px';
+    valD.style.fontSize = done ? '42px' : '36px';
     // Update mini badge minutes during rest too
     const badgeMin = document.getElementById('heroMinBadge');
     const valMin = document.getElementById('heroValMin');
@@ -16664,7 +16670,7 @@ function _showRestInManejoCircle(restRemaining, restPct) {
   }
   if (lblD) {
     lblD.textContent = done ? (lang === 'es' ? 'Manejo' : 'Drive') : (lang === 'es' ? '😴 DESCANSO' : '😴 REST');
-    lblD.style.color = done ? '' : '#f97316';
+    lblD.style.color = done ? '' : '#2563eb';
   }
 
   // Chronometer (elapsed rest time, counting up)
@@ -16679,7 +16685,7 @@ function _showRestInManejoCircle(restRemaining, restPct) {
       const ss = elapsedSecs % 60;
       chron.textContent = `${String(hh).padStart(2,'0')}:${String(mm).padStart(2,'0')}:${String(ss).padStart(2,'0')}`;
       chron.style.display = 'block';
-      chron.style.color = '#f97316';
+      chron.style.color = '#2563eb';
     }
   }
 
@@ -16694,6 +16700,9 @@ function _showRestInManejoCircle(restRemaining, restPct) {
 }
 
 function _restoreManejo() {
+  document.getElementById('heroManejoInner')?.closest('.hero-kpi')?.classList.remove('hk-rest');
+  const _badge = document.getElementById('heroMinBadge');
+  if (_badge) _badge.style.display = '';
   const lblD = document.getElementById('heroLblDrive');
   if (lblD) { lblD.textContent = lang === 'es' ? 'Manejo' : 'Drive'; lblD.style.color = ''; }
   const valD = document.getElementById('heroValDrive');
@@ -28694,6 +28703,27 @@ window._hosAutoRecalc = false;
 body.dark #nearbyPoiList .poi-card-meta { color: #cbd5e1; }
 #nearbyPoiList .poi-card-dist { font-size: 17px; }
 #nearbyPoiList .poi-card-dist > div { font-size: 12px !important; }
+/* Anillo MANEJO en modo descanso: diseño azul */
+.hero-kpi.hk-rest .kpi-track { stroke: rgba(59,130,246,.16) !important; }
+.hero-kpi.hk-rest #heroArcDrive { stroke-linecap: round; filter: drop-shadow(0 0 4px rgba(59,130,246,.55)); }
+.hero-kpi.hk-rest .hero-kpi-inner {
+  background: radial-gradient(circle at 50% 30%, #ffffff 0%, #eff6ff 55%, #dbeafe 100%) !important;
+  box-shadow: inset 0 0 0 1px rgba(59,130,246,.18), 0 6px 18px rgba(37,99,235,.18) !important;
+}
+.hero-kpi.hk-rest #heroValDrive { color: #1e3a8a !important; font-size: 36px !important; letter-spacing: -.5px !important; }
+.hero-kpi.hk-rest #heroLblDrive { color: #2563eb !important; font-size: 10px !important; font-weight: 800 !important; letter-spacing: 1px !important; margin-top: 2px; }
+.hero-kpi.hk-rest #heroRestChronometer {
+  background: rgba(59,130,246,.12); color: #1d4ed8 !important; border-radius: 999px;
+  padding: 3px 9px; margin-top: 5px !important; font-size: 12px !important; letter-spacing: 1px !important;
+  font-variant-numeric: tabular-nums;
+}
+body.dark .hero-kpi.hk-rest .hero-kpi-inner {
+  background: radial-gradient(circle at 50% 30%, #1e3a8a 0%, #172554 60%, #0f172a 100%) !important;
+  box-shadow: inset 0 0 0 1px rgba(96,165,250,.25), 0 6px 18px rgba(0,0,0,.5) !important;
+}
+body.dark .hero-kpi.hk-rest #heroValDrive { color: #ffffff !important; }
+body.dark .hero-kpi.hk-rest #heroLblDrive { color: #93c5fd !important; }
+body.dark .hero-kpi.hk-rest #heroRestChronometer { background: rgba(96,165,250,.18); color: #bfdbfe !important; }
 #nearbyPoiList .poi-card { transition: transform .25s cubic-bezier(.34,1.56,.64,1), box-shadow .25s, background .25s; }
 #nearbyPoiList .poi-card.poi-sel {
   background: linear-gradient(180deg, #ecfdf5, #d1fae5) !important;
