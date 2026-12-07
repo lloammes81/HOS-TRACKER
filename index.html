@@ -7811,14 +7811,14 @@ window.addEventListener('unhandledrejection', function(ev){ window._hosLogErr(ev
       <div class="tool-hdr-left">
         <div class="tool-hdr-icon" style="background:linear-gradient(135deg,#0ea5e9,#0284c7)">🕐</div>
         <div>
-          <div class="tool-hdr-title">Route History</div>
-          <div class="tool-hdr-sub" id="histSubtitle">Recent routes</div>
+          <div class="tool-hdr-title">Historial de rutas</div>
+          <div class="tool-hdr-sub" id="histSubtitle">Rutas recientes</div>
         </div>
       </div>
       <button class="tool-close" aria-label="Cerrar" onclick="closeRouteHistory()">×</button>
     </div>
     <div class="hist-body">
-      <button class="hist-clear-btn" onclick="clearRouteHistory()">🗑️ Clear All History</button>
+      <button class="hist-clear-btn" onclick="clearRouteHistory()">🗑️ Borrar todo el historial</button>
       <div id="histList"></div>
     </div>
   </div>
@@ -22733,15 +22733,15 @@ function closeRouteHistory() {
 function renderHistoryList() {
   _histPruneWeek();
   const list = document.getElementById('histList');
-  document.getElementById('histSubtitle').textContent = routeHistory.length + ' saved routes';
+  document.getElementById('histSubtitle').textContent = routeHistory.length + (routeHistory.length === 1 ? ' ruta guardada' : ' rutas guardadas');
   if (!routeHistory.length) {
-    list.innerHTML = '<div class="hist-empty"><span class="hist-empty-icon">🕐</span><div>No routes yet.<br>Calculate a route to start your history.</div></div>';
+    list.innerHTML = '<div class="hist-empty"><span class="hist-empty-icon">🕐</span><div>Aún no hay rutas.<br>Calcula una ruta para empezar tu historial.</div></div>';
     return;
   }
   list.innerHTML = routeHistory.map((h, i) => {
     const date = _fmtMilDateTime(h.date);
     const wpsHtml = h.waypoints?.length
-      ? '<div class="hist-waypoints">via ' + h.waypoints.map(w => `<span class="hist-stop-chip">${w.split(',')[0]}</span>`).join('') + '</div>'
+      ? '<div class="hist-waypoints">por ' + h.waypoints.map(w => `<span class="hist-stop-chip">${w.split(',')[0]}</span>`).join('') + '</div>'
       : '';
     return `<div class="hist-card" onclick="_histPick(this, ${i})">
       <div class="hist-card-top">
@@ -22751,7 +22751,7 @@ function renderHistoryList() {
           <div class="hist-dest">🏁 ${h.destination.split(',').slice(0,2).join(',')}</div>
           ${wpsHtml}
         </div>
-        <button class="hist-use-btn" onclick="event.stopPropagation();_histPick(this.closest('.hist-card'), ${i})">Use →</button>
+        <button class="hist-use-btn" onclick="event.stopPropagation();_histPick(this.closest('.hist-card'), ${i})">Usar →</button>
       </div>
       <div class="hist-meta">
         <span class="hist-stat">🛣️ <span>${h.miles || '?'} mi</span></span>
@@ -22840,7 +22840,7 @@ function loadHistoryRoute(idx) {
   if (h.speed) document.getElementById('speedInput').value = h.speed;
 
   closeRouteHistory();
-  showToast('info','🕐','Route Loaded','Tap Calculate to run this route again', 4000);
+  showToast('info','🕐','Ruta cargada','Toca Calcular para usar esta ruta de nuevo', 4000);
 }
 
 async function geocodeAndSet(name, field) {
@@ -22867,7 +22867,7 @@ async function geocodeAndSetWP(name, idx2) {
 }
 
 function clearRouteHistory() {
-  if (!confirm('Clear all route history?')) return;
+  if (!confirm('¿Borrar todo el historial de rutas?')) return;
   routeHistory = [];
   localStorage.removeItem('hos_route_history');
   updateHistCount();
