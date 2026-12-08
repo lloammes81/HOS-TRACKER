@@ -5450,11 +5450,18 @@ body.dark #fullMap .leaflet-tile-pane {
     font-size: 20px; margin-bottom: 2px;
   }
   .svc-btn-name {
-    font-size: 12px; font-weight: 800; color: var(--text); line-height: 1.25;
+    font-size: 15px; font-weight: 800; color: var(--text); line-height: 1.25;
   }
   .svc-btn-range {
-    font-size: 10px; font-weight: 700; color: var(--accent);
+    font-size: 12.5px; font-weight: 700; color: var(--accent);
   }
+  /* Tarjeta seleccionada: se agranda y se pone verde */
+  .svc-btn { transition: transform .18s, border-color .18s, background .18s; }
+  .svc-btn.svc-sel { transform: scale(1.05); background: rgba(16,185,129,.18) !important;
+    border-color: #10b981 !important; position: relative; z-index: 1; }
+  body:not(.dark) .svc-btn.svc-sel { background: #ecfdf5 !important; }
+  .svc-btn.svc-sel .svc-btn-name { color: #059669; }
+  body:not(.dark) .svc-btn.svc-sel .svc-btn-name { color: #047857; }
   .comm-section-count {
     background: rgba(124,58,237,.15); color: #a78bfa;
     border-radius: 999px; padding: 1px 7px; font-size: 9px;
@@ -20584,6 +20591,14 @@ async function _poiFetch(type, lat, lon) {
   return overpassFetch(_buildPoiQuery(type, lat, lon), 40000);
 }
 
+// Marca la tarjeta de servicio tocada (se agranda y se pone verde)
+document.addEventListener('click', e => {
+  const b = e.target.closest && e.target.closest('.svc-btn');
+  if (!b) return;
+  document.querySelectorAll('.svc-btn.svc-sel').forEach(x => { if (x !== b) x.classList.remove('svc-sel'); });
+  b.classList.add('svc-sel');
+}, true);
+
 // ── showServiceOnMap: called from Community tab service buttons ──────────
 async function showServiceOnMap(type, radiusMiles, _btn) {
   const cfg = POI_ICONS[type] || { emoji:'📍', color:'#10b981', label: type };
@@ -34555,7 +34570,8 @@ body:not(.dark) .mh-green { color:#047857 !important; }
 body:not(.dark) #mhCalcBtn { background:#059669 !important; }
 body:not(.dark) #sideMenuToggle span { font-size:10.5px !important; }
 /* Servicios */
-body:not(.dark) #commBtnSub, body:not(.dark) .svc-btn-range { color:#047857 !important; font-size:11px !important; }
+body:not(.dark) #commBtnSub { color:#047857 !important; font-size:11px !important; }
+body:not(.dark) .svc-btn-range { color:#047857 !important; font-size:12.5px !important; }
 body:not(.dark) #routeFilterSub { font-size:11px !important; color:#475569 !important; }
 /* Ajustes */
 body:not(.dark) #profilePlanBubble { color:#475569 !important; }
