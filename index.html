@@ -16872,11 +16872,19 @@ let _vehicleStopStartMs = null;      // timestamp del primer momento que el veh�
 // Movimiento confirmado: una lectura suelta del GPS (p. ej. al reabrir la app,
 // con el GPS en frío) NO debe borrar un descanso en curso. Se exige ≥60 s de
 // movimiento continuo antes de cancelar un descanso ya iniciado (≥5 min parado).
-let _moveStreakStart = null, _moveStreakLast = 0;
+let _moveStreakStart = null, _moveStreakLast = 0, _moveStreakStopTs = 0;
 function _hosMoveStreak(isMoving) {
   const now = Date.now();
-  if (!isMoving) { _moveStreakStart = null; _moveStreakLast = 0; return 0; }
-  if (!_moveStreakStart || now - _moveStreakLast > 15000) _moveStreakStart = now;
+  // Tolerar semáforos/tráfico y huecos del GPS en iPhone: la racha solo se
+  // reinicia tras ≥2 min detenido o sin lecturas (antes: una sola lectura lenta
+  // o un hueco >15 s la reiniciaba y el anillo se quedaba en DESCANSO manejando).
+  if (!isMoving) {
+    if (!_moveStreakStopTs) _moveStreakStopTs = now;
+    if (now - _moveStreakStopTs >= 120000) { _moveStreakStart = null; _moveStreakLast = 0; }
+    return 0;
+  }
+  _moveStreakStopTs = 0;
+  if (!_moveStreakStart || now - _moveStreakLast > 120000) _moveStreakStart = now;
   _moveStreakLast = now;
   return now - _moveStreakStart;
 }
