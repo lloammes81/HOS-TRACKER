@@ -19943,12 +19943,6 @@ function _updateViolationCard() {
   // FASE 2: Turno de 14h EXPIRADO → descanso de 10h obligatorio
   // ════════════════════════════════════════════════════════════
   if (shiftLeftH <= 0) {
-    // Iniciar temporizador de descanso si aún no está activo
-    if (!_restStartMs) {
-      _restStartMs = now;
-      localStorage.setItem('hos_rest_start', _restStartMs);
-    }
-
     // Notificar expiración del turno (una sola vez)
     if (!_shiftExpiredShown) {
       _shiftExpiredShown = true;
@@ -19958,7 +19952,9 @@ function _updateViolationCard() {
       }
     }
 
-    const restElapsedH = (now - _restStartMs) / 3600000;
+    // Mismo inicio de parada que el anillo (_vehicleStopStartMs): un solo
+    // contador de descanso. Sin parada registrada el descanso no ha empezado.
+    const restElapsedH = _vehicleStopStartMs ? (now - _vehicleStopStartMs) / 3600000 : 0;
     const restLeftH    = Math.max(0, 10 - restElapsedH);
 
     // ── Detectar movimiento durante el descanso (VIOLACIÓN) ──
@@ -19985,9 +19981,7 @@ function _updateViolationCard() {
       localStorage.removeItem('hos_rest_start');
       if (typeof b30Reset === 'function') b30Reset();
       if (typeof update14hCircle === 'function') update14hCircle();
-      if (typeof showToast === 'function') {
-        showToast('success', '✅', '10-Hour Rest Complete', 'Your HOS cycle has been reset. You may begin a new shift.', 8000);
-      }
+      // El aviso de descanso completado lo da el anillo (_updateRestMode).
       timeEl.textContent  = '--h --m';
       if (typeEl)  typeEl.textContent  = 'HOS cycle reset — ready for new shift';
       if (titleEl) titleEl.textContent = 'Rest complete';
@@ -19998,7 +19992,7 @@ function _updateViolationCard() {
     // ── Mostrar countdown de descanso ────────────────────────
     const violOverH = _restViolMs / 3600000;
     const violLabel = _restViolMs > 0
-      ? `⚠️ +${Math.ceil(violOverH * 60)}m violation driving`
+      ? (lang === 'es' ? `⚠️ +${Math.ceil(violOverH * 60)}m manejando en violación` : `⚠️ +${Math.ceil(violOverH * 60)}m violation driving`)
       : 'Required by federal HOS regulations';
 
     _fmtAndShow(timeEl, typeEl, titleEl, restLeftH * 3600,
@@ -20059,17 +20053,15 @@ function _updateViolationCard() {
 
   // ── Cuando el tiempo llega a 0 y el conductor está detenido → iniciar descanso 10H ──
   if (secsLeft <= 0 && _stopped) {
-    if (!_restStartMs) {
-      _restStartMs = now;
-      localStorage.setItem('hos_rest_start', _restStartMs);
-      if (!_restStartToastShown && typeof showToast === 'function') {
-        _restStartToastShown = true;
-        showToast('info', '🛏️', 'Mandatory Rest Started',
-          'On-duty time limit reached. 10H rest countdown has begun.', 8000);
-      }
-      if (typeof _startRestCountdown === 'function') _startRestCountdown();
+    if (!_restStartToastShown && typeof showToast === 'function') {
+      _restStartToastShown = true;
+      showToast('info', '🛏️', 'Mandatory Rest Started',
+        'On-duty time limit reached. 10H rest countdown has begun.', 8000);
     }
-    const restElapsedH = (now - _restStartMs) / 3600000;
+    if (typeof _startRestCountdown === 'function') _startRestCountdown();
+    // Mismo inicio de parada que el anillo (antes: contador propio que se
+    // reiniciaba cada segundo y se quedaba en 10 h).
+    const restElapsedH = _vehicleStopStartMs ? (now - _vehicleStopStartMs) / 3600000 : 0;
     const restLeftH    = Math.max(0, 10 - restElapsedH);
 
     // Violación si el conductor se mueve durante el descanso
@@ -20099,9 +20091,7 @@ function _updateViolationCard() {
       }
       if (typeof update14hCircle === 'function') update14hCircle();
       if (typeof updateHosDashboard === 'function') updateHosDashboard(11, 11);
-      if (typeof showToast === 'function')
-        showToast('success', '✅', '10H Rest Complete — All Clocks Reset',
-          'Full 11H driving and 14H on-duty window available.', 10000);
+      // El aviso de descanso completado lo da el anillo (_updateRestMode).
       timeEl.textContent = '--h --m';
       if (typeEl)  typeEl.textContent  = 'HOS reset — ready for new shift';
       if (titleEl) titleEl.textContent = 'Rest complete';
@@ -20111,8 +20101,8 @@ function _updateViolationCard() {
 
     // Mostrar countdown de 10H de descanso
     const violLabel = _restViolMs > 0
-      ? `⚠️ +${Math.ceil(_restViolMs / 60000)}m violation driven`
-      : _isMovingNow ? '🚨 MOVING DURING REST — VIOLATION' : 'Stay stopped to complete mandatory rest';
+      ? (lang === 'es' ? `⚠️ +${Math.ceil(_restViolMs / 60000)}m manejando en violación` : `⚠️ +${Math.ceil(_restViolMs / 60000)}m violation driven`)
+      : _isMovingNow ? (lang === 'es' ? '🚨 EN MOVIMIENTO DURANTE EL DESCANSO — VIOLACIÓN' : '🚨 MOVING DURING REST — VIOLATION') : 'Stay stopped to complete mandatory rest';
     _fmtAndShow(timeEl, typeEl, titleEl, restLeftH * 3600,
       'Mandatory 10H Rest — Time Remaining', violLabel);
     _applyViolColor(pill, timeEl, _isMovingNow ? 'red_dark' : restLeftH > 5 ? 'red_dark' : 'red');
@@ -33826,6 +33816,22 @@ body:not(.dark) .card, body:not(.dark) .tool-inline-card, body:not(.dark) .sett-
     '© 2026 fab-visual. All rights reserved.':'© 2026 fab-visual. Todos los derechos reservados.',
     'Start pre-trip to activate countdown':'Inicia la pre-inspección para activar la cuenta regresiva',
     '30 Min break · 10H rest tracking':'Pausa de 30 min · descanso de 10 h',
+    'Time remaining before Possible Violation':'Tiempo antes de una posible violación',
+    '30-Min Break Rule · Time Remaining':'Pausa de 30 min · tiempo restante',
+    'Time remaining before 10H Rest required':'Tiempo antes del descanso de 10 h requerido',
+    'Time remaining for mandatory 10H rest':'Tiempo restante del descanso obligatorio de 10 h',
+    'Mandatory 10H Rest — Time Remaining':'Descanso obligatorio de 10 h — tiempo restante',
+    'Required by federal HOS regulations':'Requerido por las reglas federales HOS',
+    'Stay stopped to complete mandatory rest':'Sigue detenido para completar el descanso obligatorio',
+    'Driving Status OK · Break required after 8H':'Manejo OK · pausa requerida tras 8 h',
+    'Possible Violation · 30 Min break required':'Posible violación · pausa de 30 min requerida',
+    'Possible Violation · 11H driving limit':'Posible violación · límite de 11 h de manejo',
+    'Possible Violation · 14H on-duty window':'Posible violación · ventana de 14 h de servicio',
+    'Driving limit · 10H rest required':'Límite de manejo · descanso de 10 h requerido',
+    'On-duty window · 10H rest required':'Ventana de servicio · descanso de 10 h requerido',
+    'HOS cycle reset — ready for new shift':'Ciclo HOS reiniciado — listo para un nuevo turno',
+    'HOS reset — ready for new shift':'HOS reiniciado — listo para un nuevo turno',
+    'Rest complete':'Descanso completado',
     // Hoja Reinicio de 34 horas
     'FMCSA Cycle Restart · 34 CFR 395.3':'Reinicio del ciclo FMCSA · 34 CFR 395.3',
     'Time Until Reset Complete':'Tiempo para completar el reinicio','Reset Completes At':'El reinicio termina a las',
