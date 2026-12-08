@@ -16997,8 +16997,14 @@ function startManualRest() {
   function _attach() {
     const el = document.getElementById('heroManejoInner');
     if (!el) return;
-    el.addEventListener('click',      () => startManualRest(), { passive: true });
-    el.addEventListener('touchstart', () => startManualRest(), { passive: true });
+    // Solo toque (sin touchstart: un roce al deslizar activaba el descanso) y
+    // con confirmación antes de iniciar el descanso de 10 h.
+    el.addEventListener('click', () => {
+      const _mv = typeof fmVehicleMoving !== 'undefined' && fmVehicleMoving;
+      if (!_mv && !_restModeActive &&
+          !confirm(lang === 'es' ? '¿Iniciar descanso de 10 horas?' : 'Start 10-hour rest?')) return;
+      startManualRest();
+    }, { passive: true });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', _attach);
   else _attach();
@@ -17030,6 +17036,12 @@ function _updateRestMode() {
       _restoreManejo();
     }
     _cancelRestDoneAlarm();
+    return;
+  }
+  // Si el GPS confirma movimiento, mostrar MANEJO en el anillo (el tiempo de
+  // parada se conserva; solo se oculta el modo descanso mientras se maneja).
+  if (typeof fmVehicleMoving !== 'undefined' && fmVehicleMoving) {
+    if (_restModeActive) { _restModeActive = false; _restoreManejo(); }
     return;
   }
   const stopHrs = (Date.now() - _vehicleStopStartMs) / 3600000;
