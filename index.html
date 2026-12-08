@@ -6183,7 +6183,8 @@ button, .btn, .tab-btn { touch-action: manipulation; min-height: 44px; }
     @keyframes aiSpin{to{transform:rotate(360deg)}}
     @keyframes aiLogo{to{opacity:1;transform:translate(-50%,-50%) scale(1)}}
     @keyframes aiOut{to{opacity:0;visibility:hidden}}
-    @media (prefers-reduced-motion: reduce){#appIntro .ai-truck,#appIntro .ai-speed,#appIntro .ai-lines,#appIntro .ai-truck .w{animation:none}}
+    /* En pausa hasta que la app termina de cargar (si no, en iPhone se acaba antes de verse) */
+    #appIntro:not(.go),#appIntro:not(.go) *{animation-play-state:paused !important}
   </style>
   <img class="ai-logo" src="logo.png" alt="">
   <div class="ai-road"><div class="ai-lines"></div></div>
@@ -6199,7 +6200,19 @@ button, .btn, .tab-btn { touch-action: manipulation; min-height: 44px; }
     <g class="w"><circle cx="104" cy="50" r="9" fill="#0b0f14" stroke="#9ca3af" stroke-width="2"/><path d="M104 43v14M97 50h14" stroke="#4b5563" stroke-width="1.5"/></g>
     <g class="w"><circle cx="126" cy="50" r="9" fill="#0b0f14" stroke="#9ca3af" stroke-width="2"/><path d="M126 43v14M119 50h14" stroke="#4b5563" stroke-width="1.5"/></g>
   </svg>
-  <script>setTimeout(function(){var e=document.getElementById('appIntro');if(e)e.remove();},2200);</script>
+  <script>(function(){
+    var e=document.getElementById('appIntro'),started=false;
+    function rm(){if(e&&e.parentNode)e.parentNode.removeChild(e);}
+    function go(){
+      if(started)return;started=true;
+      try{var S=window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.SplashScreen;if(S&&S.hide)S.hide({fadeOutDuration:0});}catch(_){}
+      requestAnimationFrame(function(){requestAnimationFrame(function(){e.classList.add('go');});});
+      e.addEventListener('animationend',function(ev){if(ev.target===e&&ev.animationName==='aiOut')rm();});
+      setTimeout(rm,4000);
+    }
+    if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',go);else go();
+    setTimeout(go,8000);
+  })();</script>
 </div>
 
 <!-- ════════════════════════════════════════════════════════════
