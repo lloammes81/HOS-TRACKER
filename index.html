@@ -9700,6 +9700,11 @@ window.addEventListener('unhandledrejection', function(ev){ window._hosLogErr(ev
       <div id="dotPanelNews">
         <div style="font-size:10px;color:#475569;font-weight:700;text-transform:uppercase;letter-spacing:.8px;margin-bottom:10px" id="dotNewsDate">Actualizando…</div>
 
+        <!-- Noticias descargadas (Registro Federal · FMCSA) -->
+        <div id="dotNewsLive"></div>
+
+        <!-- Noticias fijas: respaldo si nunca se ha descargado nada -->
+        <div id="dotNewsFixed">
         <!-- Noticia 1 -->
         <div class="dot-news-card" style="border-left-color:#ef4444;cursor:pointer" onclick="openDotNewsDetail(0)">
           <div class="dot-news-tag" style="background:rgba(239,68,68,.15);color:#ef4444">🚨 ALERTA</div>
@@ -9738,6 +9743,7 @@ window.addEventListener('unhandledrejection', function(ev){ window._hosLogErr(ev
           <div class="dot-news-title">Operación "Road Check 2026" programada para mayo: 72 horas de inspecciones</div>
           <div class="dot-news-body">El CVSA realizará su inspección anual masiva del 20 al 22 de mayo de 2026. Este año el enfoque principal será el sistema de frenos y el cumplimiento de HOS. Más de 10,000 inspectores participarán en 50 estados.</div>
           <div class="dot-news-meta">Mar 5, 2026 · CVSA / DOT</div>
+        </div>
         </div>
 
         <!-- Contacto -->
@@ -28081,24 +28087,126 @@ function openDotPanel() {
   const d = new Date();
   const lbl = document.getElementById('dotNewsDate');
   if (lbl) lbl.textContent = 'Actualizado: ' + d.toLocaleDateString('es-US',{weekday:'long',year:'numeric',month:'long',day:'numeric'});
+  _dotRenderLiveNews();
   _dotSwitchTab('news');
   el.style.display = 'flex';
   _dotMarkNewsSeen();
+  _dotFetchLiveNews(false);
 }
 /* Marca en el botón lateral cuando hay noticias DOT que el usuario no ha visto */
 function _dotNewsUnseen() {
   let seen = [];
   try { seen = JSON.parse(localStorage.getItem('hos_dot_news_seen') || '[]'); } catch(e) {}
-  return (typeof _dotNewsData !== 'undefined' ? _dotNewsData : []).some(n => !seen.includes(n.title));
+  return _dotActiveNews().some(n => !seen.includes(n.title));
 }
 function _dotUpdateNewsBadge() {
   const b = document.getElementById('dotNewsBadge');
   if (b) b.classList.toggle('show', _dotNewsUnseen());
 }
 function _dotMarkNewsSeen() {
-  try { localStorage.setItem('hos_dot_news_seen', JSON.stringify((typeof _dotNewsData !== 'undefined' ? _dotNewsData : []).map(n => n.title))); } catch(e) {}
+  try { localStorage.setItem('hos_dot_news_seen', JSON.stringify(_dotActiveNews().map(n => n.title))); } catch(e) {}
   _dotUpdateNewsBadge();
 }
+
+/* ── Noticias DOT descargadas de internet ─────────────────────
+   Fuente: Registro Federal oficial (federalregister.gov), solo reglas
+   nuevas y propuestas de reglas de FMCSA. Vienen en inglés.
+   Se guardan en localStorage para verlas sin conexión. Si nunca se ha
+   descargado nada, se muestran las noticias fijas como respaldo. */
+const _DOT_LIVE_KEY = 'hos_dot_live_news';
+const _DOT_LIVE_MAX_AGE = 60 * 60 * 1000; // volver a descargar cada hora como máximo
+let _dotLiveFetching = false;
+function _dotLiveCache() {
+  try { const c = JSON.parse(localStorage.getItem(_DOT_LIVE_KEY) || 'null'); if (c && Array.isArray(c.items) && c.items.length) return c; } catch(e) {}
+  return null;
+}
+function _dotActiveNews() {
+  const c = _dotLiveCache();
+  if (c) return c.items;
+  return typeof _dotNewsData !== 'undefined' ? _dotNewsData : [];
+}
+function _dotEsc(t) {
+  return String(t == null ? '' : t).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+}
+function _dotLiveTag(type) {
+  const es = (typeof lang === 'undefined' || lang !== 'en');
+  if (type === 'Rule') return { tag: es ? '📜 REGLA NUEVA' : '📜 FINAL RULE', color: '#ef4444', bg: 'rgba(239,68,68,.15)' };
+  return { tag: es ? '📝 PROPUESTA DE REGLA' : '📝 PROPOSED RULE', color: '#f59e0b', bg: 'rgba(245,158,11,.15)' };
+}
+function _dotLiveDate(iso) {
+  const d = new Date(iso + 'T12:00:00');
+  if (isNaN(d)) return iso || '';
+  const es = (typeof lang === 'undefined' || lang !== 'en');
+  return d.toLocaleDateString(es ? 'es-US' : 'en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+}
+function _dotRenderLiveNews() {
+  const box = document.getElementById('dotNewsLive');
+  const fixed = document.getElementById('dotNewsFixed');
+  if (!box) return;
+  const c = _dotLiveCache();
+  if (!c) { box.innerHTML = ''; if (fixed) fixed.style.display = ''; return; }
+  if (fixed) fixed.style.display = 'none';
+  const es = (typeof lang === 'undefined' || lang !== 'en');
+  const note = es
+    ? `<div style="font-size:10px;color:#94a3b8;margin-bottom:10px;line-height:1.4">🌐 Publicaciones oficiales de FMCSA en el Registro Federal (en inglés).</div>`
+    : `<div style="font-size:10px;color:#94a3b8;margin-bottom:10px;line-height:1.4">🌐 Official FMCSA publications from the Federal Register.</div>`;
+  box.innerHTML = note + c.items.map((n, i) => {
+    const tg = _dotLiveTag(n.type);
+    const abs = n.abstract || '';
+    const short = abs.length > 220 ? abs.slice(0, 220).replace(/\s+\S*$/, '') + '…' : abs;
+    return `<div class="dot-news-card" style="border-left-color:${tg.color};cursor:pointer" onclick="openDotLiveNewsDetail(${i})">
+      <div class="dot-news-tag" style="background:${tg.bg};color:${tg.color}">${tg.tag}</div>
+      <div class="dot-news-title">${_dotEsc(n.title)}</div>
+      ${short ? `<div class="dot-news-body">${_dotEsc(short)}</div>` : ''}
+      <div class="dot-news-meta">${_dotEsc(_dotLiveDate(n.date))} · FMCSA · Federal Register</div>
+    </div>`;
+  }).join('');
+}
+function openDotLiveNewsDetail(i) {
+  const c = _dotLiveCache();
+  const n = c && c.items[i];
+  if (!n) return;
+  const es = (typeof lang === 'undefined' || lang !== 'en');
+  const tg = _dotLiveTag(n.type);
+  document.getElementById('dotDetailTag').innerHTML = `<span style="background:${tg.bg};color:${tg.color};padding:3px 8px;border-radius:6px;font-size:9px;font-weight:800;text-transform:uppercase;letter-spacing:.5px">${tg.tag}</span>`;
+  document.getElementById('dotDetailTitle').textContent = n.title;
+  document.getElementById('dotDetailMeta').textContent = _dotLiveDate(n.date) + ' · FMCSA · Federal Register';
+  const url = /^https:\/\/www\.federalregister\.gov\//.test(n.url || '') ? n.url : '';
+  document.getElementById('dotDetailBody').innerHTML =
+    (es ? `<div style="font-size:11px;color:#94a3b8;margin-bottom:8px">🌐 Publicación oficial en inglés</div>` : '') +
+    _dotEsc(n.abstract || (es ? 'Sin resumen disponible.' : 'No summary available.')) +
+    (url ? `<br><br><button type="button" onclick="window.open('${url.replace(/'/g, '%27')}','_blank')" style="width:100%;padding:12px;border:none;border-radius:12px;background:linear-gradient(135deg,#f97316,#ea580c);color:#fff;font-weight:800;font-size:13px;cursor:pointer">${es ? 'Ver completo ↗' : 'Read full ↗'}</button>` : '');
+  document.getElementById('dotNewsDetail').style.display = 'flex';
+}
+async function _dotFetchLiveNews(force) {
+  if (_dotLiveFetching) return;
+  const c = _dotLiveCache();
+  if (!force && c && (Date.now() - (c.ts || 0)) < _DOT_LIVE_MAX_AGE) return;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+  _dotLiveFetching = true;
+  try {
+    const q = 'conditions%5Bagencies%5D%5B%5D=federal-motor-carrier-safety-administration'
+      + '&conditions%5Btype%5D%5B%5D=RULE&conditions%5Btype%5D%5B%5D=PRORULE'
+      + '&order=newest&per_page=10'
+      + '&fields%5B%5D=title&fields%5B%5D=publication_date&fields%5B%5D=type&fields%5B%5D=abstract&fields%5B%5D=html_url';
+    const r = await fetch('https://www.federalregister.gov/api/v1/documents.json?' + q);
+    if (!r.ok) return;
+    const d = await r.json();
+    const items = (d.results || []).filter(x => x && x.title).map(x => ({
+      title: String(x.title), date: String(x.publication_date || ''), type: x.type === 'Rule' ? 'Rule' : 'Proposed Rule',
+      abstract: x.abstract ? String(x.abstract) : '', url: String(x.html_url || '')
+    }));
+    if (!items.length) return;
+    try { localStorage.setItem(_DOT_LIVE_KEY, JSON.stringify({ ts: Date.now(), items })); } catch(e) {}
+    _dotRenderLiveNews();
+    _dotUpdateNewsBadge();
+  } catch(e) {
+    // sin conexión o error: se siguen mostrando las últimas guardadas
+  } finally {
+    _dotLiveFetching = false;
+  }
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') _dotFetchLiveNews(false); });
 function closeDotPanel() {
   const el = document.getElementById('dotPanelOverlay');
   if (el) el.style.display = 'none';
@@ -28265,6 +28373,7 @@ In 2025, 20% of the inspected vehicles were placed out of service. 8% of drivers
   }
 ];
 _dotUpdateNewsBadge();
+_dotFetchLiveNews(false);
 
 function openDotNewsDetail(idx) {
   const _d = _dotNewsData[idx];
