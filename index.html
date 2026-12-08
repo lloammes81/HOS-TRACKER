@@ -5556,10 +5556,6 @@ body.dark #fullMap .leaflet-tile-pane {
   }
   .comm-clear-btn.still.voted-still .comm-vote-cnt { color: #10b981; }
   .comm-clear-btn.clear { border-color: rgba(239,68,68,.2); }
-  .comm-clear-btn.clear:hover, .comm-clear-b
-    background: rgba(239,68,68,.08); border-color: rgba(239,68,68,.35);
-  }
-  .comm-clear-btn.clea
 
 /* ══════════════════════════════════════════════════════════
    📄  DOCUMENT SCANNER SHEET
@@ -5742,6 +5738,36 @@ dialog#scannerSheet[open] { display:flex; flex-direction:column; }
   display:flex;align-items:center;justify-content:center;font-weight:900;
   cursor:pointer;
 }
+
+/* ── Escáner estilo CamScanner: bordes en vivo, ajuste y filtros ── */
+#scanEdgeCanvas { position:absolute;inset:0;width:100%;height:100%;pointer-events:none; }
+#scanViewport.scan-detected .scan-frame-corner,
+#scanViewport.scan-detected .scan-laser,
+#scanViewport.scan-detected .scan-dim { opacity:0; }
+.scan-frame-corner, .scan-laser, .scan-dim { transition:opacity .25s; }
+#scanAdjust { display:none;flex-direction:column;height:100%;-webkit-user-select:none;user-select:none; }
+#scanAdjust.show { display:flex; }
+#scanAdjWrap { flex:1;position:relative;overflow:hidden;background:#111;touch-action:none; }
+#scanAdjCanvas { position:absolute;inset:0;width:100%;height:100%; }
+.scan-adj-h {
+  position:absolute;width:30px;height:30px;margin:-15px 0 0 -15px;border-radius:50%;
+  background:rgba(16,185,129,.25);border:3px solid #10b981;box-shadow:0 0 0 2px rgba(0,0,0,.35);
+  touch-action:none;cursor:grab;z-index:2;
+}
+.scan-adj-h::after { content:'';position:absolute;inset:-14px;border-radius:50%; }
+.scan-adj-bottom { padding:12px 16px calc(18px + env(safe-area-inset-bottom,0px));background:#000;display:flex;flex-direction:column;gap:10px; }
+.scan-adj-hint { text-align:center;color:rgba(255,255,255,.7);font-size:12px;font-weight:700;font-family:'DM Sans',sans-serif; }
+.scan-filter-row { display:flex;gap:6px;padding:8px 16px;background:#111;overflow-x:auto; }
+.scan-flt-chip {
+  flex:1 0 auto;padding:7px 10px;border-radius:10px;border:1.5px solid rgba(255,255,255,.18);
+  background:rgba(255,255,255,.06);color:rgba(255,255,255,.75);font-size:12px;font-weight:800;
+  cursor:pointer;text-align:center;font-family:'DM Sans',sans-serif;white-space:nowrap;
+}
+.scan-flt-chip.active { border-color:#10b981;background:rgba(16,185,129,.18);color:#34d399; }
+/* Revisar: la hoja siempre visible; si no cabe todo, la pantalla se desliza */
+#scanReview { overflow-y:auto;-webkit-overflow-scrolling:touch; }
+#scanReview > * { flex-shrink:0; }
+#scanReview > .scan-review-img-wrap { flex:1 0 auto;min-height:48vh;min-height:48dvh;height:48dvh; }
 
 /* ── HUD MANEJO ring states ───────────────────────────── */
 #driveHoursWidget { display:none !important; }
@@ -7284,6 +7310,7 @@ if (typeof AbortSignal !== 'undefined' && !AbortSignal.timeout) {
         <div class="scan-frame-corner bl"></div>
         <div class="scan-frame-corner br"></div>
         <div class="scan-laser" id="scanLaser"></div>
+        <canvas id="scanEdgeCanvas"></canvas>
       </div>
       <!-- Count badge -->
       <div id="scanCountBadge" style="position:absolute;top:14px;right:14px;background:rgba(245,158,11,.9);color:#000;font-size:11px;font-weight:900;padding:3px 9px;border-radius:999px;display:none;font-family:'DM Sans',sans-serif">
@@ -7291,9 +7318,7 @@ if (typeof AbortSignal !== 'undefined' && !AbortSignal.timeout) {
       </div>
       <!-- Guide text -->
       <div style="position:absolute;bottom:130px;left:0;right:0;text-align:center;pointer-events:none">
-        <div style="display:inline-block;background:rgba(0,0,0,.55);color:rgba(255,255,255,.85);font-size:12px;font-weight:700;padding:6px 14px;border-radius:999px;font-family:'DM Sans',sans-serif">
-          Centra el documento en el encuadre
-        </div>
+        <div id="scanGuideTxt" style="display:inline-block;background:rgba(0,0,0,.55);color:rgba(255,255,255,.85);font-size:12px;font-weight:700;padding:6px 14px;border-radius:999px;font-family:'DM Sans',sans-serif">Centra el documento en el encuadre</div>
       </div>
       <!-- Camera error panel (hidden by default) -->
       <div id="scanCamError" style="display:none;position:absolute;inset:0;background:rgba(0,0,0,.82);flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center">
@@ -7328,6 +7353,27 @@ if (typeof AbortSignal !== 'undefined' && !AbortSignal.timeout) {
     </div>
   </div>
 
+  <!-- ── AJUSTAR BORDES (estilo CamScanner) ── -->
+  <div id="scanAdjust">
+    <div class="scan-topbar" style="background:rgba(0,0,0,.95)">
+      <button class="scan-top-btn" onclick="scanAdjRetake()" style="font-size:12px;width:auto;padding:0 12px;border-radius:99px">‹ Repetir</button>
+      <div class="scan-topbar-title">Ajustar bordes</div>
+      <button class="scan-top-btn" onclick="scanAdjDone()" style="font-size:12px;width:auto;padding:0 12px;border-radius:99px;background:#10b981">✓ Listo</button>
+    </div>
+    <div id="scanAdjWrap">
+      <canvas id="scanAdjCanvas"></canvas>
+      <div class="scan-adj-h" data-i="0"></div><div class="scan-adj-h" data-i="1"></div>
+      <div class="scan-adj-h" data-i="2"></div><div class="scan-adj-h" data-i="3"></div>
+    </div>
+    <div class="scan-adj-bottom">
+      <div class="scan-adj-hint">Arrastra las esquinas para ajustar el documento</div>
+      <div class="scan-format-row" style="padding:0">
+        <div class="scan-fmt-chip" onclick="scanAdjAuto()">🔍 Detectar</div>
+        <div class="scan-fmt-chip" onclick="scanAdjFull()">⤢ Toda la foto</div>
+      </div>
+    </div>
+  </div>
+
   <!-- ── REVIEW VIEW ── -->
   <div id="scanReview">
     <!-- Top bar -->
@@ -7343,6 +7389,15 @@ if (typeof AbortSignal !== 'undefined' && !AbortSignal.timeout) {
     <!-- Preview image -->
     <div class="scan-review-img-wrap">
       <img id="scanReviewImg" src="" alt="Documento escaneado"/>
+    </div>
+
+    <!-- Filtros de imagen + recorte -->
+    <div class="scan-filter-row" id="scanFilterRow">
+      <div class="scan-flt-chip" data-f="original" onclick="setScanFilter('original')">Original</div>
+      <div class="scan-flt-chip" data-f="enhanced" onclick="setScanFilter('enhanced')">Mejorado</div>
+      <div class="scan-flt-chip" data-f="gray" onclick="setScanFilter('gray')">Gris</div>
+      <div class="scan-flt-chip" data-f="bw" onclick="setScanFilter('bw')">B/N</div>
+      <div class="scan-flt-chip" onclick="reAdjustScanPage()">✂️ Recortar</div>
     </div>
 
     <!-- Metadata -->
@@ -26242,6 +26297,10 @@ function closeOverlay(id) {
 let scanStream = null, scanPages = [], scanActiveIdx = 0;
 let scanFormat = 'PDF', scanFacingMode = 'environment';
 let scanFlashOn = false, scanLocation = null;
+// Estilo CamScanner: por página se guarda la foto completa + esquinas (para
+// volver a recortar), la hoja ya enderezada a color y el filtro elegido.
+// scanPages sigue siendo la imagen final que se envía/guarda.
+let scanRawPages = [], scanSrcPages = [], scanPageFilter = [];
 
 // ── Open / Close ──────────────────────────────────────────────────────────
 async function openScannerSheet() {
@@ -26257,7 +26316,9 @@ async function openScannerSheet() {
 function closeScannerSheet() {
   stopScanCamera();
   closeOverlay('scannerSheet');
+  document.getElementById('scanAdjust').classList.remove('show');
   scanPages = []; scanActiveIdx = 0;
+  scanRawPages = []; scanSrcPages = []; scanPageFilter = [];
   updateScanBadge();
 }
 
@@ -26551,6 +26612,7 @@ async function startScanCamera() {
     vid.srcObject = scanStream;
     await vid.play();
     updateDimOverlay();
+    _startScanDetect();
   } catch(e) {
     let hint = e.message || 'Error desconocido';
     if (e.name === 'NotAllowedError' || e.name === 'PermissionDeniedError') {
@@ -26567,6 +26629,7 @@ async function startScanCamera() {
 }
 
 function stopScanCamera() {
+  _stopScanDetect();
   if (scanStream) { scanStream.getTracks().forEach(t=>t.stop()); scanStream = null; }
 }
 
@@ -26614,37 +26677,387 @@ function captureDocument() {
   document.getElementById('scanViewport').appendChild(flash);
   setTimeout(() => flash.remove(), 500);
 
-  // Draw to canvas and crop to frame area
+  // Foto completa a resolución de la cámara
   const vw = vid.videoWidth, vh = vid.videoHeight;
-  const vp = document.getElementById('scanViewport');
-  const vpW = vp.offsetWidth, vpH = vp.offsetHeight;
-
-  // Frame rect in viewport coords
-  const fx = vpW * 0.08, fy = vpH * 0.18;
-  const fw = vpW * 0.84, fh = vpH * 0.64;
-
-  // Scale to video coords
-  const scaleX = vw / vpW, scaleY = vh / vpH;
-  const cx = fx * scaleX, cy = fy * scaleY;
-  const cw = fw * scaleX, ch = fh * scaleY;
-
   const canvas = document.createElement('canvas');
-  canvas.width = Math.round(cw);
-  canvas.height = Math.round(ch);
-  const ctx = canvas.getContext('2d');
+  canvas.width = vw; canvas.height = vh;
+  canvas.getContext('2d').drawImage(vid, 0, 0, vw, vh);
 
-  // Draw cropped region
-  ctx.drawImage(vid, cx, cy, cw, ch, 0, 0, canvas.width, canvas.height);
+  // Esquinas: detección sobre la foto, si no la de la vista en vivo, si no el encuadre guía
+  const live = (_scanLive.quad && Date.now() - _scanLive.ts < 900) ? _scanLive.quad.map(p => ({ x:p.x, y:p.y })) : null;
+  const quad = detectDocQuad(canvas, vw, vh) || live || _scanGuideQuad(vw, vh);
 
-  // Apply document enhancement (grayscale + contrast)
-  enhanceDocumentImage(ctx, canvas.width, canvas.height);
+  stopScanCamera();
+  openScanAdjust(canvas, quad, null);
+}
 
-  const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
-  scanPages.push(dataUrl);
-  scanActiveIdx = scanPages.length - 1;
+// ═══ Detección de bordes en vivo ═══════════════════════════════════════════
+const _scanLive = { timer: null, quad: null, ts: 0, miss: 0, detected: false };
+
+// Encuadre guía (8% lados, 18% arriba/abajo de la vista) en coordenadas del video
+function _scanGuideQuad(vw, vh) {
+  const vp = document.getElementById('scanViewport');
+  const W = vp.offsetWidth || vw, H = vp.offsetHeight || vh;
+  const sc = Math.max(W / vw, H / vh), ox = (W - vw * sc) / 2, oy = (H - vh * sc) / 2;
+  const toV = (x, y) => ({ x: Math.min(vw, Math.max(0, (x - ox) / sc)), y: Math.min(vh, Math.max(0, (y - oy) / sc)) });
+  return [toV(W * .08, H * .18), toV(W * .92, H * .18), toV(W * .92, H * .82), toV(W * .08, H * .82)];
+}
+
+function _startScanDetect() {
+  _stopScanDetect();
+  _scanLive.timer = setInterval(_scanDetectTick, 220);
+}
+function _stopScanDetect() {
+  if (_scanLive.timer) { clearInterval(_scanLive.timer); _scanLive.timer = null; }
+  _scanLive.quad = null; _scanLive.miss = 0;
+  _setScanDetected(false);
+  const c = document.getElementById('scanEdgeCanvas');
+  if (c) c.getContext('2d').clearRect(0, 0, c.width, c.height);
+}
+function _setScanDetected(on) {
+  if (_scanLive.detected === on) return;
+  _scanLive.detected = on;
+  const vp = document.getElementById('scanViewport');
+  if (vp) vp.classList.toggle('scan-detected', on);
+  const g = document.getElementById('scanGuideTxt');
+  if (g) g.textContent = on ? 'Documento detectado' : 'Centra el documento en el encuadre';
+}
+function _scanDetectTick() {
+  const vid = document.getElementById('scanVideo');
+  if (!vid || !vid.videoWidth || document.getElementById('scanCameraView').style.display === 'none') return;
+  const vw = vid.videoWidth, vh = vid.videoHeight;
+  let q = null;
+  try { q = detectDocQuad(vid, vw, vh); } catch (e) { q = null; }
+  if (q) {
+    // Suavizado para que el marco no tiemble
+    if (_scanLive.quad) q = q.map((p, i) => ({ x: _scanLive.quad[i].x * .5 + p.x * .5, y: _scanLive.quad[i].y * .5 + p.y * .5 }));
+    _scanLive.quad = q; _scanLive.ts = Date.now(); _scanLive.miss = 0;
+  } else if (++_scanLive.miss > 2) {
+    _scanLive.quad = null;
+  }
+  _setScanDetected(!!_scanLive.quad);
+  _drawScanEdge(vw, vh);
+}
+function _drawScanEdge(vw, vh) {
+  const c = document.getElementById('scanEdgeCanvas');
+  if (!c) return;
+  const W = c.offsetWidth, H = c.offsetHeight, dpr = window.devicePixelRatio || 1;
+  if (c.width !== Math.round(W * dpr) || c.height !== Math.round(H * dpr)) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); }
+  const x = c.getContext('2d');
+  x.setTransform(dpr, 0, 0, dpr, 0, 0);
+  x.clearRect(0, 0, W, H);
+  const q = _scanLive.quad; if (!q) return;
+  const sc = Math.max(W / vw, H / vh), ox = (W - vw * sc) / 2, oy = (H - vh * sc) / 2;
+  const P = q.map(p => [p.x * sc + ox, p.y * sc + oy]);
+  x.beginPath(); P.forEach((p, i) => i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1])); x.closePath();
+  x.fillStyle = 'rgba(16,185,129,.18)'; x.fill();
+  x.lineWidth = 3; x.strokeStyle = '#10b981'; x.lineJoin = 'round'; x.stroke();
+  x.fillStyle = '#10b981';
+  P.forEach(p => { x.beginPath(); x.arc(p[0], p[1], 6, 0, Math.PI * 2); x.fill(); });
+}
+
+// Busca la hoja (zona clara más grande) y devuelve sus 4 esquinas
+// [arriba-izq, arriba-der, abajo-der, abajo-izq] en coordenadas de la imagen.
+const _scanDetC = document.createElement('canvas');
+const _scanDetX = _scanDetC.getContext('2d', { willReadFrequently: true });
+function _scanBoxBlur(a, w, h, r) {
+  const t = new Float32Array(a.length), o = new Float32Array(a.length), d = 2 * r + 1;
+  for (let y = 0; y < h; y++) {
+    let acc = 0; const row = y * w;
+    for (let k = -r; k <= r; k++) acc += a[row + Math.min(w - 1, Math.max(0, k))];
+    for (let x = 0; x < w; x++) {
+      t[row + x] = acc / d;
+      acc += a[row + Math.min(w - 1, x + r + 1)] - a[row + Math.max(0, x - r)];
+    }
+  }
+  for (let x = 0; x < w; x++) {
+    let acc = 0;
+    for (let k = -r; k <= r; k++) acc += t[Math.min(h - 1, Math.max(0, k)) * w + x];
+    for (let y = 0; y < h; y++) {
+      o[y * w + x] = acc / d;
+      acc += t[Math.min(h - 1, y + r + 1) * w + x] - t[Math.max(0, y - r) * w + x];
+    }
+  }
+  return o;
+}
+function detectDocQuad(src, sw, sh) {
+  if (!sw || !sh) return null;
+  const k = 180 / Math.max(sw, sh);
+  const w = Math.max(16, Math.round(sw * k)), h = Math.max(16, Math.round(sh * k)), n = w * h;
+  _scanDetC.width = w; _scanDetC.height = h;
+  _scanDetX.drawImage(src, 0, 0, sw, sh, 0, 0, w, h);
+  const px = _scanDetX.getImageData(0, 0, w, h).data;
+  let g = new Float32Array(n);
+  for (let i = 0, j = 0; i < n; i++, j += 4) g[i] = px[j] * .299 + px[j + 1] * .587 + px[j + 2] * .114;
+  g = _scanBoxBlur(g, w, h, 1);
+  // Umbral de Otsu: separa hoja clara del fondo
+  const hist = new Float64Array(256);
+  let sum = 0;
+  for (let i = 0; i < n; i++) { const v = Math.min(255, g[i] | 0); hist[v]++; sum += v; }
+  let sB = 0, wB = 0, best = 0, thr = 128;
+  for (let t = 0; t < 256; t++) {
+    wB += hist[t]; if (!wB) continue;
+    const wF = n - wB; if (!wF) break;
+    sB += t * hist[t];
+    const mB = sB / wB, mF = (sum - sB) / wF, v = wB * wF * (mB - mF) * (mB - mF);
+    if (v > best) { best = v; thr = t; }
+  }
+  // Componente clara más grande
+  const lab = new Int32Array(n), stack = new Int32Array(n);
+  let id = 0, bestId = 0, bestA = 0, inSum = 0;
+  for (let i = 0; i < n; i++) {
+    if (lab[i] || g[i] <= thr) continue;
+    id++; let sp = 0, area = 0, gs = 0; stack[sp++] = i; lab[i] = id;
+    while (sp) {
+      const c = stack[--sp]; area++; gs += g[c];
+      const x = c % w, y = (c / w) | 0;
+      if (x > 0     && !lab[c - 1] && g[c - 1] > thr) { lab[c - 1] = id; stack[sp++] = c - 1; }
+      if (x < w - 1 && !lab[c + 1] && g[c + 1] > thr) { lab[c + 1] = id; stack[sp++] = c + 1; }
+      if (y > 0     && !lab[c - w] && g[c - w] > thr) { lab[c - w] = id; stack[sp++] = c - w; }
+      if (y < h - 1 && !lab[c + w] && g[c + w] > thr) { lab[c + w] = id; stack[sp++] = c + w; }
+    }
+    if (area > bestA) { bestA = area; bestId = id; inSum = gs; }
+  }
+  if (bestA < n * 0.1) return null;
+  // Esquinas extremas
+  let tl, tr, br, bl, sTl = Infinity, sTr = -Infinity, sBr = -Infinity, sBl = -Infinity;
+  for (let i = 0; i < n; i++) {
+    if (lab[i] !== bestId) continue;
+    const x = i % w, y = (i / w) | 0;
+    if (x + y < sTl) { sTl = x + y; tl = [x, y]; }
+    if (x - y > sTr) { sTr = x - y; tr = [x, y]; }
+    if (x + y > sBr) { sBr = x + y; br = [x, y]; }
+    if (y - x > sBl) { sBl = y - x; bl = [x, y]; }
+  }
+  const Q = [tl, tr, br, bl];
+  let qa = 0;
+  for (let i = 0; i < 4; i++) { const a = Q[i], b = Q[(i + 1) % 4]; qa += a[0] * b[1] - b[0] * a[1]; }
+  qa = Math.abs(qa) / 2;
+  // Debe parecer una hoja: tamaño razonable, forma de cuadrilátero y más clara que el fondo
+  if (qa < n * 0.1 || qa > n * 0.96) return null;
+  const fill = bestA / qa;
+  if (fill < 0.82 || fill > 1.15) return null;
+  const outMean = (g.reduce((a, b) => a + b, 0) - inSum) / Math.max(1, n - bestA);
+  if (inSum / bestA - outMean < 25) return null;
+  for (let i = 0; i < 4; i++) {
+    const a = Q[i], b = Q[(i + 1) % 4], c = Q[(i + 2) % 4];
+    if ((b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]) <= 0) return null;
+  }
+  return Q.map(p => ({ x: Math.min(sw, Math.max(0, (p[0] + .5) / k)), y: Math.min(sh, Math.max(0, (p[1] + .5) / k)) }));
+}
+
+// ═══ Ajustar bordes a mano ═════════════════════════════════════════════════
+const _scanAdj = { img: null, quad: null, idx: null, fit: null, drag: -1, bound: false };
+
+function openScanAdjust(imgCanvas, quad, idx) {
+  _scanAdj.img = imgCanvas; _scanAdj.quad = quad.map(p => ({ x: p.x, y: p.y })); _scanAdj.idx = idx;
+  document.getElementById('scanCameraView').style.display = 'none';
+  document.getElementById('scanReview').classList.remove('show');
+  document.getElementById('scanAdjust').classList.add('show');
+  if (!_scanAdj.bound) {
+    _scanAdj.bound = true;
+    const wrap = document.getElementById('scanAdjWrap');
+    wrap.querySelectorAll('.scan-adj-h').forEach(h => {
+      h.addEventListener('pointerdown', e => {
+        e.preventDefault(); _scanAdj.drag = +h.dataset.i;
+        try { h.setPointerCapture(e.pointerId); } catch (_) {}
+      });
+      h.addEventListener('pointermove', e => {
+        if (_scanAdj.drag !== +h.dataset.i || !_scanAdj.fit) return;
+        const r = wrap.getBoundingClientRect(), f = _scanAdj.fit;
+        const x = (e.clientX - r.left - f.ox) / f.s, y = (e.clientY - r.top - f.oy) / f.s;
+        _scanAdj.quad[_scanAdj.drag] = { x: Math.min(_scanAdj.img.width, Math.max(0, x)), y: Math.min(_scanAdj.img.height, Math.max(0, y)) };
+        _drawScanAdjust();
+      });
+      const end = () => { _scanAdj.drag = -1; };
+      h.addEventListener('pointerup', end); h.addEventListener('pointercancel', end);
+    });
+    window.addEventListener('resize', () => { if (document.getElementById('scanAdjust').classList.contains('show')) _layoutScanAdjust(); });
+  }
+  requestAnimationFrame(_layoutScanAdjust);
+}
+function _layoutScanAdjust() {
+  const wrap = document.getElementById('scanAdjWrap'), c = document.getElementById('scanAdjCanvas');
+  const W = wrap.clientWidth, H = wrap.clientHeight, pad = 22, img = _scanAdj.img;
+  if (!img || !W || !H) return;
+  const s = Math.min((W - pad * 2) / img.width, (H - pad * 2) / img.height);
+  _scanAdj.fit = { s, ox: (W - img.width * s) / 2, oy: (H - img.height * s) / 2, W, H };
+  const dpr = window.devicePixelRatio || 1;
+  c.width = Math.round(W * dpr); c.height = Math.round(H * dpr);
+  _drawScanAdjust();
+}
+function _drawScanAdjust() {
+  const c = document.getElementById('scanAdjCanvas'), f = _scanAdj.fit, img = _scanAdj.img;
+  if (!f || !img) return;
+  const x = c.getContext('2d'), dpr = window.devicePixelRatio || 1;
+  x.setTransform(dpr, 0, 0, dpr, 0, 0);
+  x.clearRect(0, 0, f.W, f.H);
+  x.drawImage(img, f.ox, f.oy, img.width * f.s, img.height * f.s);
+  const P = _scanAdj.quad.map(p => [p.x * f.s + f.ox, p.y * f.s + f.oy]);
+  // Oscurecer lo que queda fuera de la hoja
+  x.beginPath(); x.rect(f.ox, f.oy, img.width * f.s, img.height * f.s);
+  P.forEach((p, i) => i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1])); x.closePath();
+  x.fillStyle = 'rgba(0,0,0,.55)'; x.fill('evenodd');
+  x.beginPath(); P.forEach((p, i) => i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1])); x.closePath();
+  x.lineWidth = 2.5; x.strokeStyle = '#10b981'; x.stroke();
+  document.querySelectorAll('#scanAdjWrap .scan-adj-h').forEach((h, i) => { h.style.left = P[i][0] + 'px'; h.style.top = P[i][1] + 'px'; });
+}
+function scanAdjAuto() {
+  const q = detectDocQuad(_scanAdj.img, _scanAdj.img.width, _scanAdj.img.height);
+  if (!q) { showToast('warn', '🔍', 'No se encontró el documento', 'Ajusta las esquinas a mano', 2500); return; }
+  _scanAdj.quad = q; _drawScanAdjust();
+}
+function scanAdjFull() {
+  const w = _scanAdj.img.width, h = _scanAdj.img.height;
+  _scanAdj.quad = [{ x: 0, y: 0 }, { x: w, y: 0 }, { x: w, y: h }, { x: 0, y: h }];
+  _drawScanAdjust();
+}
+function scanAdjRetake() {
+  document.getElementById('scanAdjust').classList.remove('show');
+  if (_scanAdj.idx !== null) { showScanReview(); return; }
+  document.getElementById('scanCameraView').style.display = 'flex';
+  startScanCamera();
+}
+async function scanAdjDone() {
+  const img = _scanAdj.img, quad = _scanAdj.quad, idx = _scanAdj.idx;
+  if (!img) return;
+  const warped = warpScanQuad(img, quad);
+  const srcUrl = warped.toDataURL('image/jpeg', 0.92);
+  if (idx === null) {
+    const filter = 'enhanced';
+    scanRawPages.push({ url: img.toDataURL('image/jpeg', 0.9), quad: quad.map(p => ({ x: p.x, y: p.y })) });
+    scanSrcPages.push(srcUrl);
+    scanPageFilter.push(filter);
+    scanPages.push(applyScanFilter(warped, filter));
+    scanActiveIdx = scanPages.length - 1;
+    showToast('info','📄','Página capturada', scanPages.length + ' página(s) en total', 2000);
+  } else {
+    scanRawPages[idx].quad = quad.map(p => ({ x: p.x, y: p.y }));
+    scanSrcPages[idx] = srcUrl;
+    scanPages[idx] = applyScanFilter(warped, scanPageFilter[idx] || 'enhanced');
+    scanActiveIdx = idx;
+  }
   updateScanBadge();
   updateGalleryThumb();
-  showToast('info','📄','Página capturada', scanPages.length + ' página(s) en total', 2000);
+  document.getElementById('scanAdjust').classList.remove('show');
+  showScanReview(scanActiveIdx);
+}
+async function reAdjustScanPage() {
+  const raw = scanRawPages[scanActiveIdx];
+  if (!raw) return;
+  const im = await _scanLoadImg(raw.url);
+  const c = document.createElement('canvas');
+  c.width = im.naturalWidth; c.height = im.naturalHeight;
+  c.getContext('2d').drawImage(im, 0, 0);
+  openScanAdjust(c, raw.quad, scanActiveIdx);
+}
+function _scanLoadImg(url) {
+  return new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = url; });
+}
+
+// ═══ Enderezar la hoja (corrección de perspectiva) ═════════════════════════
+function _scanHomography(from, to) {
+  const A = [];
+  for (let i = 0; i < 4; i++) {
+    const { x, y } = from[i], { x: u, y: v } = to[i];
+    A.push([x, y, 1, 0, 0, 0, -u * x, -u * y, u]);
+    A.push([0, 0, 0, x, y, 1, -v * x, -v * y, v]);
+  }
+  for (let c = 0; c < 8; c++) {
+    let piv = c;
+    for (let r = c + 1; r < 8; r++) if (Math.abs(A[r][c]) > Math.abs(A[piv][c])) piv = r;
+    [A[c], A[piv]] = [A[piv], A[c]];
+    for (let r = 0; r < 8; r++) {
+      if (r === c || !A[c][c]) continue;
+      const f = A[r][c] / A[c][c];
+      for (let k = c; k < 9; k++) A[r][k] -= f * A[c][k];
+    }
+  }
+  return A.map((row, i) => row[8] / row[i]);
+}
+function warpScanQuad(src, q) {
+  const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  let W = Math.max(dist(q[0], q[1]), dist(q[3], q[2])), H = Math.max(dist(q[0], q[3]), dist(q[1], q[2]));
+  const k = Math.min(1.25, 2200 / Math.max(W, H, 1));
+  W = Math.max(1, Math.round(W * k)); H = Math.max(1, Math.round(H * k));
+  const h = _scanHomography([{ x: 0, y: 0 }, { x: W, y: 0 }, { x: W, y: H }, { x: 0, y: H }], q);
+  const sw = src.width, sh = src.height;
+  const sd = src.getContext('2d').getImageData(0, 0, sw, sh).data;
+  const out = document.createElement('canvas'); out.width = W; out.height = H;
+  const ox = out.getContext('2d'), od = ox.createImageData(W, H), o = od.data;
+  for (let y = 0; y < H; y++) {
+    const Y = y + .5;
+    for (let x = 0; x < W; x++) {
+      const X = x + .5, den = h[6] * X + h[7] * Y + 1;
+      let u = (h[0] * X + h[1] * Y + h[2]) / den - .5, v = (h[3] * X + h[4] * Y + h[5]) / den - .5;
+      u = Math.min(sw - 1.001, Math.max(0, u)); v = Math.min(sh - 1.001, Math.max(0, v));
+      const x0 = u | 0, y0 = v | 0, fx = u - x0, fy = v - y0;
+      const i00 = (y0 * sw + x0) * 4, i10 = i00 + 4, i01 = i00 + sw * 4, i11 = i01 + 4, j = (y * W + x) * 4;
+      for (let c = 0; c < 3; c++) {
+        const a = sd[i00 + c] + (sd[i10 + c] - sd[i00 + c]) * fx, b = sd[i01 + c] + (sd[i11 + c] - sd[i01 + c]) * fx;
+        o[j + c] = a + (b - a) * fy;
+      }
+      o[j + 3] = 255;
+    }
+  }
+  ox.putImageData(od, 0, 0);
+  return out;
+}
+
+// ═══ Filtros: Original · Mejorado · Gris · B/N ═════════════════════════════
+function applyScanFilter(canvas, mode) {
+  if (mode === 'original') return canvas.toDataURL('image/jpeg', 0.9);
+  const w = canvas.width, h = canvas.height;
+  const out = document.createElement('canvas'); out.width = w; out.height = h;
+  const x = out.getContext('2d'); x.drawImage(canvas, 0, 0);
+  const id = x.getImageData(0, 0, w, h), d = id.data;
+  // Fondo del papel: máximo por bloques + suavizado (quita sombras y lo deja blanco)
+  const B = 12, bw = Math.ceil(w / B), bh = Math.ceil(h / B);
+  let bg = new Float32Array(bw * bh);
+  for (let y = 0; y < h; y++) for (let xx = 0; xx < w; xx++) {
+    const j = (y * w + xx) * 4, l = d[j] * .299 + d[j + 1] * .587 + d[j + 2] * .114, b = ((y / B) | 0) * bw + ((xx / B) | 0);
+    if (l > bg[b]) bg[b] = l;
+  }
+  bg = _scanBoxBlur(bg, bw, bh, 2);
+  const gam = new Uint8ClampedArray(256);
+  for (let i = 0; i < 256; i++) gam[i] = 255 * Math.pow(i / 255, 1.35);
+  for (let y = 0; y < h; y++) {
+    const gy = Math.min(bh - 1.001, Math.max(0, (y + .5) / B - .5)), y0 = gy | 0, fy = gy - y0;
+    for (let xx = 0; xx < w; xx++) {
+      const gx = Math.min(bw - 1.001, Math.max(0, (xx + .5) / B - .5)), x0 = gx | 0, fx = gx - x0;
+      const a = bg[y0 * bw + x0] + (bg[y0 * bw + x0 + 1] - bg[y0 * bw + x0]) * fx;
+      const b = bg[(y0 + 1) * bw + x0] + (bg[(y0 + 1) * bw + x0 + 1] - bg[(y0 + 1) * bw + x0]) * fx;
+      const f = 255 / (Math.max(40, a + (b - a) * fy) * 0.93);
+      const j = (y * w + xx) * 4;
+      let r = gam[Math.min(255, d[j] * f | 0)], g = gam[Math.min(255, d[j + 1] * f | 0)], bl = gam[Math.min(255, d[j + 2] * f | 0)];
+      if (mode !== 'enhanced') {
+        let l = r * .299 + g * .587 + bl * .114;
+        if (mode === 'bw') l = l < 120 ? 0 : l > 185 ? 255 : (l - 120) * 255 / 65;
+        r = g = bl = l;
+      }
+      d[j] = r; d[j + 1] = g; d[j + 2] = bl;
+    }
+  }
+  x.putImageData(id, 0, 0);
+  return out.toDataURL('image/jpeg', 0.9);
+}
+async function setScanFilter(mode) {
+  const i = scanActiveIdx;
+  if (!scanSrcPages[i] || scanPageFilter[i] === mode) return;
+  scanPageFilter[i] = mode;
+  _syncScanFilterChips();
+  const im = await _scanLoadImg(scanSrcPages[i]);
+  const c = document.createElement('canvas');
+  c.width = im.naturalWidth; c.height = im.naturalHeight;
+  c.getContext('2d').drawImage(im, 0, 0);
+  scanPages[i] = applyScanFilter(c, mode);
+  renderThumbStrip();
+  showScanPage(i);
+  updateGalleryThumb();
+}
+function _syncScanFilterChips() {
+  const f = scanPageFilter[scanActiveIdx];
+  document.querySelectorAll('#scanFilterRow .scan-flt-chip[data-f]').forEach(el => el.classList.toggle('active', el.dataset.f === f));
 }
 
 function enhanceDocumentImage(ctx, w, h) {
@@ -26681,13 +27094,16 @@ function updateGalleryThumb() {
 }
 
 // ── Review ────────────────────────────────────────────────────────────────
-function showScanReview() {
+function showScanReview(startIdx) {
   if (scanPages.length === 0) { showToast('warn','📄','Sin páginas','Toma al menos una foto primero',2500); return; }
   stopScanCamera();
   document.getElementById('scanCameraView').style.display = 'none';
+  document.getElementById('scanAdjust').classList.remove('show');
   document.getElementById('scanReview').classList.add('show');
+  const i = (typeof startIdx === 'number' && startIdx >= 0 && startIdx < scanPages.length) ? startIdx : 0;
+  scanActiveIdx = i;
   renderThumbStrip();
-  showScanPage(0);
+  showScanPage(i);
 }
 
 function backToCamera() {
@@ -26706,6 +27122,7 @@ function showScanPage(idx) {
   document.querySelectorAll('.scan-thumb-item').forEach((el,i) => {
     el.classList.toggle('active', i === idx);
   });
+  _syncScanFilterChips();
 }
 
 function renderThumbStrip() {
@@ -26719,6 +27136,7 @@ function renderThumbStrip() {
 
 function deleteScanPage(idx) {
   scanPages.splice(idx, 1);
+  scanRawPages.splice(idx, 1); scanSrcPages.splice(idx, 1); scanPageFilter.splice(idx, 1);
   if (scanPages.length === 0) { backToCamera(); updateScanBadge(); updateGalleryThumb(); return; }
   scanActiveIdx = Math.min(scanActiveIdx, scanPages.length - 1);
   renderThumbStrip();
@@ -26804,9 +27222,16 @@ async function buildPDF() {
     pdf.setFontSize(7); pdf.setFont('helvetica','normal');
     pdf.text('Camion: ' + truck + '   Fecha: ' + date + '   Ubicacion: ' + loc, 10, 19);
 
-    // Document image — fill usable area
+    // Document image — fill usable area keeping the page proportions
     const imgH = H - 30;
-    pdf.addImage(scanPages[i], 'JPEG', 5, 24, W - 10, imgH - 8, '', 'MEDIUM');
+    const boxW = W - 10, boxH = imgH - 8;
+    let dw = boxW, dh = boxH;
+    try {
+      const pr = pdf.getImageProperties(scanPages[i]);
+      const r = Math.min(boxW / pr.width, boxH / pr.height);
+      dw = pr.width * r; dh = pr.height * r;
+    } catch (e) {}
+    pdf.addImage(scanPages[i], 'JPEG', 5 + (boxW - dw) / 2, 24 + (boxH - dh) / 2, dw, dh, '', 'MEDIUM');
 
     // Page number
     pdf.setTextColor(120,120,120);
@@ -33210,6 +33635,9 @@ body:not(.dark) .card, body:not(.dark) .tool-inline-card, body:not(.dark) .sett-
     'En iPhone la búsqueda solo funciona en la app instalada (recompilada), no en Safari.':'On iPhone, search only works in the installed app (rebuilt), not in Safari.',
     // Escanear documento
     '📄 Escanear Documento':'📄 Scan Document','Centra el documento en el encuadre':'Center the document in the frame',
+    'Documento detectado':'Document detected','Ajustar bordes':'Adjust edges','‹ Repetir':'‹ Retake','✓ Listo':'✓ Done',
+    'Arrastra las esquinas para ajustar el documento':'Drag the corners to fit the document',
+    '🔍 Detectar':'🔍 Detect','⤢ Toda la foto':'⤢ Whole photo','Mejorado':'Enhanced','Gris':'Gray','B/N':'B/W','✂️ Recortar':'✂️ Crop',
     'Ve a Ajustes del navegador → Permisos → Cámara y permite el acceso.':'Go to browser Settings → Permissions → Camera and allow access.',
     '🔄 Reintentar':'🔄 Retry','Cámara':'Camera','‹ Cámara':'‹ Camera','Revisar y Enviar':'Review & Send','+ Página':'+ Page',
     'Número de Camión':'Truck Number','Fecha':'Date','Ubicación GPS':'GPS Location','Obteniendo...':'Getting...','Tipo de documento':'Document type',
@@ -33885,7 +34313,7 @@ body:not(.dark) #page-settings div[style*="color:var(--accent)"] { color:#047857
     'ELD Conectado':'ELD Connected','Error de Conexión':'Connection Error','Verifica que el dispositivo ELD está encendido':'Make sure the ELD device is on',
     'ELD Desconectado':'ELD Disconnected','Volviendo a modo GPS':'Back to GPS mode',
     'Cámara no disponible':'Camera not available','Flash no disponible':'Flash not available','Cámara no lista':'Camera not ready',
-    'Página capturada':'Page captured','Sin páginas':'No pages','Toma al menos una foto primero':'Take at least one photo first',
+    'Página capturada':'Page captured','No se encontró el documento':'Document not found','Ajusta las esquinas a mano':'Adjust the corners by hand','Sin páginas':'No pages','Toma al menos una foto primero':'Take at least one photo first',
     'jsPDF no cargado':'jsPDF not loaded','Recarga la página':'Reload the page','Descargando JPGs':'Downloading JPGs',
     'Guardado':'Saved','Documento guardado en Descargas':'Document saved to Downloads',
     'WhatsApp abierto':'WhatsApp opened','Adjunta el archivo manualmente si es necesario':'Attach the file manually if needed',
