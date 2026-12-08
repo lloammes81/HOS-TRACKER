@@ -12119,7 +12119,7 @@ let fsAlertTimeout = null;
 
 function showFullscreenAlert(type, emoji, title, sub, distText, autoDismissMs) {
   // type: 'police' | 'danger' | 'warning'
-  window._fsViol10 = false;
+  window._fsViolKey = null;
   const overlay = document.getElementById('fullscreenAlertOverlay');
   overlay.className = '';
   overlay.classList.add('show', type === 'police' ? 'police' : type === 'danger' ? 'danger-alert' : 'warning-alert');
@@ -12149,9 +12149,10 @@ function showFullscreenAlert(type, emoji, title, sub, distText, autoDismissMs) {
 }
 
 function dismissFullscreenAlert() {
-  if (window._fsViol10) {
-    window._fsViol10 = false;
-    try { localStorage.setItem('hos_viol10_ack', '1'); } catch(e){}
+  // Aviso de violación aceptado (ENTENDIDO): no volver a mostrarlo nunca.
+  if (window._fsViolKey) {
+    try { localStorage.setItem(window._fsViolKey, '1'); } catch(e){}
+    window._fsViolKey = null;
   }
   fsAlertActive = false;
   if (fsAlertTimeout) { clearTimeout(fsAlertTimeout); fsAlertTimeout = null; }
@@ -17917,7 +17918,7 @@ function fmStartTracking() {
         if (typeof saveHOSStateForSW === 'function') saveHOSStateForSW(driveLeft, null);
       }
       // ── 🚨 TIEMPO VENCIDO — multas DOT ─────────────────────────────────
-      if (driveLeft <= 0 && !_hosWarnExpiredFired) {
+      if (driveLeft <= 0 && !_hosWarnExpiredFired && localStorage.getItem('hos_viol_exp_ack') !== '1') {
         _hosWarnExpiredFired = true;
         const titleExp = lang==='es' ? '🚨 ¡HORAS DE MANEJO VENCIDAS!' : '🚨 DRIVING HOURS EXPIRED!';
         const msgExp   = lang==='es'
@@ -17930,6 +17931,7 @@ function fmStartTracking() {
           showFullscreenAlert('danger', '🚨', titleExp,
             lang==='es' ? 'Multa: hasta $16,000 · Out of Service · DAC Report' : 'Fine: up to $16,000 · Out of Service · DAC Report',
             '', 0);
+          window._fsViolKey = 'hos_viol_exp_ack'; // al tocar ENTENDIDO no vuelve a salir
         }
         if (window.scheduleLocalHOSAlert) {
           window.scheduleLocalHOSAlert(800, titleExp, msgExp, 7013).catch(() => {});
@@ -19972,8 +19974,9 @@ function _updateViolationCard() {
     // ── Detectar movimiento durante el descanso (VIOLACIÓN) ──
     if (_isMovingNow && restLeftH > 0) {
       _restViolMs += 1000; // se llama cada 1s
-      if (!_restViolNotified) {
+      if (!_restViolNotified && localStorage.getItem('hos_viol_rest_ack') !== '1') {
         _restViolNotified = true;
+        try { localStorage.setItem('hos_viol_rest_ack', '1'); } catch(e){} // solo una vez
         if (typeof showToast === 'function') {
           showToast('danger', '🚨', 'HOS VIOLATION — DRIVING IN REST PERIOD',
             'Federal fine up to $16,000. Every minute driven during rest is added to your violation record.', 15000);
@@ -20079,8 +20082,9 @@ function _updateViolationCard() {
     // Violación si el conductor se mueve durante el descanso
     if (_isMovingNow && restLeftH > 0) {
       _restViolMs += 1000;
-      if (!_restViolNotified) {
+      if (!_restViolNotified && localStorage.getItem('hos_viol_rest_ack') !== '1') {
         _restViolNotified = true;
+        try { localStorage.setItem('hos_viol_rest_ack', '1'); } catch(e){} // solo una vez
         if (typeof showToast === 'function') {
           showToast('danger', '🚨', 'HOS VIOLATION — DRIVING DURING REST',
             'You must complete your 10H mandatory rest before driving again.', 15000);
@@ -31203,7 +31207,7 @@ body.dark #histList .hist-card.hist-sel {
       if (typeof showFullscreenAlert === 'function')
         showFullscreenAlert('danger', '🚨', t,
           es ? 'Multa: hasta $16,000 · Out of Service · DAC Report' : 'Fine: up to $16,000 · Out of Service · DAC Report', '', 0);
-      window._fsViol10 = true; // al tocar ENTENDIDO se guarda el aceptado
+      window._fsViolKey = 'hos_viol10_ack'; // al tocar ENTENDIDO se guarda el aceptado
     } catch(e){}
     try { window.scheduleLocalHOSAlert?.(500, t, b, 7018)?.catch?.(() => {}); } catch(e){}
   }
@@ -31859,8 +31863,9 @@ function _interruptRest() {
   if (_restCountdownInt) { clearInterval(_restCountdownInt); _restCountdownInt = null; }
   _restCountdownStart = null;
   _restAccruedMs = 0;
-  // Show violation toast
-  if (typeof showToast === 'function') {
+  // Show violation toast (solo una vez)
+  if (typeof showToast === 'function' && localStorage.getItem('hos_viol_interrupt_ack') !== '1') {
+    try { localStorage.setItem('hos_viol_interrupt_ack', '1'); } catch(e){}
     showToast('danger', '🚨', 'REST PERIOD INTERRUPTED',
       'Vehicle moved before completing 10H rest. Stopped time will count as ON SHIFT, not rest.',
       10000);
