@@ -7428,6 +7428,13 @@ if (typeof AbortSignal !== 'undefined' && !AbortSignal.timeout) {
         <span id="scanGalleryIcon">📋</span>
       </div>
 
+      <!-- Cargar foto o documento (galería / archivos) -->
+      <button class="scan-mode-btn" onclick="document.getElementById('scanImportInput').click()">
+        <span style="font-size:22px">🖼️</span>
+        <span>Cargar</span>
+      </button>
+      <input type="file" id="scanImportInput" accept="image/*,application/pdf" multiple style="display:none" onchange="scanImportFiles(this.files); this.value='';">
+
       <!-- Capture button -->
       <button class="scan-capture-btn" onclick="captureDocument()" id="scanCaptureBtn">
         <div class="scan-capture-inner"></div>
@@ -27138,8 +27145,95 @@ async function scanAdjDone() {
   updateScanBadge();
   updateGalleryThumb();
   document.getElementById('scanAdjust').classList.remove('show');
+  if (idx === null && _scanImportQueue.length) { _scanImportNext(); return; }
   if (idx === null) { _askScanMore(); return; }
   showScanReview(scanActiveIdx);
+}
+
+// ═══ Cargar fotos o documentos (galería / Archivos) ═════════════════════════
+let _scanImportQueue = [];
+function _scanLoadImage(file) {
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(file), im = new Image();
+    im.onload = () => {
+      const k = Math.min(1, 3000 / Math.max(im.naturalWidth, im.naturalHeight));
+      const c = document.createElement('canvas');
+      c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k);
+      c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url); res(c);
+    };
+    im.onerror = () => { URL.revokeObjectURL(url); rej(new Error('img')); };
+    im.src = url;
+  });
+}
+let _pdfjsP = null;
+function _loadPdfJs() {
+  if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+  if (_pdfjsP) return _pdfjsP;
+  const base = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+  _pdfjsP = new Promise((res, rej) => {
+    const sc = document.createElement('script');
+    sc.src = base + 'pdf.min.js';
+    sc.onload = () => {
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc = base + 'pdf.worker.min.js';
+      res(window.pdfjsLib);
+    };
+    sc.onerror = () => { _pdfjsP = null; rej(new Error('pdfjs')); };
+    document.head.appendChild(sc);
+  });
+  return _pdfjsP;
+}
+async function _scanPdfPages(file) {
+  const lib = await _loadPdfJs();
+  const doc = await lib.getDocument({ data: await file.arrayBuffer() }).promise;
+  const out = [];
+  for (let n = 1; n <= Math.min(doc.numPages, 30); n++) {
+    const pg = await doc.getPage(n), v1 = pg.getViewport({ scale: 1 });
+    const vp = pg.getViewport({ scale: Math.min(3, 1800 / v1.width) });
+    const c = document.createElement('canvas');
+    c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+    const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+    await pg.render({ canvasContext: x, viewport: vp }).promise;
+    out.push(c);
+  }
+  return out;
+}
+async function scanImportFiles(files) {
+  files = Array.from(files || []);
+  if (!files.length) return;
+  showToast('info', '📥', 'Cargando…', files.length > 1 ? files.length + ' archivos' : (files[0].name || ''), 2500);
+  const imgs = [];
+  for (const f of files) {
+    try {
+      if (f.type === 'application/pdf' || /\.pdf$/i.test(f.name || '')) {
+        // PDF: cada página entra tal cual (ya es un documento digital)
+        const pages = await _scanPdfPages(f);
+        for (const c of pages) {
+          const quad = [{ x: 0, y: 0 }, { x: c.width, y: 0 }, { x: c.width, y: c.height }, { x: 0, y: c.height }];
+          scanRawPages.push({ url: c.toDataURL('image/jpeg', 0.9), quad });
+          const src = c.toDataURL('image/jpeg', 0.92);
+          scanSrcPages.push(src); scanPageFilter.push('original'); scanPages.push(src);
+        }
+      } else {
+        imgs.push(await _scanLoadImage(f));
+      }
+    } catch (e) {
+      showToast('warn', '⚠️', 'No se pudo abrir', f.name || 'archivo', 3500);
+    }
+  }
+  updateScanBadge(); updateGalleryThumb();
+  _scanImportQueue = imgs;
+  stopScanCamera();
+  if (_scanImportQueue.length) { _scanImportNext(); return; }
+  if (scanPages.length) { document.getElementById('scanCameraView').style.display = 'none'; _askScanMore(); }
+  else { document.getElementById('scanCameraView').style.display = 'flex'; startScanCamera(); }
+}
+// Fotos: cada una pasa por "Ajustar bordes" (con detección automática de la hoja)
+function _scanImportNext() {
+  const c = _scanImportQueue.shift(); if (!c) return;
+  let q = null; try { q = detectDocQuad(c, c.width, c.height); } catch (e) {}
+  if (!q) q = [{ x: 0, y: 0 }, { x: c.width, y: 0 }, { x: c.width, y: c.height }, { x: 0, y: c.height }];
+  openScanAdjust(c, q, null);
 }
 // Después de cada documento nuevo: ¿escanear otro o terminar?
 function _askScanMore() {
@@ -33856,7 +33950,7 @@ body:not(.dark) .card, body:not(.dark) .tool-inline-card, body:not(.dark) .sett-
     'Arrastra las esquinas para ajustar el documento':'Drag the corners to fit the document',
     '🔍 Detectar':'🔍 Detect','⤢ Toda la foto':'⤢ Whole photo','Mejorado':'Enhanced','Gris':'Gray','B/N':'B/W','✂️ Recortar':'✂️ Crop',
     'Ve a Ajustes del navegador → Permisos → Cámara y permite el acceso.':'Go to browser Settings → Permissions → Camera and allow access.',
-    '🔄 Reintentar':'🔄 Retry','Cámara':'Camera','‹ Cámara':'‹ Camera','Revisar y Enviar':'Review & Send','+ Página':'+ Page',
+    '🔄 Reintentar':'🔄 Retry','Cámara':'Camera','Cargar':'Upload','‹ Cámara':'‹ Camera','Revisar y Enviar':'Review & Send','+ Página':'+ Page',
     'Número de Camión':'Truck Number','Fecha':'Date','Ubicación GPS':'GPS Location','Obteniendo...':'Getting...','Tipo de documento':'Document type',
     '💾 Guardar en Dispositivo':'💾 Save to Device','Error desconocido':'Unknown error',
     'Tu navegador no soporta acceso a la cámara. Usa Chrome o Safari actualizado.':'Your browser does not support camera access. Use an updated Chrome or Safari.',
@@ -34532,7 +34626,7 @@ body:not(.dark) #page-settings div[style*="color:var(--accent)"] { color:#047857
     'ELD Conectado':'ELD Connected','Error de Conexión':'Connection Error','Verifica que el dispositivo ELD está encendido':'Make sure the ELD device is on',
     'ELD Desconectado':'ELD Disconnected','Volviendo a modo GPS':'Back to GPS mode',
     'Cámara no disponible':'Camera not available','Flash no disponible':'Flash not available','Cámara no lista':'Camera not ready',
-    'Página capturada':'Page captured','No se encontró el documento':'Document not found','Ajusta las esquinas a mano':'Adjust the corners by hand','Sin páginas':'No pages','Toma al menos una foto primero':'Take at least one photo first',
+    'Página capturada':'Page captured','Cargando…':'Loading…','No se pudo abrir':'Could not open','No se encontró el documento':'Document not found','Ajusta las esquinas a mano':'Adjust the corners by hand','Sin páginas':'No pages','Toma al menos una foto primero':'Take at least one photo first',
     'jsPDF no cargado':'jsPDF not loaded','Recarga la página':'Reload the page','Descargando JPGs':'Downloading JPGs',
     'Guardado':'Saved','Documento guardado en Descargas':'Document saved to Downloads',
     'WhatsApp abierto':'WhatsApp opened','Adjunta el archivo manualmente si es necesario':'Attach the file manually if needed',
