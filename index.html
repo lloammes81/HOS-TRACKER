@@ -9617,7 +9617,7 @@ window.addEventListener('unhandledrejection', function(ev){ window._hosLogErr(ev
       <button class="vio-close" aria-label="Cerrar" onclick="closeViolationSheet()">×</button>
     </div>
     <div class="vio-body" id="vioBody"></div>
-    <button class="vio-dismiss-btn" onclick="closeViolationSheet()">Entendido — Cerrar</button>
+    <button class="vio-dismiss-btn" onclick="try{localStorage.setItem('hos_vio_sheet_ack','1')}catch(e){};closeViolationSheet()">Entendido — Cerrar</button>
   </div>
 </div>
 
@@ -12119,6 +12119,7 @@ let fsAlertTimeout = null;
 
 function showFullscreenAlert(type, emoji, title, sub, distText, autoDismissMs) {
   // type: 'police' | 'danger' | 'warning'
+  window._fsViol10 = false;
   const overlay = document.getElementById('fullscreenAlertOverlay');
   overlay.className = '';
   overlay.classList.add('show', type === 'police' ? 'police' : type === 'danger' ? 'danger-alert' : 'warning-alert');
@@ -12148,6 +12149,10 @@ function showFullscreenAlert(type, emoji, title, sub, distText, autoDismissMs) {
 }
 
 function dismissFullscreenAlert() {
+  if (window._fsViol10) {
+    window._fsViol10 = false;
+    try { localStorage.setItem('hos_viol10_ack', '1'); } catch(e){}
+  }
   fsAlertActive = false;
   if (fsAlertTimeout) { clearTimeout(fsAlertTimeout); fsAlertTimeout = null; }
   const overlay = document.getElementById('fullscreenAlertOverlay');
@@ -27865,6 +27870,8 @@ function _detectAndShowViolations(dailyHrs, weeklyHrs) {
   }
 
   if (V.length === 0) return; // sin violaciones — no mostrar nada
+  // El chofer ya lo aceptó (Entendido — Cerrar): no volver a mostrarlo nunca.
+  try { if (localStorage.getItem('hos_vio_sheet_ack') === '1') return; } catch(e){}
 
   /* ── Renderizar el sheet ── */
   const critCount   = V.filter(v => v.severity === 'critical').length;
@@ -31174,6 +31181,8 @@ body.dark #histList .hist-card.hist-sel {
   let _restViolAlerted = false;
   function _checkMoveWithoutRest(){
     if (_restViolAlerted || !_isMoving || !_sessionStart) return;
+    // El chofer ya lo aceptó (ENTENDIDO): no volver a mostrarlo nunca.
+    try { if (localStorage.getItem('hos_viol10_ack') === '1') return; } catch(e){}
     if (Date.now() - _sessionStart.getTime() < 60000) return;
     _restViolAlerted = true;
     const noDrive = _driveLeft() <= 0;
@@ -31194,6 +31203,7 @@ body.dark #histList .hist-card.hist-sel {
       if (typeof showFullscreenAlert === 'function')
         showFullscreenAlert('danger', '🚨', t,
           es ? 'Multa: hasta $16,000 · Out of Service · DAC Report' : 'Fine: up to $16,000 · Out of Service · DAC Report', '', 0);
+      window._fsViol10 = true; // al tocar ENTENDIDO se guarda el aceptado
     } catch(e){}
     try { window.scheduleLocalHOSAlert?.(500, t, b, 7018)?.catch?.(() => {}); } catch(e){}
   }
