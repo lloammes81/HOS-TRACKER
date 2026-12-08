@@ -6622,6 +6622,7 @@ if (typeof AbortSignal !== 'undefined' && !AbortSignal.timeout) {
         <button type="button" class="mh-q" onclick="searchNearbyPOI('weighstation')"><span>⚖️</span>Básculas</button>
         <button type="button" class="mh-q" onclick="searchNearbyPOI('parking')"><span>🅿️</span>Parqueo</button>
         <button type="button" class="mh-q" onclick="openWeatherPanel()"><span>🌦️</span>Clima</button>
+        <button type="button" class="mh-q" id="mhPrefPlace" onclick="goPrefPlace()"><span id="mhPrefPlaceIco">🏠</span><b id="mhPrefPlaceLbl" style="font-weight:inherit">Casa</b></button>
       </div>
 
       <!-- FORM -->
@@ -6853,6 +6854,22 @@ if (typeof AbortSignal !== 'undefined' && !AbortSignal.timeout) {
             oninput="try{localStorage.setItem('hos_truck_number', this.value.trim())}catch(e){}"
           />
           <script>(function(){var i=document.getElementById('driverTruckNumInput');try{i.value=localStorage.getItem('hos_truck_number')||'';}catch(e){}})();</script>
+
+          <div class="profile-select-label">⭐ Preferred Address</div>
+          <div id="prefPlaceTypeRow" style="display:flex;gap:8px;margin:4px 0 8px">
+            <button type="button" class="pref-place-chip" data-t="home" onclick="setPrefPlaceType('home')">🏠 Home</button>
+            <button type="button" class="pref-place-chip" data-t="office" onclick="setPrefPlaceType('office')">🏢 Office</button>
+          </div>
+          <div style="position:relative">
+            <input
+              class="profile-name-input"
+              id="prefPlaceInput"
+              placeholder="Search address…"
+              autocomplete="off"
+              oninput="handlePrefPlaceInput(this.value)"
+            />
+            <div class="suggestions" id="prefPlaceSugg" style="display:none;position:absolute;top:100%;left:0;right:0;z-index:9999;margin-top:-10px"></div>
+          </div>
 
           <div class="profile-selects">
             <div class="profile-select-wrap" id="truckTypeWrap">
@@ -13563,6 +13580,61 @@ async function runDestSearch(q) {
   sugg.innerHTML = `<div style="padding:12px 14px;font-size:14px;color:var(--muted)">Sin resultados para "<b>${q}</b>"</div>`;
 }
 
+
+// ── Dirección preferida (Casa u Oficina) ─────────────────────────
+function _prefPlace(){
+  let p = null; try { p = JSON.parse(localStorage.getItem('hos_pref_place') || 'null'); } catch(e){}
+  return p || { type: 'home', name: '', lat: null, lon: null };
+}
+function _savePrefPlace(p){ try { localStorage.setItem('hos_pref_place', JSON.stringify(p)); } catch(e){} syncPrefPlaceUI(); }
+function syncPrefPlaceUI(){
+  const p = _prefPlace();
+  const ico = document.getElementById('mhPrefPlaceIco'), lbl = document.getElementById('mhPrefPlaceLbl');
+  if (ico) ico.textContent = p.type === 'office' ? '🏢' : '🏠';
+  if (lbl) lbl.textContent = p.type === 'office' ? 'Oficina' : 'Casa';
+  if (typeof lang !== 'undefined' && lang === 'en' && window._enTr) window._enTr.apply();
+  document.querySelectorAll('.pref-place-chip').forEach(c => c.classList.toggle('active', c.dataset.t === p.type));
+  const inp = document.getElementById('prefPlaceInput');
+  if (inp && document.activeElement !== inp) inp.value = p.name || '';
+}
+function setPrefPlaceType(t){ const p = _prefPlace(); p.type = t; _savePrefPlace(p); }
+let _prefPlaceDeb = null;
+function handlePrefPlaceInput(val){
+  clearTimeout(_prefPlaceDeb);
+  const sugg = document.getElementById('prefPlaceSugg'), q = (val || '').trim();
+  if (q.length < 3) { sugg.style.display = 'none'; return; }
+  _prefPlaceDeb = setTimeout(async () => {
+    try {
+      const r = await fetch(`https://api.tomtom.com/search/2/geocode/${encodeURIComponent(q)}.json?key=${TOMTOM_API_KEY}&limit=6&countrySet=US&language=en-US`);
+      const data = await r.json();
+      const items = ((data && data.results) || []).map(d => {
+        const a = d.address || {};
+        const street = a.streetNumber && a.streetName ? `${a.streetNumber} ${a.streetName}` : (a.streetName || '');
+        const city = a.municipality || a.municipalitySubdivision || a.countrySecondarySubdivision || '';
+        const parts = [street, city, a.countrySubdivision || '', 'USA'].filter(Boolean).filter((v,i,arr) => arr.indexOf(v) === i);
+        return { name: parts.join(', ') || a.freeformAddress || '', lat: d.position.lat, lon: d.position.lon,
+                 state: (a.countrySubdivision || '').trim(), country_code: 'US', isAddress: !!(a.streetNumber || a.streetName) };
+      }).filter(x => x.name);
+      showSuggestions('prefPlaceSugg', items, it => {
+        const p = _prefPlace(); Object.assign(p, { name: it.name, lat: it.lat, lon: it.lon, state: it.state, isAddress: it.isAddress });
+        _savePrefPlace(p);
+        document.getElementById('prefPlaceInput').value = it.name;
+        document.getElementById('prefPlaceInput').blur();
+      });
+    } catch(e) { sugg.style.display = 'none'; }
+  }, 300);
+}
+function goPrefPlace(){
+  const p = _prefPlace();
+  if (!p.name || p.lat == null) {
+    if (typeof showToast === 'function') showToast('info', p.type === 'office' ? '🏢' : '🏠', 'Dirección preferida', 'Guárdala en Ajustes → Perfil del conductor', 4000);
+    if (typeof switchTab === 'function') switchTab('settings');
+    setTimeout(() => { const i = document.getElementById('prefPlaceInput'); if (i) i.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, 350);
+    return;
+  }
+  setDestinationWithLocalCheck({ name: p.name, lat: p.lat, lon: p.lon, state: p.state || '', country_code: 'US', isAddress: p.isAddress !== false });
+}
+document.addEventListener('DOMContentLoaded', syncPrefPlaceUI);
 
 function showSuggestions(containerId, items, onSelect) {
   const el = document.getElementById(containerId);
@@ -33582,7 +33654,7 @@ body:not(.dark) .card, body:not(.dark) .tool-inline-card, body:not(.dark) .sett-
     'Towing / Grúa':'Grúa','Hospital / Urgent':'Hospital / Urgencias','DEF Station':'Estación DEF',
     'Motels / Hotels':'Moteles / Hoteles',
     '👤 Driver Profile':'👤 Perfil del conductor','Driver':'Conductor','🔒 Free':'🔒 Gratis',
-    '🚛 Truck Type':'🚛 Tipo de camión','🚛 Truck Number':'🚛 Número de camión','💼 Job Type':'💼 Tipo de trabajo',
+    '🚛 Truck Type':'🚛 Tipo de camión','🚛 Truck Number':'🚛 Número de camión','⭐ Preferred Address':'⭐ Dirección preferida','🏠 Home':'🏠 Casa','🏢 Office':'🏢 Oficina','💼 Job Type':'💼 Tipo de trabajo',
     'Interstate Mode — Full Map':'Modo interestatal — mapa completo',
     '🗺️ Map Display':'🗺️ Mapa','Highway shields: On':'Escudos de carretera: Sí','Highway shields: Off':'Escudos de carretera: No',
     'Show I-10, I-95 signs on map':'Muestra las señales I-10, I-95 en el mapa',
@@ -33654,7 +33726,7 @@ body:not(.dark) .card, body:not(.dark) .tool-inline-card, body:not(.dark) .sett-
     [new RegExp('^(.+?) (-?\\d+)°F · (' + Object.keys(WX).map(k => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')$'), (m, i, t, d) => i + ' ' + t + '°F · ' + WX[d]],
     [/^(\d+) mi radius$/, 'Radio de $1 mi']
   ];
-  const PH = { 'Your name (e.g. Carlos R.)':'Tu nombre (ej. Carlos R.)', 'Truck number (e.g. 610)':'Número de camión (ej. 610)' };
+  const PH = { 'Your name (e.g. Carlos R.)':'Tu nombre (ej. Carlos R.)', 'Truck number (e.g. 610)':'Número de camión (ej. 610)', 'Search address…':'Buscar dirección…' };
   const ORIG = new WeakMap();   // nodo de texto -> texto original en inglés
 
   function trText(t){
@@ -33709,7 +33781,7 @@ body:not(.dark) .card, body:not(.dark) .tool-inline-card, body:not(.dark) .sett-
 (function(){
   const D = {
     'Manejo':'Drive','TURNO 14H':'SHIFT 14H','CICLO 70H':'CYCLE 70H',
-    'Básculas':'Scales','Parqueo':'Parking','Clima':'Weather',
+    'Básculas':'Scales','Parqueo':'Parking','Clima':'Weather','Casa':'Home','Oficina':'Office',
     'Nueva ruta':'New route','Historial':'History','🕐 Historial':'🕐 History',
     '📍 Locación Actual':'📍 Current Location','Calcular ➜':'Go ➜',
     'Ciclo 70 h · 8 días':'70 h cycle · 8 days',
@@ -33986,10 +34058,12 @@ body:not(.dark) .tab-bar .tab-btn, body:not(.dark) .tab-bar .tab-btn span{font-s
 .mh-head{display:flex;justify-content:space-between;align-items:center;font-family:'DM Sans',sans-serif;}
 .mh-blue{font-size:14px;font-weight:800;color:#2563eb;}
 .mh-green{font-size:13px;font-weight:800;color:#10b981;cursor:pointer;}
-#mhQuick{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:16px;}
+#mhQuick{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:16px;}
 .mh-q{background:#fff;border:none;border-radius:22px;padding:12px 4px 10px;display:flex;flex-direction:column;align-items:center;gap:4px;
   font:800 12px 'DM Sans',sans-serif;color:#0f172a;box-shadow:0 6px 20px rgba(0,0,0,.25);cursor:pointer;}
 .mh-q span{font-size:26px;line-height:1;}
+.pref-place-chip{flex:1;padding:9px 6px;border-radius:12px;border:1.5px solid var(--border);background:transparent;color:var(--text);font:800 13px 'DM Sans',sans-serif;cursor:pointer;}
+.pref-place-chip.active{border-color:#10b981;background:rgba(16,185,129,.12);color:#059669;}
 .route-inputs-card{border-radius:24px !important;margin-top:14px !important;}
 #stopRowDest{background:#f1f5f9 !important;border:none !important;border-radius:16px !important;box-shadow:none !important;padding:4px 14px !important;}
 #destInput{font-size:18px !important;min-height:46px !important;font-family:'DM Sans',sans-serif !important;font-weight:700 !important;}
@@ -34409,7 +34483,7 @@ body:not(.dark) #page-settings div[style*="color:var(--accent)"] { color:#047857
     'Perfil creado exitosamente 🚛':'Profile created successfully 🚛','Ingresa tu nombre y PIN.':'Enter your name and PIN.',
     'No encontrado':'Not found','No existe perfil con ese nombre.':'There is no profile with that name.',
     'PIN incorrecto':'Wrong PIN','Intenta de nuevo.':'Try again.','Sesión iniciada correctamente.':'Signed in successfully.',
-    'Sesión cerrada':'Signed out','Hasta pronto.':'See you soon.','Perfil eliminado':'Profile deleted','Tu perfil ha sido eliminado.':'Your profile has been deleted.',
+    'Sesión cerrada':'Signed out','Hasta pronto.':'See you soon.','Perfil eliminado':'Profile deleted','Dirección preferida':'Preferred address','Guárdala en Ajustes → Perfil del conductor':'Save it in Settings → Driver Profile','Tu perfil ha sido eliminado.':'Your profile has been deleted.',
     'Tarjeta inválida':'Invalid card','Ingresa un número de tarjeta válido.':'Enter a valid card number.','Tarjeta guardada':'Card saved',
     'Falta el nombre':'Missing name','Ingresa tu nombre.':'Enter your name.',
     'Cambios guardados':'Changes saved','Tu información ha sido actualizada.':'Your information has been updated.',
