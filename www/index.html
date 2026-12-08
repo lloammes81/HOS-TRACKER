@@ -5726,6 +5726,17 @@ dialog#scannerSheet[open] { display:flex; flex-direction:column; }
 .scan-fmt-chip.active {
   border-color:#f59e0b;background:rgba(245,158,11,.18);color:#f59e0b;
 }
+/* Tipo de documento */
+.scan-doctype-chips { display:flex;flex-wrap:wrap;gap:8px;padding:4px 16px 14px; }
+.scan-doctype-chip {
+  padding:7px 11px;border-radius:999px;border:1.5px solid rgba(148,163,184,.35);
+  background:rgba(148,163,184,.10);color:var(--text,#0f172a);font-size:13px;font-weight:700;
+  cursor:pointer;font-family:'DM Sans',sans-serif;transition:all .15s;
+}
+.scan-doctype-chip.active { border-color:#10b981;background:rgba(16,185,129,.16);color:#059669; }
+.scan-doctype-chips.need { animation:scanTypeShake .4s; }
+.scan-doctype-chips.need .scan-doctype-chip { border-color:#ef4444; }
+@keyframes scanTypeShake { 0%,100%{transform:translateX(0)} 25%{transform:translateX(-5px)} 75%{transform:translateX(5px)} }
 
 /* Thumbnail strip */
 .scan-thumb-strip {
@@ -7542,8 +7553,17 @@ if (typeof AbortSignal !== 'undefined' && !AbortSignal.timeout) {
         <span class="scan-meta-icon">📝</span>
         <div style="flex:1">
           <div class="scan-meta-lbl">Tipo de documento</div>
-          <input class="scan-meta-input" id="scanDocType" placeholder="BOL / Factura / Inspeccion..." type="text"/>
+          <input class="scan-meta-input" id="scanDocType" placeholder="Otro tipo (escríbelo)" type="text" oninput="setScanDocType(this.value, true)"/>
         </div>
+      </div>
+      <div class="scan-doctype-chips" id="scanDocTypeChips">
+            <div class="scan-doctype-chip" data-type="BOL" onclick="setScanDocType('BOL')">📦 BOL</div>
+            <div class="scan-doctype-chip" data-type="POD" onclick="setScanDocType('POD')">✅ POD</div>
+            <div class="scan-doctype-chip" data-type="Recibo de diesel" onclick="setScanDocType('Recibo de diesel')">⛽ Diesel</div>
+            <div class="scan-doctype-chip" data-type="Recibo de lumper" onclick="setScanDocType('Recibo de lumper')">🧑‍🔧 Lumper</div>
+            <div class="scan-doctype-chip" data-type="Recibo de báscula" onclick="setScanDocType('Recibo de báscula')">⚖️ Báscula</div>
+            <div class="scan-doctype-chip" data-type="Recibo de peaje" onclick="setScanDocType('Recibo de peaje')">🛣️ Peaje</div>
+            <div class="scan-doctype-chip" data-type="Recibo de reparación" onclick="setScanDocType('Recibo de reparación')">🔧 Reparación</div>
       </div>
 
     </div>
@@ -26522,6 +26542,7 @@ async function openScannerSheet() {
   getScanLocation();
   setScanDate();
   prefillTruckNum();
+  setScanDocType('');
 }
 
 function closeScannerSheet() {
@@ -27545,9 +27566,30 @@ function setScanFormat(fmt) {
 }
 
 // ── Build document description string ────────────────────────────────────
+// Tipo de documento: el chofer lo elige (chips) o lo escribe en "Otro tipo".
+function setScanDocType(type, fromInput) {
+  const inp = document.getElementById('scanDocType');
+  if (!fromInput && inp) inp.value = '';
+  window._scanDocType = (type || '').trim();
+  document.querySelectorAll('#scanDocTypeChips .scan-doctype-chip').forEach(c =>
+    c.classList.toggle('active', !fromInput && c.dataset.type === type));
+  document.getElementById('scanDocTypeChips')?.classList.remove('need');
+}
+// Verificar que el chofer eligió el tipo antes de enviar/guardar.
+function _scanDocTypeOk() {
+  if (window._scanDocType) return true;
+  const chips = document.getElementById('scanDocTypeChips');
+  if (chips) {
+    chips.classList.remove('need'); void chips.offsetWidth; chips.classList.add('need');
+    chips.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+  showToast('warning', '📝', 'Elige el tipo de documento', 'BOL, POD o recibo, antes de enviar', 3500);
+  return false;
+}
+
 function buildDocInfo() {
   const truck   = document.getElementById('scanTruckNum').value  || 'N/A';
-  const docType = document.getElementById('scanDocType').value   || 'Documento';
+  const docType = window._scanDocType || 'Documento';
   const date    = document.getElementById('scanDateVal').textContent.trim();
   const loc     = document.getElementById('scanLocVal').textContent.trim();
   return { truck, docType, date, loc };
@@ -27593,6 +27635,7 @@ async function buildPDF() {
 
 // ── Save to device ────────────────────────────────────────────────────────
 async function saveScanToDevice() {
+  if (!_scanDocTypeOk()) return;
   const { docType, truck, date } = buildDocInfo();
   const safeDate = date.replace(/[^a-zA-Z0-9]/g, '-').slice(0,20);
   const filename = `${docType.replace(/\s+/g,'-')}_${truck}_${safeDate}`;
@@ -27621,6 +27664,7 @@ async function saveScanToDevice() {
 
 // ── WhatsApp ──────────────────────────────────────────────────────────────
 async function sendScanWhatsApp() {
+  if (!_scanDocTypeOk()) return;
   const { truck, docType, date, loc } = buildDocInfo();
   const msg = encodeURIComponent(
     '📄 *' + docType + '*\n' +
@@ -27658,6 +27702,7 @@ async function sendScanWhatsApp() {
 
 // ── Email ─────────────────────────────────────────────────────────────────
 async function sendScanEmail() {
+  if (!_scanDocTypeOk()) return;
   const { truck, docType, date, loc } = buildDocInfo();
   const subject = encodeURIComponent(docType + ' — Camión ' + truck + ' — ' + date);
   const body    = encodeURIComponent(
