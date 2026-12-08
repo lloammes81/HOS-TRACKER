@@ -5755,6 +5755,7 @@ dialog#scannerSheet[open] { display:flex; flex-direction:column; }
   touch-action:none;cursor:grab;z-index:2;
 }
 .scan-adj-h::after { content:'';position:absolute;inset:-14px;border-radius:50%; }
+#scanAdjLoupe { display:none;position:absolute;width:128px;height:128px;border-radius:50%;pointer-events:none;z-index:3;box-shadow:0 6px 20px rgba(0,0,0,.55); }
 .scan-adj-bottom { padding:12px 16px calc(18px + env(safe-area-inset-bottom,0px));background:#000;display:flex;flex-direction:column;gap:10px; }
 .scan-adj-hint { text-align:center;color:rgba(255,255,255,.7);font-size:12px;font-weight:700;font-family:'DM Sans',sans-serif; }
 .scan-filter-row { display:flex;gap:6px;padding:8px 16px;background:#111;overflow-x:auto; }
@@ -7451,6 +7452,7 @@ if (typeof AbortSignal !== 'undefined' && !AbortSignal.timeout) {
       <canvas id="scanAdjCanvas"></canvas>
       <div class="scan-adj-h" data-i="0"></div><div class="scan-adj-h" data-i="1"></div>
       <div class="scan-adj-h" data-i="2"></div><div class="scan-adj-h" data-i="3"></div>
+      <canvas id="scanAdjLoupe"></canvas>
     </div>
     <div class="scan-adj-bottom">
       <div class="scan-adj-hint">Arrastra las esquinas para ajustar el documento</div>
@@ -27023,15 +27025,19 @@ function openScanAdjust(imgCanvas, quad, idx) {
       h.addEventListener('pointerdown', e => {
         e.preventDefault(); _scanAdj.drag = +h.dataset.i;
         try { h.setPointerCapture(e.pointerId); } catch (_) {}
+        // La esquina se mueve con el dedo sin saltar debajo de él (se ve lo que hay en el borde)
+        const r = wrap.getBoundingClientRect(), f = _scanAdj.fit, q = _scanAdj.quad[_scanAdj.drag];
+        _scanAdj.off = f ? { x: e.clientX - r.left - (q.x * f.s + f.ox), y: e.clientY - r.top - (q.y * f.s + f.oy) } : { x: 0, y: 0 };
+        _drawScanAdjust();
       });
       h.addEventListener('pointermove', e => {
         if (_scanAdj.drag !== +h.dataset.i || !_scanAdj.fit) return;
-        const r = wrap.getBoundingClientRect(), f = _scanAdj.fit;
-        const x = (e.clientX - r.left - f.ox) / f.s, y = (e.clientY - r.top - f.oy) / f.s;
+        const r = wrap.getBoundingClientRect(), f = _scanAdj.fit, o = _scanAdj.off || { x: 0, y: 0 };
+        const x = (e.clientX - r.left - o.x - f.ox) / f.s, y = (e.clientY - r.top - o.y - f.oy) / f.s;
         _scanAdj.quad[_scanAdj.drag] = { x: Math.min(_scanAdj.img.width, Math.max(0, x)), y: Math.min(_scanAdj.img.height, Math.max(0, y)) };
         _drawScanAdjust();
       });
-      const end = () => { _scanAdj.drag = -1; };
+      const end = () => { _scanAdj.drag = -1; _drawScanAdjust(); };
       h.addEventListener('pointerup', end); h.addEventListener('pointercancel', end);
     });
     window.addEventListener('resize', () => { if (document.getElementById('scanAdjust').classList.contains('show')) _layoutScanAdjust(); });
@@ -27063,6 +27069,37 @@ function _drawScanAdjust() {
   x.beginPath(); P.forEach((p, i) => i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1])); x.closePath();
   x.lineWidth = 2.5; x.strokeStyle = '#10b981'; x.stroke();
   document.querySelectorAll('#scanAdjWrap .scan-adj-h').forEach((h, i) => { h.style.left = P[i][0] + 'px'; h.style.top = P[i][1] + 'px'; });
+  _drawScanLoupe(P);
+}
+// Lupa: mientras se arrastra una esquina, muestra esa zona ampliada para ponerla justo en el borde
+function _drawScanLoupe(P) {
+  const L = document.getElementById('scanAdjLoupe'), f = _scanAdj.fit, img = _scanAdj.img, i = _scanAdj.drag;
+  if (!L) return;
+  if (i < 0 || !f || !img) { L.style.display = 'none'; return; }
+  const S = 128, Z = 3, dpr = window.devicePixelRatio || 1;
+  if (L.width !== Math.round(S * dpr)) { L.width = L.height = Math.round(S * dpr); }
+  const p = P[i];
+  // Arriba de la esquina; si no cabe, abajo. Lejos del dedo hacia el lado contrario.
+  let lx = p[0] - S / 2, ly = p[1] - S - 56;
+  if (ly < 6) ly = p[1] + 56;
+  lx = Math.max(6, Math.min(f.W - S - 6, lx)); ly = Math.max(6, Math.min(f.H - S - 6, ly));
+  L.style.display = 'block'; L.style.left = lx + 'px'; L.style.top = ly + 'px';
+  const x = L.getContext('2d');
+  x.setTransform(dpr, 0, 0, dpr, 0, 0);
+  x.clearRect(0, 0, S, S);
+  x.save(); x.beginPath(); x.arc(S / 2, S / 2, S / 2, 0, Math.PI * 2); x.clip();
+  x.fillStyle = '#111'; x.fillRect(0, 0, S, S);
+  // pantalla → lupa: (sx - p.x) * Z + S/2
+  const k = f.s * Z, q = _scanAdj.quad[i];
+  x.imageSmoothingQuality = 'high';
+  x.drawImage(img, S / 2 - q.x * k, S / 2 - q.y * k, img.width * k, img.height * k);
+  x.beginPath();
+  _scanAdj.quad.forEach((pt, j) => { const X = S / 2 + (pt.x - q.x) * k, Y = S / 2 + (pt.y - q.y) * k; j ? x.lineTo(X, Y) : x.moveTo(X, Y); });
+  x.closePath(); x.lineWidth = 2; x.strokeStyle = '#10b981'; x.stroke();
+  x.strokeStyle = 'rgba(255,255,255,.9)'; x.lineWidth = 1.5;
+  x.beginPath(); x.moveTo(S / 2 - 12, S / 2); x.lineTo(S / 2 + 12, S / 2); x.moveTo(S / 2, S / 2 - 12); x.lineTo(S / 2, S / 2 + 12); x.stroke();
+  x.restore();
+  x.beginPath(); x.arc(S / 2, S / 2, S / 2 - 1.5, 0, Math.PI * 2); x.lineWidth = 3; x.strokeStyle = '#10b981'; x.stroke();
 }
 function scanAdjAuto() {
   const q = detectDocQuad(_scanAdj.img, _scanAdj.img.width, _scanAdj.img.height);
