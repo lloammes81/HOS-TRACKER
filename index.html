@@ -16586,6 +16586,9 @@ function b30VoluntaryStopCheck() {
     ? _vehicleStopStartMs
     : (parseInt(localStorage.getItem('hos_stop_start') || '0') || null);
   if (!stopTs) return;
+  // Si hubo movimiento confirmado después del inicio de la parada, ese
+  // timestamp es viejo (aún no se borró al reanudar): no cuenta como pausa.
+  if (typeof _moveStreakLast !== 'undefined' && _moveStreakLast > stopTs) return;
   if (Date.now() - stopTs >= B30_BREAK_MIN * 1000) {
     b30MarkBreakSatisfied();
   }
@@ -17713,7 +17716,10 @@ function fmStartTracking() {
     // ── NEXT TURN / EXIT (local) ───────────────────────────
     updateNavInstruction(lat, lon);
     // ── Auto status buttons (Conduciendo / Descanso) ─────
-    try { autoUpdateDashStatus(isMoving); } catch(e) { window._hosLogErr && window._hosLogErr(e); }
+    // Sin velocidad confiable no arrancar el contador de parada (lectura dudosa).
+    if (_hasReliableSpeed || isMoving) {
+      try { autoUpdateDashStatus(isMoving); } catch(e) { window._hosLogErr && window._hosLogErr(e); }
+    }
     // ── Cancel rest mode as soon as vehicle moves ────────
     if (isMoving && typeof _updateRestMode === 'function') _updateRestMode();
     // (reportMoving ya se llamó arriba, justo tras calcular isMoving)
@@ -18050,10 +18056,11 @@ function fmStartTracking() {
   fmSpeedoTickId = setInterval(() => {
     if (!fmIsTracking) return;
     const _lastFixTs = Math.max(window._fmWatchLastTs || 0, window._fmPollLastFix?.ts || 0);
-    if (_lastFixTs && Date.now() - _lastFixTs > 8000 && fmCurrentSpeed !== 0) {
-      fmCurrentSpeed  = 0;
-      fmVehicleMoving = false;
-    }
+    // El número decae a 0 tras 8 s sin fix, pero un hueco corto del GPS
+    // (túnel, iPhone) no se toma como "detenido" hasta 30 s sin lecturas.
+    const _gapMs = _lastFixTs ? Date.now() - _lastFixTs : 0;
+    if (_gapMs > 8000 && fmCurrentSpeed !== 0) fmCurrentSpeed = 0;
+    if (_gapMs > 30000 && fmVehicleMoving) fmVehicleMoving = false;
     updateSpeedometer(fmCurrentSpeed);
   }, 1000);
 }
