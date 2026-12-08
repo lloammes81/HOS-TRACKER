@@ -14066,10 +14066,12 @@ window.HOSGps = (function () {
     if (_hasReliable) {
       try { fmCurrentSpeed = mph; fmVehicleMoving = moving; } catch (e) {}
       // 1) Tracker de horas — lo más crítico, siempre primero
-      try { if (window._hosTracker && window._hosTracker.reportMoving) window._hosTracker.reportMoving(moving, mph); } catch (e) { window._hosLogErr && window._hosLogErr(e); }
+      // (Sin ruta activa los relojes están en pausa: no se alimentan.)
+      const _hosOn = !(typeof hosClocksPaused === 'function' && hosClocksPaused());
+      try { if (_hosOn && window._hosTracker && window._hosTracker.reportMoving) window._hosTracker.reportMoving(moving, mph); } catch (e) { window._hosLogErr && window._hosLogErr(e); }
       // 2) Estado del dashboard (CONDUCIENDO/EN SERVICIO, parada 30min, reset 10h)
-      try { if (typeof autoUpdateDashStatus === 'function') autoUpdateDashStatus(moving); } catch (e) { window._hosLogErr && window._hosLogErr(e); }
-      try { if (moving && typeof _updateRestMode === 'function') _updateRestMode(); } catch (e) {}
+      try { if (_hosOn && typeof autoUpdateDashStatus === 'function') autoUpdateDashStatus(moving); } catch (e) { window._hosLogErr && window._hosLogErr(e); }
+      try { if (_hosOn && moving && typeof _updateRestMode === 'function') _updateRestMode(); } catch (e) {}
       // 3) Velocímetro / panel de velocidad
       try { if (typeof updateSpeedometer === 'function') updateSpeedometer(mph); } catch (e) {}
       // 4) Límite de velocidad del estado — funciona con o sin ruta activa (throttle interno 8-20s)
@@ -15654,6 +15656,29 @@ let fmTripStart  = null;
 let fmDriveSeconds = 0;    // accumulated moving time in seconds
 let fmLastMoveTime = null; // timestamp of last GPS fix when moving
 let fmIsTracking = false;
+// Relojes y regulaciones de manejo: solo activos con una ruta en curso
+// (iniciada con las horas disponibles). Sin ruta quedan EN PAUSA desde
+// _hosPausedAt; al iniciar la ruta se recorren los tiempos guardados para que
+// el tiempo en pausa no cuente.
+let _hosPausedAt = parseInt(localStorage.getItem('hos_clocks_paused_at') || '0') || Date.now();
+try { localStorage.setItem('hos_clocks_paused_at', _hosPausedAt); } catch(e) {}
+function hosClocksPaused() { return !fmIsTracking; }
+function hosNow() { return hosClocksPaused() ? _hosPausedAt : Date.now(); }
+function hosPauseClocks() {
+  _hosPausedAt = Date.now();
+  try { localStorage.setItem('hos_clocks_paused_at', _hosPausedAt); } catch(e) {}
+}
+function hosResumeClocks() {
+  const gap = Math.max(0, Date.now() - _hosPausedAt);
+  const shift = (v, key) => { if (!v) return v; v += gap; try { localStorage.setItem(key, v); } catch(e) {} return v; };
+  if (gap) {
+    try { hosShiftStartTime   = shift(hosShiftStartTime,   'hos_shift_start'); } catch(e) {}
+    try { _vehicleStopStartMs = shift(_vehicleStopStartMs, 'hos_stop_start'); } catch(e) {}
+    try { _restStartMs        = shift(_restStartMs,        'hos_rest_start'); } catch(e) {}
+    try { _offDutyStartMs     = shift(_offDutyStartMs,     'hos_off_start'); } catch(e) {}
+  }
+  try { localStorage.removeItem('hos_clocks_paused_at'); } catch(e) {}
+}
 let fmCurrentSpeed = 0;    // global current GPS speed (mph)
 let fmVehicleMoving = false; // global moving state
 
@@ -16982,6 +17007,13 @@ function _playRestAlarm() {
 }
 
 function startManualRest() {
+  if (hosClocksPaused()) {
+    showToast('info', '⏸️',
+      lang === 'es' ? 'Relojes en pausa' : 'Clocks paused',
+      lang === 'es' ? 'Inicia una ruta con tus horas disponibles para activar los relojes.' : 'Start a route with your available hours to activate the clocks.',
+      4000);
+    return;
+  }
   const moving = typeof fmVehicleMoving !== 'undefined' ? fmVehicleMoving : false;
   if (moving) {
     showToast('warning', '🚛',
@@ -17034,7 +17066,7 @@ function startManualRest() {
     // con confirmación antes de iniciar el descanso de 10 h.
     el.addEventListener('click', () => {
       const _mv = typeof fmVehicleMoving !== 'undefined' && fmVehicleMoving;
-      if (!_mv && !_restModeActive &&
+      if (!_mv && !_restModeActive && !hosClocksPaused() &&
           !confirm(lang === 'es' ? '¿Iniciar descanso de 10 horas?' : 'Start 10-hour rest?')) return;
       startManualRest();
     }, { passive: true });
@@ -17063,6 +17095,7 @@ function _cancelRestDoneAlarm() {
 }
 
 function _updateRestMode() {
+  if (hosClocksPaused()) return; // sin ruta activa: relojes en pausa
   if (!_vehicleStopStartMs) {
     // Terminó la parada: el descanso manual no aplica a la siguiente parada
     _manualRestActivated = false;
@@ -17510,6 +17543,7 @@ function fmStartTracking() {
     }).catch(() => {});
   }
 
+  if (!fmIsTracking) hosResumeClocks();
   fmIsTracking  = true;
   showFixedTruckIcon();
   // El GPS de ruta toma el control del tracker — pausar GPS interno para evitar conflicto
@@ -18110,6 +18144,7 @@ function fmStopTracking() {
   }
   if (fmGpsPollId != null) { clearInterval(fmGpsPollId); fmGpsPollId = null; }
   if (fmSpeedoTickId != null) { clearInterval(fmSpeedoTickId); fmSpeedoTickId = null; }
+  if (fmIsTracking) hosPauseClocks();
   fmIsTracking = false;
   hideFixedTruckIcon();
   hideSpeedometer();
@@ -19944,6 +19979,7 @@ let _shiftExpiredShown  = false;  // ya se notificó expiración del turno
 let _restStartToastShown = false; // aviso 'Descanso obligatorio iniciado' ya mostrado (una sola vez)
 
 function _updateViolationCard() {
+  if (typeof hosClocksPaused === 'function' && hosClocksPaused()) return; // relojes en pausa
   const pill    = document.getElementById('dashHeaderPill');
   const timeEl  = document.getElementById('dashViolTime');
   const typeEl  = document.getElementById('dashViolType');
@@ -20207,7 +20243,7 @@ function update14hCircle() {
 
   let remaining = 14;
   if (hosShiftStartTime) {
-    remaining = Math.max(0, 14 - (Date.now() - hosShiftStartTime) / 3600000);
+    remaining = Math.max(0, 14 - (hosNow() - hosShiftStartTime) / 3600000);
   }
   const used = 14 - remaining;
 
@@ -31400,6 +31436,17 @@ body.dark #histList .hist-card.hist-sel {
 
   // Loop: actualizar anillos cada segundo, guardar cada 30s
   setInterval(function() {
+    // Sin ruta activa: relojes en pausa (cerrar el tramo de manejo y no contar)
+    if (typeof hosClocksPaused === 'function' && hosClocksPaused()) {
+      if (_isMoving && _sessionStart) {
+        _driveMs += Date.now() - _sessionStart.getTime();
+        _sessionStart = null;
+        _save();
+      }
+      _isMoving = false;
+      _updateRings();
+      return;
+    }
     // Sincronizar estado de movimiento desde cualquier fuente GPS activa
     // (fmWatchId de ruta, _dashGpsWatchId de dashboard, o GPS propio del tracker).
     // Cuenta como movimiento la bandera global O una lectura de velocidad fresca
@@ -31433,6 +31480,7 @@ body.dark #histList .hist-card.hist-sel {
     splitStopEnd:  _splitStopEnd,
     // Inicializa el tracker con las horas RESTANTES que el driver ingresó
     setInitialHours: function(dailyHrsLeft, cycleHrsLeft) {
+      if (typeof hosClocksPaused === 'function' && hosClocksPaused()) hosPauseClocks();
       _driveMs     = Math.max(0, (DRIVE_MAX - dailyHrsLeft) * 3600000);
       // _cycleMs es la base SIN el manejo de hoy (_cycleLeft suma _driveMs aparte)
       _cycleMs     = Math.max(0, (CYCLE_MAX - cycleHrsLeft) * 3600000 - _driveMs);
@@ -31444,6 +31492,7 @@ body.dark #histList .hist-card.hist-sel {
     },
     // Llamado desde el bucle GPS
     reportMoving: function(moving, speedMph) {
+      if (moving && typeof hosClocksPaused === 'function' && hosClocksPaused()) return;
       if (moving) _onMoving(speedMph || 0);
       else        _onStopped();
     },
