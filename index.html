@@ -5764,6 +5764,29 @@ dialog#scannerSheet[open] { display:flex; flex-direction:column; }
   cursor:pointer;text-align:center;font-family:'DM Sans',sans-serif;white-space:nowrap;
 }
 .scan-flt-chip.active { border-color:#10b981;background:rgba(16,185,129,.18);color:#34d399; }
+/* Pregunta: ¿escanear otro documento? */
+#scanMoreAsk { display:none;position:absolute;inset:0;z-index:50;background:rgba(0,0,0,.72);align-items:center;justify-content:center;padding:24px; }
+#scanMoreAsk.show { display:flex; }
+.scan-more-card { width:100%;max-width:340px;background:#fff;border-radius:22px;padding:22px 20px 18px;text-align:center;box-shadow:0 20px 50px rgba(0,0,0,.5);font-family:'DM Sans',sans-serif; }
+.scan-more-thumb { position:relative;width:96px;height:120px;margin:0 auto 12px;border-radius:10px;overflow:visible; }
+.scan-more-thumb img { width:100%;height:100%;object-fit:cover;border-radius:10px;box-shadow:0 6px 18px rgba(0,0,0,.25); }
+.scan-more-thumb span { position:absolute;top:-8px;right:-10px;min-width:26px;height:26px;padding:0 6px;border-radius:13px;background:#10b981;color:#fff;font-size:13px;font-weight:900;display:flex;align-items:center;justify-content:center; }
+.scan-more-title { font-size:17px;font-weight:900;color:#0f172a; }
+.scan-more-q { font-size:14px;font-weight:600;color:#475569;margin:6px 0 16px; }
+.scan-more-btn { display:block;width:100%;padding:14px;border-radius:14px;border:none;font-size:15px;font-weight:800;cursor:pointer;font-family:'DM Sans',sans-serif;margin-top:10px; }
+.scan-more-btn.yes { background:linear-gradient(135deg,#f59e0b,#ea580c);color:#fff; }
+.scan-more-btn.no  { background:#10b981;color:#fff; }
+.scan-more-btn:active { transform:scale(.97); }
+/* Resumen simple: una línea por dato */
+.scan-summary { padding:12px 16px; }
+.scan-sum-title { font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.6px;color:rgba(255,255,255,.5);margin-bottom:6px;font-family:'DM Sans',sans-serif; }
+.scan-summary .scan-meta-row { padding:6px 10px;margin-bottom:5px; }
+.scan-summary .scan-meta-row > div { display:flex;align-items:center;gap:8px;min-width:0; }
+.scan-summary .scan-meta-lbl { margin:0;flex:0 0 auto;min-width:92px; }
+.scan-summary .scan-meta-val, .scan-summary .scan-meta-input { flex:1;min-width:0;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
+.scan-summary .scan-meta-input { padding:4px 0 !important;min-height:0 !important;height:auto !important;border:none !important;background:none !important;box-shadow:none !important; }
+body:not(.dark) .scan-sum-title { color:#64748b; }
+body:not(.dark) .scan-summary .scan-meta-input::placeholder { color:#94a3b8; }
 /* Revisar: la hoja siempre visible; si no cabe todo, la pantalla se desliza */
 #scanReview { overflow-y:auto;-webkit-overflow-scrolling:touch; }
 #scanReview > * { flex-shrink:0; }
@@ -7374,6 +7397,17 @@ if (typeof AbortSignal !== 'undefined' && !AbortSignal.timeout) {
     </div>
   </div>
 
+  <!-- ── ¿ESCANEAR OTRO DOCUMENTO? ── -->
+  <div id="scanMoreAsk">
+    <div class="scan-more-card">
+      <div class="scan-more-thumb"><img id="scanMoreImg" src="" alt=""/><span id="scanMoreNum">1</span></div>
+      <div class="scan-more-title">Documento escaneado</div>
+      <div class="scan-more-q">¿Deseas escanear otro documento?</div>
+      <button class="scan-more-btn yes" onclick="scanMoreYes()">📷 Sí, escanear otro</button>
+      <button class="scan-more-btn no" onclick="scanMoreNo()">✓ No, terminar</button>
+    </div>
+  </div>
+
   <!-- ── REVIEW VIEW ── -->
   <div id="scanReview">
     <!-- Top bar -->
@@ -7400,8 +7434,9 @@ if (typeof AbortSignal !== 'undefined' && !AbortSignal.timeout) {
       <div class="scan-flt-chip" onclick="reAdjustScanPage()">✂️ Recortar</div>
     </div>
 
-    <!-- Metadata -->
-    <div class="scan-meta-panel">
+    <!-- Metadata (resumen) -->
+    <div class="scan-meta-panel scan-summary">
+      <div class="scan-sum-title">Resumen</div>
       <div class="scan-meta-row">
         <span class="scan-meta-icon">🚛</span>
         <div style="flex:1">
@@ -7430,6 +7465,7 @@ if (typeof AbortSignal !== 'undefined' && !AbortSignal.timeout) {
           <input class="scan-meta-input" id="scanDocType" placeholder="BOL / Factura / Inspeccion..." type="text"/>
         </div>
       </div>
+
     </div>
 
     <!-- Format selector -->
@@ -26317,6 +26353,7 @@ function closeScannerSheet() {
   stopScanCamera();
   closeOverlay('scannerSheet');
   document.getElementById('scanAdjust').classList.remove('show');
+  document.getElementById('scanMoreAsk').classList.remove('show');
   scanPages = []; scanActiveIdx = 0;
   scanRawPages = []; scanSrcPages = []; scanPageFilter = [];
   updateScanBadge();
@@ -26930,7 +26967,6 @@ async function scanAdjDone() {
     scanPageFilter.push(filter);
     scanPages.push(applyScanFilter(warped, filter));
     scanActiveIdx = scanPages.length - 1;
-    showToast('info','📄','Página capturada', scanPages.length + ' página(s) en total', 2000);
   } else {
     scanRawPages[idx].quad = quad.map(p => ({ x: p.x, y: p.y }));
     scanSrcPages[idx] = srcUrl;
@@ -26940,7 +26976,24 @@ async function scanAdjDone() {
   updateScanBadge();
   updateGalleryThumb();
   document.getElementById('scanAdjust').classList.remove('show');
+  if (idx === null) { _askScanMore(); return; }
   showScanReview(scanActiveIdx);
+}
+// Después de cada documento nuevo: ¿escanear otro o terminar?
+function _askScanMore() {
+  document.getElementById('scanMoreImg').src = scanPages[scanPages.length - 1] || '';
+  document.getElementById('scanMoreNum').textContent = scanPages.length;
+  document.getElementById('scanMoreAsk').classList.add('show');
+}
+function scanMoreYes() {
+  document.getElementById('scanMoreAsk').classList.remove('show');
+  document.getElementById('scanReview').classList.remove('show');
+  document.getElementById('scanCameraView').style.display = 'flex';
+  startScanCamera();
+}
+function scanMoreNo() {
+  document.getElementById('scanMoreAsk').classList.remove('show');
+  showScanReview(scanPages.length - 1);
 }
 async function reAdjustScanPage() {
   const raw = scanRawPages[scanActiveIdx];
@@ -33635,7 +33688,9 @@ body:not(.dark) .card, body:not(.dark) .tool-inline-card, body:not(.dark) .sett-
     'En iPhone la búsqueda solo funciona en la app instalada (recompilada), no en Safari.':'On iPhone, search only works in the installed app (rebuilt), not in Safari.',
     // Escanear documento
     '📄 Escanear Documento':'📄 Scan Document','Centra el documento en el encuadre':'Center the document in the frame',
-    'Documento detectado':'Document detected','Ajustar bordes':'Adjust edges','‹ Repetir':'‹ Retake','✓ Listo':'✓ Done',
+    'Documento detectado':'Document detected','Documento escaneado':'Document scanned',
+    '¿Deseas escanear otro documento?':'Do you want to scan another document?',
+    '📷 Sí, escanear otro':'📷 Yes, scan another','✓ No, terminar':'✓ No, finish','Resumen':'Summary','Ajustar bordes':'Adjust edges','‹ Repetir':'‹ Retake','✓ Listo':'✓ Done',
     'Arrastra las esquinas para ajustar el documento':'Drag the corners to fit the document',
     '🔍 Detectar':'🔍 Detect','⤢ Toda la foto':'⤢ Whole photo','Mejorado':'Enhanced','Gris':'Gray','B/N':'B/W','✂️ Recortar':'✂️ Crop',
     'Ve a Ajustes del navegador → Permisos → Cámara y permite el acceso.':'Go to browser Settings → Permissions → Camera and allow access.',
