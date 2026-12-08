@@ -5988,6 +5988,20 @@ button, .btn, .tab-btn { touch-action: manipulation; min-height: 44px; }
     background: linear-gradient(180deg, #fb923c, #ea580c);
   }
   #sideMenuToggle:active { opacity: .75; }
+  #dotNewsBadge {
+    display: none;
+    position: absolute;
+    top: -3px;
+    left: -3px;
+    width: 12px;
+    height: 11px;
+    border-radius: 50%;
+    background: #ef4444;
+    border: 2px solid #fff;
+    box-shadow: 0 0 6px rgba(239,68,68,.8);
+    pointer-events: none;
+  }
+  #dotNewsBadge.show { display: block; }
 
   #sideTabStack {
     position: fixed;
@@ -8269,7 +8283,8 @@ window.addEventListener('unhandledrejection', function(ev){ window._hosLogErr(ev
 
 <!-- ══ SIDE TAB MENU (main screen) ══ -->
 <button id="sideMenuToggle" onclick="openDotPanel()" aria-label="Menú lateral">
-  <span style="writing-mode:vertical-rl;transform:rotate(180deg);font-size:9px;font-weight:900;letter-spacing:2.5px;text-transform:uppercase;font-family:'DM Sans',sans-serif;pointer-events:none;">DASHBOARD</span>
+  <span style="writing-mode:vertical-rl;transform:rotate(180deg);font-size:9px;font-weight:900;letter-spacing:1.5px;text-transform:uppercase;font-family:'DM Sans',sans-serif;pointer-events:none;">DOT NEWS</span>
+  <span id="dotNewsBadge" aria-hidden="true"></span>
 </button>
 <div id="sideTabStack">
   <button class="side-tab-btn" onclick="closeSideTabMenu();openDotPanel()">
@@ -28068,6 +28083,21 @@ function openDotPanel() {
   if (lbl) lbl.textContent = 'Actualizado: ' + d.toLocaleDateString('es-US',{weekday:'long',year:'numeric',month:'long',day:'numeric'});
   _dotSwitchTab('news');
   el.style.display = 'flex';
+  _dotMarkNewsSeen();
+}
+/* Marca en el botón lateral cuando hay noticias DOT que el usuario no ha visto */
+function _dotNewsUnseen() {
+  let seen = [];
+  try { seen = JSON.parse(localStorage.getItem('hos_dot_news_seen') || '[]'); } catch(e) {}
+  return (typeof _dotNewsData !== 'undefined' ? _dotNewsData : []).some(n => !seen.includes(n.title));
+}
+function _dotUpdateNewsBadge() {
+  const b = document.getElementById('dotNewsBadge');
+  if (b) b.classList.toggle('show', _dotNewsUnseen());
+}
+function _dotMarkNewsSeen() {
+  try { localStorage.setItem('hos_dot_news_seen', JSON.stringify((typeof _dotNewsData !== 'undefined' ? _dotNewsData : []).map(n => n.title))); } catch(e) {}
+  _dotUpdateNewsBadge();
 }
 function closeDotPanel() {
   const el = document.getElementById('dotPanelOverlay');
@@ -28234,6 +28264,7 @@ In 2025, 20% of the inspected vehicles were placed out of service. 8% of drivers
 ✓ Vehicle documents up to date (registration, insurance, IFTA)`
   }
 ];
+_dotUpdateNewsBadge();
 
 function openDotNewsDetail(idx) {
   const _d = _dotNewsData[idx];
@@ -33934,7 +33965,7 @@ body:not(.dark) .card, body:not(.dark) .tool-inline-card, body:not(.dark) .sett-
     'Truck Stops':'Paradas de camión','Weigh Stations':'Básculas','Road Signs':'Señales viales',
     'Hours of':'Horas de','Service':'Servicio','Intelligence':'Inteligente',
     'ON-SHIFT':'TURNO','DRIVEN':'DISPONIBLE',
-    'Online':'En línea','Dashboard':'Tablero','DASHBOARD':'TABLERO','My Profile':'Mi perfil',
+    'Online':'En línea','Dashboard':'Tablero','DASHBOARD':'TABLERO','DOT NEWS':'DOT NOTICIAS','My Profile':'Mi perfil',
     '🛠️ Driver Tools':'🛠️ Herramientas',
     '34-Hour Reset':'Reinicio de 34 horas',
     'Countdown timer & FMCSA cycle restart rules':'Cuenta regresiva y reglas FMCSA para reiniciar el ciclo',
