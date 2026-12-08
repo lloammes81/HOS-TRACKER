@@ -19788,6 +19788,7 @@ let _restStartMs        = parseInt(localStorage.getItem('hos_rest_start') || '0'
 let _restViolMs         = 0;      // ms manejados durante el descanso (acumulador de violación)
 let _restViolNotified   = false;  // ya se mostró el toast de violación en este período
 let _shiftExpiredShown  = false;  // ya se notificó expiración del turno
+let _restStartToastShown = false; // aviso 'Descanso obligatorio iniciado' ya mostrado (una sola vez)
 
 function _updateViolationCard() {
   const pill    = document.getElementById('dashHeaderPill');
@@ -19803,7 +19804,7 @@ function _updateViolationCard() {
 
   // ── Sin turno iniciado ─────────────────────────────────────────
   if (!shiftActive) {
-    _restStartMs = null; _restViolMs = 0; _restViolNotified = false; _shiftExpiredShown = false;
+    _restStartMs = null; _restViolMs = 0; _restViolNotified = false; _shiftExpiredShown = false; _restStartToastShown = false;
     timeEl.textContent  = '--h --m';
     if (typeEl)  typeEl.textContent  = '30 Min break · 10H rest tracking';
     if (titleEl) titleEl.textContent = 'Start pre-trip to activate countdown';
@@ -19941,7 +19942,8 @@ function _updateViolationCard() {
     if (!_restStartMs) {
       _restStartMs = now;
       localStorage.setItem('hos_rest_start', _restStartMs);
-      if (typeof showToast === 'function') {
+      if (!_restStartToastShown && typeof showToast === 'function') {
+        _restStartToastShown = true;
         showToast('info', '🛏️', 'Mandatory Rest Started',
           'On-duty time limit reached. 10H rest countdown has begun.', 8000);
       }
@@ -19968,7 +19970,7 @@ function _updateViolationCard() {
       // Descanso completo → resetear todos los relojes
       hosShiftStartTime = null;
       localStorage.removeItem('hos_shift_start');
-      _restStartMs = null; _restViolMs = 0; _restViolNotified = false; _shiftExpiredShown = false;
+      _restStartMs = null; _restViolMs = 0; _restViolNotified = false; _shiftExpiredShown = false; _restStartToastShown = false;
       localStorage.removeItem('hos_rest_start');
       if (typeof b30Reset === 'function') b30Reset();
       if (window._hosTracker?.setInitialHours) {
