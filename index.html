@@ -7543,13 +7543,6 @@ if (typeof AbortSignal !== 'undefined' && !AbortSignal.timeout) {
         </div>
       </div>
       <div class="scan-meta-row">
-        <span class="scan-meta-icon">📍</span>
-        <div style="flex:1">
-          <div class="scan-meta-lbl">Ubicación GPS</div>
-          <div class="scan-meta-val" id="scanLocVal">Obteniendo...</div>
-        </div>
-      </div>
-      <div class="scan-meta-row">
         <span class="scan-meta-icon">📝</span>
         <div style="flex:1">
           <div class="scan-meta-lbl">Tipo de documento</div>
@@ -26539,7 +26532,6 @@ async function openScannerSheet() {
   document.getElementById('scanCameraView').style.display = 'flex';
   document.getElementById('scanReview').classList.remove('show');
   await startScanCamera();
-  getScanLocation();
   setScanDate();
   prefillTruckNum();
   setScanDocType('');
@@ -27591,14 +27583,13 @@ function buildDocInfo() {
   const truck   = document.getElementById('scanTruckNum').value  || 'N/A';
   const docType = window._scanDocType || 'Documento';
   const date    = document.getElementById('scanDateVal').textContent.trim();
-  const loc     = document.getElementById('scanLocVal').textContent.trim();
-  return { truck, docType, date, loc };
+  return { truck, docType, date };
 }
 
 // ── Generate PDF ──────────────────────────────────────────────────────────
 async function buildPDF() {
   const { jsPDF } = window.jspdf;
-  const { truck, docType, date, loc } = buildDocInfo();
+  const { truck, docType, date } = buildDocInfo();
   const pdf = new jsPDF({ orientation:'portrait', unit:'mm', format:'letter' });
   const W = 215.9, H = 279.4;
 
@@ -27612,7 +27603,7 @@ async function buildPDF() {
     pdf.text('HOS TRACKER — ' + docType.toUpperCase(), 10, 13);
     pdf.setTextColor(180,180,180);
     pdf.setFontSize(7); pdf.setFont('helvetica','normal');
-    pdf.text('Camion: ' + truck + '   Fecha: ' + date + '   Ubicacion: ' + loc, 10, 19);
+    pdf.text('Camion: ' + truck + '   Fecha: ' + date, 10, 19);
 
     // Document image — fill usable area keeping the page proportions
     const imgH = H - 30;
@@ -27665,12 +27656,11 @@ async function saveScanToDevice() {
 // ── WhatsApp ──────────────────────────────────────────────────────────────
 async function sendScanWhatsApp() {
   if (!_scanDocTypeOk()) return;
-  const { truck, docType, date, loc } = buildDocInfo();
+  const { truck, docType, date } = buildDocInfo();
   const msg = encodeURIComponent(
     '📄 *' + docType + '*\n' +
     '🚛 Camión: *' + truck + '*\n' +
-    '📅 Fecha: ' + date + '\n' +
-    '📍 Ubicación: ' + loc + '\n\n' +
+    '📅 Fecha: ' + date + '\n\n' +
     '_Enviado desde Truck Precision_'
   );
 
@@ -27703,12 +27693,11 @@ async function sendScanWhatsApp() {
 // ── Email ─────────────────────────────────────────────────────────────────
 async function sendScanEmail() {
   if (!_scanDocTypeOk()) return;
-  const { truck, docType, date, loc } = buildDocInfo();
+  const { truck, docType, date } = buildDocInfo();
   const subject = encodeURIComponent(docType + ' — Camión ' + truck + ' — ' + date);
   const body    = encodeURIComponent(
     'Adjunto ' + docType + ' del camión ' + truck + '.\n' +
-    'Fecha: ' + date + '\n' +
-    'Ubicación: ' + loc + '\n\n' +
+    'Fecha: ' + date + '\n\n' +
     'Enviado desde Truck Precision.'
   );
 
