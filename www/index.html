@@ -5809,7 +5809,14 @@ body:not(.dark) .scan-summary .scan-meta-input::placeholder { color:#94a3b8; }
 /* Revisar: la hoja siempre visible; si no cabe todo, la pantalla se desliza */
 #scanReview { overflow-y:auto;-webkit-overflow-scrolling:touch; }
 #scanReview > * { flex-shrink:0; }
-#scanReview > .scan-review-img-wrap { flex:1 0 auto;min-height:48vh;min-height:48dvh;height:48dvh; }
+#scanReview > .scan-review-img-wrap { flex:1 0 auto;min-height:40vh;min-height:40dvh;height:40dvh; }
+#scanReview .scan-summary .scan-doctype-chips { padding:2px 0 10px; }
+#scanReview .scan-save-chip { border-color:rgba(16,185,129,.45);background:rgba(16,185,129,.10);color:#059669; }
+body:not(.dark) #scanReview .scan-flt-chip { position:relative;color:#0f172a;border-color:#cbd5e1; }
+body:not(.dark) #scanReview .scan-flt-chip::before { content:'';position:absolute;inset:0;border-radius:inherit;background:#f1f5f9;z-index:-1; }
+body:not(.dark) #scanReview .scan-flt-chip.active { color:#059669;border-color:#10b981; }
+body:not(.dark) #scanReview .scan-flt-chip.active::before { background:#d1fae5; }
+body:not(.dark) #scanReview .scan-filter-row { isolation:isolate; }
 #scanReview > .scan-send-footer { position:sticky;bottom:0;z-index:5;background:var(--surface,#1e293b);border-top:1px solid rgba(0,0,0,.08);box-shadow:0 -6px 18px rgba(0,0,0,.12);padding-bottom:env(safe-area-inset-bottom,0px); }
 
 /* ── HUD MANEJO ring states ───────────────────────────── */
@@ -7503,7 +7510,7 @@ if (typeof AbortSignal !== 'undefined' && !AbortSignal.timeout) {
   <div id="scanReview">
     <!-- Top bar -->
     <div class="scan-topbar" style="background:rgba(0,0,0,.95)">
-      <button class="scan-top-btn" onclick="backToCamera()">‹ Cámara</button>
+      <button class="scan-top-btn" onclick="backToCamera()" style="font-size:12px;width:auto;padding:0 12px;border-radius:99px;white-space:nowrap">‹ Cámara</button>
       <div class="scan-topbar-title">Revisar y Enviar</div>
       <button class="scan-top-btn" onclick="addMorePages()" style="font-size:12px;width:auto;padding:0 10px;border-radius:99px">+ Página</button>
     </div>
@@ -7527,7 +7534,24 @@ if (typeof AbortSignal !== 'undefined' && !AbortSignal.timeout) {
 
     <!-- Metadata (resumen) -->
     <div class="scan-meta-panel scan-summary">
-      <div class="scan-sum-title">Resumen</div>
+      <div class="scan-sum-title">📝 Tipo de documento</div>
+      <div class="scan-doctype-chips" id="scanDocTypeChips">
+            <div class="scan-doctype-chip" data-type="BOL" onclick="setScanDocType('BOL')">📦 BOL</div>
+            <div class="scan-doctype-chip" data-type="POD" onclick="setScanDocType('POD')">✅ POD</div>
+            <div class="scan-doctype-chip" data-type="Recibo de diesel" onclick="setScanDocType('Recibo de diesel')">⛽ Diesel</div>
+            <div class="scan-doctype-chip" data-type="Recibo de lumper" onclick="setScanDocType('Recibo de lumper')">🧑‍🔧 Lumper</div>
+            <div class="scan-doctype-chip" data-type="Recibo de báscula" onclick="setScanDocType('Recibo de báscula')">⚖️ Báscula</div>
+            <div class="scan-doctype-chip" data-type="Recibo de peaje" onclick="setScanDocType('Recibo de peaje')">🛣️ Peaje</div>
+            <div class="scan-doctype-chip" data-type="Recibo de reparación" onclick="setScanDocType('Recibo de reparación')">🔧 Reparación</div>
+      </div>
+      <div class="scan-meta-row">
+        <span class="scan-meta-icon">✏️</span>
+        <div style="flex:1">
+          <div class="scan-meta-lbl">Otro tipo</div>
+          <input class="scan-meta-input" id="scanDocType" placeholder="Escríbelo aquí" type="text" oninput="setScanDocType(this.value, true)"/>
+        </div>
+      </div>
+      <div class="scan-sum-title" style="margin-top:12px">📋 Datos</div>
       <div class="scan-meta-row">
         <span class="scan-meta-icon">🚛</span>
         <div style="flex:1">
@@ -7542,22 +7566,6 @@ if (typeof AbortSignal !== 'undefined' && !AbortSignal.timeout) {
           <div class="scan-meta-val" id="scanDateVal"></div>
         </div>
       </div>
-      <div class="scan-meta-row">
-        <span class="scan-meta-icon">📝</span>
-        <div style="flex:1">
-          <div class="scan-meta-lbl">Tipo de documento</div>
-          <input class="scan-meta-input" id="scanDocType" placeholder="Otro tipo (escríbelo)" type="text" oninput="setScanDocType(this.value, true)"/>
-        </div>
-      </div>
-      <div class="scan-doctype-chips" id="scanDocTypeChips">
-            <div class="scan-doctype-chip" data-type="BOL" onclick="setScanDocType('BOL')">📦 BOL</div>
-            <div class="scan-doctype-chip" data-type="POD" onclick="setScanDocType('POD')">✅ POD</div>
-            <div class="scan-doctype-chip" data-type="Recibo de diesel" onclick="setScanDocType('Recibo de diesel')">⛽ Diesel</div>
-            <div class="scan-doctype-chip" data-type="Recibo de lumper" onclick="setScanDocType('Recibo de lumper')">🧑‍🔧 Lumper</div>
-            <div class="scan-doctype-chip" data-type="Recibo de báscula" onclick="setScanDocType('Recibo de báscula')">⚖️ Báscula</div>
-            <div class="scan-doctype-chip" data-type="Recibo de peaje" onclick="setScanDocType('Recibo de peaje')">🛣️ Peaje</div>
-            <div class="scan-doctype-chip" data-type="Recibo de reparación" onclick="setScanDocType('Recibo de reparación')">🔧 Reparación</div>
-      </div>
 
     </div>
 
@@ -7567,6 +7575,7 @@ if (typeof AbortSignal !== 'undefined' && !AbortSignal.timeout) {
     <div class="scan-format-row" style="padding:8px 16px">
       <div class="scan-fmt-chip active" id="fmtPDF" onclick="setScanFormat('PDF')">📄 PDF</div>
       <div class="scan-fmt-chip" id="fmtJPG" onclick="setScanFormat('JPG')">🖼️ JPG</div>
+      <div class="scan-fmt-chip scan-save-chip" onclick="saveScanToDevice()">💾 Guardar</div>
     </div>
 
     <!-- Send buttons -->
@@ -7578,11 +7587,6 @@ if (typeof AbortSignal !== 'undefined' && !AbortSignal.timeout) {
         <span style="font-size:18px">📧</span> Email
       </button>
     </div>
-    </div>
-    <div style="padding:0 16px calc(20px + env(safe-area-inset-bottom,0px))">
-      <button onclick="saveScanToDevice()" style="width:100%;padding:12px;border-radius:14px;border:1.5px solid rgba(245,158,11,.3);background:rgba(245,158,11,.08);color:#f59e0b;font-size:14px;font-weight:700;cursor:pointer;font-family:'DM Sans',sans-serif">
-        💾 Guardar en Dispositivo
-      </button>
     </div>
   </div>
 </dialog>
