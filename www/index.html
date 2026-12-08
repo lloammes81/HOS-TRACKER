@@ -25403,46 +25403,13 @@ try { init(); } catch(e) { console.error('init() failed:', e); }
     // Se expone como global para poder ejecutarla justo después de conceder el
     // permiso desde la pantalla unificada de permisos (grantAppPermissions).
     window.scheduleHOSNotifications = async function scheduleHOSNotifications() {
-      // Noticias DOT: notificar items no vistos
-      const seenNews = JSON.parse(localStorage.getItem('hos_seen_news') || '[]');
-      const newItems = (typeof _dotNewsData !== 'undefined' ? _dotNewsData : [])
-        .map((item, i) => ({ ...item, id: i }))
-        .filter(item => !seenNews.includes(item.id));
-
-      const newsNotifs = newItems.slice(0, 3).map((item, i) => ({
-        id:    2000 + item.id,
-        title: `🚛 ${item.tag} — Truck Precision`,
-        body:  item.title,
-        schedule: { at: new Date(Date.now() + (i + 1) * 30 * 60 * 1000) }, // cada 30 min
-        smallIcon:  'ic_stat_icon_config_sample',
-        channelId:  'hos_news'
-      }));
-
-      // Recordatorio diario a las 8:00 AM
-      const tomorrow8am = new Date();
-      tomorrow8am.setDate(tomorrow8am.getDate() + 1);
-      tomorrow8am.setHours(8, 0, 0, 0);
-      const dailyNotif = {
-        id:    9000,
-        title: '🚛 Truck Precision — Noticias DOT',
-        body:  'Revisa las últimas alertas y regulaciones del día.',
-        schedule: { at: tomorrow8am, repeats: true, every: 'day' },
-        smallIcon:  'ic_stat_icon_config_sample',
-        channelId:  'hos_news'
-      };
-
-      // Cancelar notifs de noticias anteriores y reprogramar
-      const toCancel = newItems.slice(0, 3).map(item => ({ id: 2000 + item.id }));
-      if (toCancel.length) await LocalNotifications.cancel({ notifications: toCancel }).catch(() => {});
-
-      const allNotifs = [...newsNotifs, dailyNotif];
-      if (allNotifs.length) {
-        if (window._sysNotifTr) allNotifs.forEach(n => { n.title = window._sysNotifTr(n.title); n.body = window._sysNotifTr(n.body); });
-        await LocalNotifications.schedule({ notifications: allNotifs });
-        // Marcar items como "notificados"
-        const nowSeen = [...seenNews, ...newItems.map(i => i.id)];
-        localStorage.setItem('hos_seen_news', JSON.stringify(nowSeen));
-      }
+      // Las noticias DOT ya no se notifican en el teléfono: solo se ven en el
+      // botón lateral DOT NOTICIAS (con su punto rojo). Se cancelan las que
+      // pudieran haber quedado programadas de versiones anteriores
+      // (noticias fijas 2000+ y recordatorio diario 9000).
+      const old = [{ id: 9000 }];
+      for (let i = 0; i < 10; i++) old.push({ id: 2000 + i });
+      await LocalNotifications.cancel({ notifications: old }).catch(() => {});
     };
 
     // Permiso: NO se solicita aquí para no mostrar un diálogo suelto antes de la
