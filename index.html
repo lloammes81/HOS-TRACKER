@@ -5825,6 +5825,11 @@ body:not(.dark) .scan-summary .scan-meta-input::placeholder { color:#94a3b8; }
 #scanReview > * { flex-shrink:0; }
 #scanReview > .scan-review-img-wrap { flex:1 0 auto;min-height:40vh;min-height:40dvh;height:40dvh; }
 #scanReview .scan-summary .scan-doctype-chips { padding:2px 0 10px; }
+/* Tipo de documento: menú desplegable */
+.scan-summary .scan-doctype-select { -webkit-appearance:none;appearance:none;cursor:pointer;color:inherit;font-weight:700;text-align-last:right;font-family:'DM Sans',sans-serif; }
+.scan-doctype-select option { color:#0f172a; }
+#scanDocTypeChips.need { animation:scanTypeShake .4s;box-shadow:0 0 0 1.5px #ef4444 inset; }
+.scan-summary .scan-doctype-row > div::after { content:'▾';font-size:14px;opacity:.6;flex:0 0 auto; }
 #scanReview .scan-save-chip { border-color:rgba(16,185,129,.45);background:rgba(16,185,129,.10);color:#059669; }
 body:not(.dark) #scanReview .scan-flt-chip { position:relative;color:#0f172a;border-color:#cbd5e1; }
 body:not(.dark) #scanReview .scan-flt-chip::before { content:'';position:absolute;inset:0;border-radius:inherit;background:#f1f5f9;z-index:-1; }
@@ -7567,14 +7572,21 @@ if (typeof AbortSignal !== 'undefined' && !AbortSignal.timeout) {
     <!-- Metadata (resumen) -->
     <div class="scan-meta-panel scan-summary">
       <div class="scan-sum-title">📝 Tipo de documento</div>
-      <div class="scan-doctype-chips" id="scanDocTypeChips">
-            <div class="scan-doctype-chip" data-type="BOL" onclick="setScanDocType('BOL')">📦 BOL</div>
-            <div class="scan-doctype-chip" data-type="POD" onclick="setScanDocType('POD')">✅ POD</div>
-            <div class="scan-doctype-chip" data-type="Recibo de diesel" onclick="setScanDocType('Recibo de diesel')">⛽ Diesel</div>
-            <div class="scan-doctype-chip" data-type="Recibo de lumper" onclick="setScanDocType('Recibo de lumper')">🧑‍🔧 Lumper</div>
-            <div class="scan-doctype-chip" data-type="Recibo de báscula" onclick="setScanDocType('Recibo de báscula')">⚖️ Báscula</div>
-            <div class="scan-doctype-chip" data-type="Recibo de peaje" onclick="setScanDocType('Recibo de peaje')">🛣️ Peaje</div>
-            <div class="scan-doctype-chip" data-type="Recibo de reparación" onclick="setScanDocType('Recibo de reparación')">🔧 Reparación</div>
+      <div class="scan-meta-row scan-doctype-row" id="scanDocTypeChips">
+        <span class="scan-meta-icon">📂</span>
+        <div style="flex:1">
+          <div class="scan-meta-lbl">Tipo</div>
+          <select class="scan-meta-input scan-doctype-select" id="scanDocTypeSel" onchange="setScanDocType(this.value)">
+            <option value="">Elegir</option>
+            <option value="BOL">📦 BOL</option>
+            <option value="POD">✅ POD</option>
+            <option value="Recibo de diesel">⛽ Diesel</option>
+            <option value="Recibo de lumper">🧑‍🔧 Lumper</option>
+            <option value="Recibo de báscula">⚖️ Báscula</option>
+            <option value="Recibo de peaje">🛣️ Peaje</option>
+            <option value="Recibo de reparación">🔧 Reparación</option>
+          </select>
+        </div>
       </div>
       <div class="scan-meta-row">
         <span class="scan-meta-icon">✏️</span>
@@ -27614,8 +27626,8 @@ function setScanDocType(type, fromInput) {
   const inp = document.getElementById('scanDocType');
   if (!fromInput && inp) inp.value = '';
   window._scanDocType = (type || '').trim();
-  document.querySelectorAll('#scanDocTypeChips .scan-doctype-chip').forEach(c =>
-    c.classList.toggle('active', !fromInput && c.dataset.type === type));
+  const sel = document.getElementById('scanDocTypeSel');
+  if (sel) sel.value = (!fromInput && [...sel.options].some(o => o.value === type)) ? type : '';
   document.getElementById('scanDocTypeChips')?.classList.remove('need');
 }
 // Verificar que el chofer eligió el tipo antes de enviar/guardar.
