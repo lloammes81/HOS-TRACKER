@@ -27424,37 +27424,79 @@ function warpScanQuad(src, q) {
 }
 
 // ═══ Filtros: Original · Mejorado · Gris · B/N ═════════════════════════════
+// 1) Se estima el color del papel por zonas (canal por canal) y se divide:
+//    quita sombras y el tono amarillo/naranja de la luz → papel blanco neutro.
+// 2) Curva de contraste suave: el papel se limpia a blanco, la tinta se oscurece
+//    sin perder trazos finos ni la letra pequeña.
+// 3) Mejorado conserva los colores (sellos, firmas azules, resaltador) un poco
+//    más vivos; Gris y B/N trabajan sobre la luminosidad ya limpia.
 function applyScanFilter(canvas, mode) {
   if (mode === 'original') return canvas.toDataURL('image/jpeg', 0.9);
   const w = canvas.width, h = canvas.height;
   const out = document.createElement('canvas'); out.width = w; out.height = h;
   const x = out.getContext('2d'); x.drawImage(canvas, 0, 0);
   const id = x.getImageData(0, 0, w, h), d = id.data;
-  // Fondo del papel: máximo por bloques + suavizado (quita sombras y lo deja blanco)
-  const B = 12, bw = Math.ceil(w / B), bh = Math.ceil(h / B);
-  let bg = new Float32Array(bw * bh);
+  // Color del papel por bloques: el píxel más claro de cada bloque (r,g,b)
+  const B = Math.max(12, Math.round(Math.max(w, h) / 90)), bw = Math.ceil(w / B), bh = Math.ceil(h / B);
+  const bl = new Float32Array(bw * bh), bR = new Float32Array(bw * bh), bG = new Float32Array(bw * bh), bB = new Float32Array(bw * bh);
   for (let y = 0; y < h; y++) for (let xx = 0; xx < w; xx++) {
     const j = (y * w + xx) * 4, l = d[j] * .299 + d[j + 1] * .587 + d[j + 2] * .114, b = ((y / B) | 0) * bw + ((xx / B) | 0);
-    if (l > bg[b]) bg[b] = l;
+    if (l > bl[b]) { bl[b] = l; bR[b] = d[j]; bG[b] = d[j + 1]; bB[b] = d[j + 2]; }
   }
-  bg = _scanBoxBlur(bg, bw, bh, 2);
-  const gam = new Uint8ClampedArray(256);
-  for (let i = 0; i < 256; i++) gam[i] = 255 * Math.pow(i / 255, 1.35);
+  // Bloques cubiertos de tinta (mucho más oscuros que sus vecinos): usar el máximo cercano
+  const bl2 = new Float32Array(bl.length), R2 = new Float32Array(bl.length), G2 = new Float32Array(bl.length), B2 = new Float32Array(bl.length);
+  for (let by = 0; by < bh; by++) for (let bx = 0; bx < bw; bx++) {
+    let m = -1, k = by * bw + bx;
+    for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) {
+      const yy = by + oy, xx = bx + ox;
+      if (yy < 0 || xx < 0 || yy >= bh || xx >= bw) continue;
+      const q = yy * bw + xx;
+      if (bl[q] > m) { m = bl[q]; k = q; }
+    }
+    const i = by * bw + bx;
+    bl2[i] = m; R2[i] = bR[k]; G2[i] = bG[k]; B2[i] = bB[k];
+  }
+  const sR = _scanBoxBlur(_scanBoxBlur(R2, bw, bh, 1), bw, bh, 1);
+  const sG = _scanBoxBlur(_scanBoxBlur(G2, bw, bh, 1), bw, bh, 1);
+  const sB = _scanBoxBlur(_scanBoxBlur(B2, bw, bh, 1), bw, bh, 1);
+  // Curva: papel (≥ 0.86) → blanco; tinta más oscura y con buen contraste
+  const curve = new Float32Array(1025);
+  for (let i = 0; i <= 1024; i++) {
+    const v = i / 1024, t = Math.max(0, Math.min(1, (v - 0.04) / 0.82));
+    curve[i] = t * t * (3 - 2 * t) * 0.35 + Math.pow(t, 1.45) * 0.65;
+  }
+  const C = v => curve[Math.max(0, Math.min(1024, (v * 1024) | 0))];
+  const lerp = (a, y0, x0, fx, fy) => {
+    const p = a[y0 * bw + x0], q = a[y0 * bw + x0 + 1], r = a[(y0 + 1) * bw + x0], s = a[(y0 + 1) * bw + x0 + 1];
+    const top = p + (q - p) * fx, bot = r + (s - r) * fx;
+    return top + (bot - top) * fy;
+  };
+  const SAT = 1.25;
   for (let y = 0; y < h; y++) {
     const gy = Math.min(bh - 1.001, Math.max(0, (y + .5) / B - .5)), y0 = gy | 0, fy = gy - y0;
     for (let xx = 0; xx < w; xx++) {
       const gx = Math.min(bw - 1.001, Math.max(0, (xx + .5) / B - .5)), x0 = gx | 0, fx = gx - x0;
-      const a = bg[y0 * bw + x0] + (bg[y0 * bw + x0 + 1] - bg[y0 * bw + x0]) * fx;
-      const b = bg[(y0 + 1) * bw + x0] + (bg[(y0 + 1) * bw + x0 + 1] - bg[(y0 + 1) * bw + x0]) * fx;
-      const f = 255 / (Math.max(40, a + (b - a) * fy) * 0.93);
       const j = (y * w + xx) * 4;
-      let r = gam[Math.min(255, d[j] * f | 0)], g = gam[Math.min(255, d[j + 1] * f | 0)], bl = gam[Math.min(255, d[j + 2] * f | 0)];
-      if (mode !== 'enhanced') {
-        let l = r * .299 + g * .587 + bl * .114;
-        if (mode === 'bw') l = l < 120 ? 0 : l > 185 ? 255 : (l - 120) * 255 / 65;
-        r = g = bl = l;
+      const nr = d[j] / Math.max(30, lerp(sR, y0, x0, fx, fy));
+      const ng = d[j + 1] / Math.max(30, lerp(sG, y0, x0, fx, fy));
+      const nb = d[j + 2] / Math.max(30, lerp(sB, y0, x0, fx, fy));
+      const n = nr * .299 + ng * .587 + nb * .114;
+      const L = C(n);
+      let r, g, b;
+      if (mode === 'enhanced') {
+        // Mantener el color: misma luminosidad nueva, croma algo más vivo
+        const k = n > 0.004 ? L / n : 0;
+        r = nr * k; g = ng * k; b = nb * k;
+        r = L + (r - L) * SAT; g = L + (g - L) * SAT; b = L + (b - L) * SAT;
+        r *= 255; g *= 255; b *= 255;
+      } else if (mode === 'bw') {
+        // Umbral sobre la luminosidad limpia: líneas y letra pequeña quedan negras
+        const t = Math.max(0, Math.min(1, (n - 0.70) / 0.16));
+        r = g = b = 255 * t * t * (3 - 2 * t);
+      } else {
+        r = g = b = 255 * L;
       }
-      d[j] = r; d[j + 1] = g; d[j + 2] = bl;
+      d[j] = r; d[j + 1] = g; d[j + 2] = b;
     }
   }
   x.putImageData(id, 0, 0);
