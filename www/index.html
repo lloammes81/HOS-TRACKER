@@ -5831,6 +5831,44 @@ body:not(.dark) .scan-summary .scan-meta-input::placeholder { color:#94a3b8; }
 #scanDocTypeChips.need { animation:scanTypeShake .4s;box-shadow:0 0 0 1.5px #ef4444 inset; }
 .scan-summary .scan-doctype-row > div::after { content:'▾';font-size:14px;opacity:.6;flex:0 0 auto; }
 #scanReview .scan-save-chip { border-color:rgba(16,185,129,.45);background:rgba(16,185,129,.10);color:#059669; }
+/* ── Mis documentos ── */
+.scan-docs-view { position:fixed;inset:0;z-index:60;display:none;flex-direction:column;background:#f8fafc;color:#0f172a;font-family:'DM Sans',sans-serif; }
+.scan-docs-view.show { display:flex; }
+.scan-docs-head { display:flex;align-items:center;gap:12px;padding:calc(14px + env(safe-area-inset-top,0px)) 16px 12px;border-bottom:1px solid rgba(148,163,184,.25); }
+.scan-docs-back { width:38px;height:38px;border-radius:12px;border:none;background:rgba(148,163,184,.18);color:inherit;font-size:22px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center; }
+.scan-docs-title { font-size:17px;font-weight:800; }
+.scan-docs-sub { font-size:12px;color:#64748b;margin-top:2px; }
+.scan-docs-list { flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:12px 16px calc(24px + env(safe-area-inset-bottom,0px)); }
+.scan-doc-item { display:flex;align-items:center;gap:12px;padding:10px;border-radius:14px;background:#fff;border:1px solid rgba(148,163,184,.25);margin-bottom:10px; }
+.scan-doc-thumb { width:52px;height:68px;border-radius:8px;object-fit:cover;background:#e2e8f0;flex-shrink:0;border:1px solid rgba(148,163,184,.3); }
+.scan-doc-info { flex:1;min-width:0; }
+.scan-doc-type { font-size:15px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis; }
+.scan-doc-meta { font-size:12px;color:#64748b;margin-top:3px;line-height:1.35; }
+.scan-doc-badge { display:inline-block;font-size:10px;font-weight:800;padding:2px 6px;border-radius:6px;background:rgba(245,158,11,.15);color:#d97706;margin-right:4px; }
+.scan-doc-act { width:40px;height:40px;border-radius:12px;border:none;font-size:17px;cursor:pointer;flex-shrink:0;display:flex;align-items:center;justify-content:center; }
+.scan-doc-share { background:rgba(16,185,129,.14);color:#059669; }
+.scan-doc-del { background:rgba(239,68,68,.12);color:#dc2626; }
+.scan-docs-empty { text-align:center;color:#64748b;font-size:14px;padding:48px 16px;line-height:1.5; }
+body.dark .scan-docs-view { background:#0f172a;color:#f1f5f9; }
+body.dark .scan-doc-item { background:#242d40;border-color:rgba(255,255,255,.06); }
+body.dark .scan-docs-sub, body.dark .scan-doc-meta, body.dark .scan-docs-empty { color:#94a3b8; }
+body.dark .scan-docs-view, body.dark .scan-docs-view button { font-family:'DM Sans',sans-serif; }
+/* ── Enviando: reloj de progreso ── */
+.scan-send-prog { position:fixed;inset:0;z-index:70;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.35); }
+.scan-send-prog.show { display:flex; }
+.scan-send-card { background:#fff;border-radius:20px;padding:18px 22px 14px;display:flex;flex-direction:column;align-items:center;gap:8px;box-shadow:0 12px 40px rgba(0,0,0,.35); }
+body.dark .scan-send-card { background:#242d40; }
+.scan-send-txt { font-size:13px;font-weight:800;color:#0f172a;font-family:'DM Sans',sans-serif; }
+body.dark .scan-send-txt { color:#f1f5f9; }
+.ssp-track { fill:none;stroke:rgba(148,163,184,.3);stroke-width:5; }
+.ssp-arc { fill:none;stroke:#10b981;stroke-width:5;stroke-linecap:round;stroke-dasharray:170;stroke-dashoffset:170;transform:rotate(-90deg);transform-origin:32px 32px;animation:sspArc 1.6s linear infinite; }
+.ssp-hand { stroke:#0f172a;stroke-linecap:round;transform-origin:32px 32px; }
+body.dark .ssp-hand { stroke:#f1f5f9; }
+.ssp-min { stroke-width:3;animation:sspSpin 1.2s linear infinite; }
+.ssp-hour { stroke-width:3.5;animation:sspSpin 7.2s linear infinite; }
+.ssp-dot { fill:#10b981; }
+@keyframes sspSpin { to { transform:rotate(360deg); } }
+@keyframes sspArc { 0% { stroke-dashoffset:170; } 100% { stroke-dashoffset:0; } }
 body:not(.dark) #scanReview .scan-flt-chip { position:relative;color:#0f172a;border-color:#cbd5e1; }
 body:not(.dark) #scanReview .scan-flt-chip::before { content:'';position:absolute;inset:0;border-radius:inherit;background:#f1f5f9;z-index:-1; }
 body:not(.dark) #scanReview .scan-flt-chip.active { color:#059669;border-color:#10b981; }
@@ -7443,7 +7481,10 @@ if (typeof AbortSignal !== 'undefined' && !AbortSignal.timeout) {
     <div class="scan-topbar">
       <button class="scan-top-btn" aria-label="Cerrar" onclick="closeScannerSheet()">✕</button>
       <div class="scan-topbar-title">📄 Escanear Documento</div>
-      <button class="scan-top-btn" onclick="toggleScanFlash()" id="scanFlashBtn" title="Flash">⚡</button>
+      <div style="display:flex;gap:8px">
+        <button class="scan-top-btn" onclick="openScanDocs()" aria-label="Mis documentos" title="Mis documentos">📁</button>
+        <button class="scan-top-btn" onclick="toggleScanFlash()" id="scanFlashBtn" title="Flash">⚡</button>
+      </div>
     </div>
 
     <!-- Viewport -->
@@ -7627,6 +7668,32 @@ if (typeof AbortSignal !== 'undefined' && !AbortSignal.timeout) {
         <span style="font-size:18px">📧</span> Email
       </button>
     </div>
+    </div>
+  </div>
+
+  <!-- ── MIS DOCUMENTOS (carpeta dentro de la app) ── -->
+  <div id="scanDocsView" class="scan-docs-view">
+    <div class="scan-docs-head">
+      <button class="scan-docs-back" onclick="closeScanDocs()" aria-label="Volver">‹</button>
+      <div style="flex:1;min-width:0">
+        <div class="scan-docs-title">📁 Mis documentos</div>
+        <div class="scan-docs-sub" id="scanDocsCount"></div>
+      </div>
+    </div>
+    <div class="scan-docs-list" id="scanDocsList" data-scroll></div>
+  </div>
+
+  <!-- ── Enviando: reloj de progreso ── -->
+  <div id="scanSendProg" class="scan-send-prog" aria-live="polite">
+    <div class="scan-send-card">
+      <svg viewBox="0 0 64 64" width="64" height="64" aria-hidden="true">
+        <circle cx="32" cy="32" r="27" class="ssp-track"/>
+        <circle cx="32" cy="32" r="27" class="ssp-arc"/>
+        <line x1="32" y1="32" x2="32" y2="15" class="ssp-hand ssp-min"/>
+        <line x1="32" y1="32" x2="43" y2="32" class="ssp-hand ssp-hour"/>
+        <circle cx="32" cy="32" r="2.6" class="ssp-dot"/>
+      </svg>
+      <div class="scan-send-txt" id="scanSendTxt">Enviando…</div>
     </div>
   </div>
 </dialog>
@@ -26601,6 +26668,8 @@ function closeScannerSheet() {
   closeOverlay('scannerSheet');
   document.getElementById('scanAdjust').classList.remove('show');
   document.getElementById('scanMoreAsk').classList.remove('show');
+  document.getElementById('scanDocsView')?.classList.remove('show');
+  document.getElementById('scanSendProg')?.classList.remove('show');
   scanPages = []; scanActiveIdx = 0;
   scanRawPages = []; scanSrcPages = []; scanPageFilter = [];
   updateScanBadge();
@@ -27764,31 +27833,38 @@ async function sendScanWhatsApp() {
     '📅 Fecha: ' + date + '\n\n' +
     '_Enviado desde Truck Precision_'
   );
+  _scanSendProgress(true);
+  try {
+    // Try Web Share API first (shares actual file on mobile)
+    if (navigator.share && scanFormat === 'PDF' && window.jspdf) {
+      try {
+        const pdf = await buildPDF();
+        const blob = pdf.output('blob');
+        const file = new File([blob], 'documento.pdf', { type:'application/pdf' });
+        await navigator.share({ files:[file], text: decodeURIComponent(msg) });
+        await _scanAfterSent(blob);
+        return;
+      } catch(e) { if (e && e.name === 'AbortError') return; /* fall through to URL method */ }
+    }
 
-  // Try Web Share API first (shares actual file on mobile)
-  if (navigator.share && scanFormat === 'PDF' && window.jspdf) {
-    try {
-      const pdf = await buildPDF();
-      const blob = pdf.output('blob');
-      const file = new File([blob], 'documento.pdf', { type:'application/pdf' });
-      await navigator.share({ files:[file], text: decodeURIComponent(msg) });
-      return;
-    } catch(e) { /* fall through to URL method */ }
+    if (navigator.share && scanFormat === 'JPG') {
+      try {
+        const res = await fetch(scanPages[0]);
+        const blob = await res.blob();
+        const file = new File([blob], 'documento.jpg', { type:'image/jpeg' });
+        await navigator.share({ files:[file], text: decodeURIComponent(msg) });
+        await _scanAfterSent();
+        return;
+      } catch(e) { if (e && e.name === 'AbortError') return; /* fall through */ }
+    }
+
+    // Fallback: open WhatsApp with text only
+    window.open('https://wa.me/?text=' + msg, '_blank');
+    await _scanAfterSent();
+    showToast('info','💬','WhatsApp abierto','Adjunta el archivo manualmente si es necesario',4000);
+  } finally {
+    _scanSendProgress(false);
   }
-
-  if (navigator.share && scanFormat === 'JPG') {
-    try {
-      const res = await fetch(scanPages[0]);
-      const blob = await res.blob();
-      const file = new File([blob], 'documento.jpg', { type:'image/jpeg' });
-      await navigator.share({ files:[file], text: decodeURIComponent(msg) });
-      return;
-    } catch(e) { /* fall through */ }
-  }
-
-  // Fallback: open WhatsApp with text only
-  window.open('https://wa.me/?text=' + msg, '_blank');
-  showToast('info','💬','WhatsApp abierto','Adjunta el archivo manualmente si es necesario',4000);
 }
 
 // ── Email ─────────────────────────────────────────────────────────────────
@@ -27801,24 +27877,152 @@ async function sendScanEmail() {
     'Fecha: ' + date + '\n\n' +
     'Enviado desde Truck Precision.'
   );
+  _scanSendProgress(true);
+  try {
+    // Try Web Share first (attaches file on mobile)
+    if (navigator.share && window.jspdf && scanFormat === 'PDF') {
+      try {
+        const pdf = await buildPDF();
+        const blob = pdf.output('blob');
+        const file = new File([blob], 'documento.pdf', { type:'application/pdf' });
+        await navigator.share({ files:[file], title: decodeURIComponent(subject), text: decodeURIComponent(body) });
+        await _scanAfterSent(blob);
+        return;
+      } catch(e) { if (e && e.name === 'AbortError') return; /* fall through */ }
+    }
 
-  // Try Web Share first (attaches file on mobile)
-  if (navigator.share && window.jspdf && scanFormat === 'PDF') {
-    try {
-      const pdf = await buildPDF();
-      const blob = pdf.output('blob');
-      const file = new File([blob], 'documento.pdf', { type:'application/pdf' });
-      await navigator.share({ files:[file], title: decodeURIComponent(subject), text: decodeURIComponent(body) });
-      return;
-    } catch(e) { /* fall through */ }
+    // Fallback: download + open mailto
+    await saveScanToDevice();
+    setTimeout(() => {
+      window.location.href = 'mailto:?subject=' + subject + '&body=' + body;
+    }, 800);
+    await _scanAfterSent();
+    showToast('info','📧','Email abierto','El archivo fue descargado — adjúntalo al correo',5000);
+  } finally {
+    _scanSendProgress(false);
   }
+}
 
-  // Fallback: download + open mailto
-  await saveScanToDevice();
-  setTimeout(() => {
-    window.location.href = 'mailto:?subject=' + subject + '&body=' + body;
-  }, 800);
-  showToast('info','📧','Email abierto','El archivo fue descargado — adjúntalo al correo',5000);
+// ── Enviando: reloj de progreso ─────────────────────────────────────────
+function _scanSendProgress(on) {
+  document.getElementById('scanSendProg')?.classList.toggle('show', !!on);
+}
+
+// ── Después de enviar: guardar en «Mis documentos» y volver a la pantalla principal
+async function _scanAfterSent(pdfBlob) {
+  try { await _scanSaveToFolder(pdfBlob); } catch(e) { console.warn('[docs] no se pudo guardar', e); }
+  closeScannerSheet();
+  try { switchTab('plan'); } catch(e) {}
+  showToast('info','📁','Documento guardado','En Mis documentos (📁 en el escáner)',3500);
+}
+
+/* ════════════════════════════════════════════════════════════
+   📁  MIS DOCUMENTOS — carpeta dentro de la app (IndexedDB)
+   Cada documento enviado se guarda aquí con su tipo, camión y fecha.
+════════════════════════════════════════════════════════════ */
+function _docsDb() {
+  return new Promise((res, rej) => {
+    const rq = indexedDB.open('hos_docs', 1);
+    rq.onupgradeneeded = () => { if (!rq.result.objectStoreNames.contains('docs')) rq.result.createObjectStore('docs', { keyPath: 'id' }); };
+    rq.onsuccess = () => res(rq.result);
+    rq.onerror = () => rej(rq.error);
+  });
+}
+async function _docsTx(mode, fn) {
+  const db = await _docsDb();
+  return new Promise((res, rej) => {
+    const tx = db.transaction('docs', mode), st = tx.objectStore('docs');
+    let out; const rq = fn(st);
+    if (rq) rq.onsuccess = () => { out = rq.result; };
+    tx.oncomplete = () => { db.close(); res(out); };
+    tx.onerror = () => { db.close(); rej(tx.error); };
+  });
+}
+function _scanThumb(src) {
+  return new Promise(res => {
+    const im = new Image();
+    im.onload = () => {
+      const w = 120, h = Math.round(im.naturalHeight * w / Math.max(1, im.naturalWidth));
+      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      c.getContext('2d').drawImage(im, 0, 0, w, h);
+      res(c.toDataURL('image/jpeg', 0.7));
+    };
+    im.onerror = () => res('');
+    im.src = src;
+  });
+}
+async function _scanSaveToFolder(pdfBlob) {
+  if (!scanPages.length || !window.indexedDB) return;
+  const { truck, docType, date } = buildDocInfo();
+  const base = (docType + '_' + truck + '_' + date).replace(/[^a-zA-Z0-9áéíóúñÁÉÍÓÚÑ]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
+  const files = [];
+  if (scanFormat === 'PDF' && (pdfBlob || window.jspdf)) {
+    const blob = pdfBlob || (await buildPDF()).output('blob');
+    files.push({ name: base + '.pdf', type: 'application/pdf', blob });
+  } else {
+    for (let i = 0; i < scanPages.length; i++) {
+      const blob = await (await fetch(scanPages[i])).blob();
+      files.push({ name: base + (scanPages.length > 1 ? '_p' + (i + 1) : '') + '.jpg', type: 'image/jpeg', blob });
+    }
+  }
+  const rec = { id: Date.now() + '-' + Math.random().toString(36).slice(2, 7), ts: Date.now(), docType, truck, date,
+    format: files[0].type === 'application/pdf' ? 'PDF' : 'JPG', pages: scanPages.length, thumb: await _scanThumb(scanPages[0]), files };
+  await _docsTx('readwrite', st => st.put(rec));
+}
+
+let _scanDocsCache = [];
+async function openScanDocs() {
+  document.getElementById('scanDocsView')?.classList.add('show');
+  await _renderScanDocs();
+}
+function closeScanDocs() {
+  document.getElementById('scanDocsView')?.classList.remove('show');
+}
+function _docEsc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+async function _renderScanDocs() {
+  const list = document.getElementById('scanDocsList'), cnt = document.getElementById('scanDocsCount');
+  if (!list) return;
+  try { _scanDocsCache = (await _docsTx('readonly', st => st.getAll())) || []; } catch(e) { _scanDocsCache = []; }
+  _scanDocsCache.sort((a, b) => b.ts - a.ts);
+  if (cnt) cnt.textContent = _scanDocsCache.length === 1 ? '1 documento' : _scanDocsCache.length + ' documentos';
+  if (!_scanDocsCache.length) {
+    list.innerHTML = '<div class="scan-docs-empty">📭<br>Aún no hay documentos.<br>Se guardan solos cuando los envías por WhatsApp o correo.</div>';
+    return;
+  }
+  list.innerHTML = _scanDocsCache.map((d, i) => `
+    <div class="scan-doc-item">
+      ${d.thumb ? `<img class="scan-doc-thumb" src="${d.thumb}" alt="">` : '<div class="scan-doc-thumb"></div>'}
+      <div class="scan-doc-info">
+        <div class="scan-doc-type">${_docEsc(d.docType)}</div>
+        <div class="scan-doc-meta"><span class="scan-doc-badge">${_docEsc(d.format)}</span>🚛 ${_docEsc(d.truck)}${d.pages > 1 ? ' · ' + d.pages + ' págs.' : ''}<br>📅 ${_docEsc(d.date)}</div>
+      </div>
+      <button class="scan-doc-act scan-doc-share" onclick="shareScanDoc(${i})" aria-label="Compartir">↗</button>
+      <button class="scan-doc-act scan-doc-del" onclick="deleteScanDoc(${i})" aria-label="Borrar">🗑</button>
+    </div>`).join('');
+}
+async function shareScanDoc(i) {
+  const d = _scanDocsCache[i];
+  if (!d || !d.files || !d.files.length) return;
+  const files = d.files.map(f => new File([f.blob], f.name, { type: f.type }));
+  try {
+    if (navigator.share && (!navigator.canShare || navigator.canShare({ files }))) {
+      await navigator.share({ files, title: d.docType });
+      return;
+    }
+  } catch(e) { if (e && e.name === 'AbortError') return; }
+  // Sin compartir nativo: descargar el archivo
+  d.files.forEach((f, k) => setTimeout(() => {
+    const url = URL.createObjectURL(f.blob), a = document.createElement('a');
+    a.href = url; a.download = f.name; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  }, k * 400));
+}
+async function deleteScanDoc(i) {
+  const d = _scanDocsCache[i];
+  if (!d) return;
+  if (!confirm('¿Borrar «' + d.docType + '» del ' + d.date + '?')) return;
+  try { await _docsTx('readwrite', st => st.delete(d.id)); } catch(e) {}
+  _renderScanDocs();
 }
 
 
