@@ -27821,6 +27821,15 @@ function buildDocInfo() {
   return { truck, docType, date };
 }
 
+// Nombre del archivo que se envía: tipo, camión, fecha y hora (ej. «BOL Camión 610 12-9-26 10.51»)
+function _scanShareName(ext) {
+  const { truck, docType } = buildDocInfo();
+  const d = new Date(), p2 = n => String(n).padStart(2, '0');
+  const stamp = (d.getMonth() + 1) + '-' + d.getDate() + '-' + String(d.getFullYear()).slice(2) + ' ' + p2(d.getHours()) + '.' + p2(d.getMinutes());
+  const t = (truck && truck !== 'N/A') ? ' Camión ' + truck : '';
+  return (docType + t + ' ' + stamp).replace(/[\\/:*?"<>|]+/g, '-') + '.' + ext;
+}
+
 // ── Generate PDF ──────────────────────────────────────────────────────────
 async function buildPDF() {
   const { jsPDF } = window.jspdf;
@@ -27830,31 +27839,15 @@ async function buildPDF() {
 
   for (let i = 0; i < scanPages.length; i++) {
     if (i > 0) pdf.addPage();
-    // Header bar
-    pdf.setFillColor(15, 23, 42);
-    pdf.rect(0, 0, W, 22, 'F');
-    pdf.setTextColor(245, 158, 11);
-    pdf.setFontSize(14); pdf.setFont('helvetica','bold');
-    pdf.text('HOS TRACKER — ' + docType.toUpperCase(), 10, 13);
-    pdf.setTextColor(180,180,180);
-    pdf.setFontSize(7); pdf.setFont('helvetica','normal');
-    pdf.text('Camion: ' + truck + '   Fecha: ' + date, 10, 19);
-
-    // Document image — fill usable area keeping the page proportions
-    const imgH = H - 30;
-    const boxW = W - 10, boxH = imgH - 8;
+    // Solo el documento (sin encabezado): llena la hoja manteniendo proporciones
+    const boxW = W - 10, boxH = H - 10;
     let dw = boxW, dh = boxH;
     try {
       const pr = pdf.getImageProperties(scanPages[i]);
       const r = Math.min(boxW / pr.width, boxH / pr.height);
       dw = pr.width * r; dh = pr.height * r;
     } catch (e) {}
-    pdf.addImage(scanPages[i], 'JPEG', 5 + (boxW - dw) / 2, 24 + (boxH - dh) / 2, dw, dh, '', 'MEDIUM');
-
-    // Page number
-    pdf.setTextColor(120,120,120);
-    pdf.setFontSize(8);
-    pdf.text('Pag. ' + (i+1) + ' / ' + scanPages.length, W - 20, H - 5);
+    pdf.addImage(scanPages[i], 'JPEG', 5 + (boxW - dw) / 2, 5 + (boxH - dh) / 2, dw, dh, '', 'MEDIUM');
   }
   return pdf;
 }
@@ -27905,8 +27898,8 @@ async function sendScanWhatsApp() {
       try {
         const pdf = await buildPDF();
         const blob = pdf.output('blob');
-        const file = new File([blob], 'documento.pdf', { type:'application/pdf' });
-        await navigator.share({ files:[file], text: decodeURIComponent(msg) });
+        const file = new File([blob], _scanShareName('pdf'), { type:'application/pdf' });
+        await navigator.share({ files:[file] });
         await _scanAfterSent(blob);
         return;
       } catch(e) { if (e && e.name === 'AbortError') return; /* fall through to URL method */ }
@@ -27916,8 +27909,8 @@ async function sendScanWhatsApp() {
       try {
         const res = await fetch(scanPages[0]);
         const blob = await res.blob();
-        const file = new File([blob], 'documento.jpg', { type:'image/jpeg' });
-        await navigator.share({ files:[file], text: decodeURIComponent(msg) });
+        const file = new File([blob], _scanShareName('jpg'), { type:'image/jpeg' });
+        await navigator.share({ files:[file] });
         await _scanAfterSent();
         return;
       } catch(e) { if (e && e.name === 'AbortError') return; /* fall through */ }
@@ -27949,8 +27942,8 @@ async function sendScanEmail() {
       try {
         const pdf = await buildPDF();
         const blob = pdf.output('blob');
-        const file = new File([blob], 'documento.pdf', { type:'application/pdf' });
-        await navigator.share({ files:[file], title: decodeURIComponent(subject), text: decodeURIComponent(body) });
+        const file = new File([blob], _scanShareName('pdf'), { type:'application/pdf' });
+        await navigator.share({ files:[file] });
         await _scanAfterSent(blob);
         return;
       } catch(e) { if (e && e.name === 'AbortError') return; /* fall through */ }
