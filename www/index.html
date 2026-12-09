@@ -9958,11 +9958,10 @@ window.addEventListener('unhandledrejection', function(ev){ window._hosLogErr(ev
 <!-- ══ HOS POPUP 2: Horas semanales 70-hr cycle ══ -->
 <div class="hos-popup-overlay" id="hosPopup2">
   <div class="hos-popup-card">
-    <div class="hos-popup-step">Paso 2 de 3</div>
     <div class="hos-popup-icon">📋</div>
-    <div class="hos-popup-title">¿Cuántas horas te quedan del ciclo de 70 hrs?</div>
+    <div class="hos-popup-title">¿Cuántas horas de ciclo te quedan en tu ELD?</div>
     <div class="hos-popup-sub">
-      Ciclo <span class="hos-popup-dot">70 hrs / 8 días</span> DOT. Ingresa tus horas restantes disponibles.
+      Copia las horas del ciclo <span class="hos-popup-dot">70 hrs / 8 días</span> que muestra tu ELD. Solo se usan para estimar tu llegada: si no alcanzan, se suma un reinicio de 34 h.
     </div>
 
     <!-- Progress bar del ciclo -->
@@ -28715,7 +28714,7 @@ window._hosAutoRecalc = false;
   };
 
   // ── Popup 2: ciclo semanal 70h ─────────────────────────
-  function _hosOpenPopup2() {
+  function _hosOpenPopup2(pre) {
     const overlay = document.getElementById('hosPopup2');
     const inp     = document.getElementById('hosStep2Input');
     const err     = document.getElementById('hosStep2Error');
@@ -28723,7 +28722,8 @@ window._hosAutoRecalc = false;
 
     // Siempre usar el valor actual del anillo CICLO como valor por defecto
     const tCycle = window._hosTracker?.cycleLeft?.();
-    const preVal = (tCycle != null && tCycle >= 0)
+    const preVal = (pre != null && !isNaN(pre)) ? Math.max(1, Math.min(70, Math.round(pre)))
+      : (tCycle != null && tCycle >= 0)
       ? Math.max(1, Math.min(70, Math.round(tCycle)))
       : 70;
     window._hosPopup2Default = preVal; // guardado para detectar cambios
@@ -28744,7 +28744,7 @@ window._hosAutoRecalc = false;
       const btn = card?.querySelector('.hos-popup-btn');
       if (btn) card.insertBefore(ringBadge2, btn);
     }
-    ringBadge2.textContent = `📊 Anillo CICLO: ${preVal}h restantes — cambia solo si es diferente`;
+    ringBadge2.textContent = `📊 Valor actual: ${preVal}h — cámbialo si tu ELD muestra otro`;
     ringBadge2.style.display = 'block';
 
     if (overlay) overlay.classList.add('active');
@@ -28809,14 +28809,14 @@ window._hosAutoRecalc = false;
       showToast('info', '✏️',
         lang === 'es' ? 'Ciclo ajustado manualmente' : 'Cycle manually adjusted',
         lang === 'es'
-          ? `Anillo CICLO mostraba ${def2}h · ingresaste ${val}h`
+          ? `Antes: ${def2}h · ingresaste ${val}h`
           : `CYCLE ring showed ${def2}h · you entered ${val}h`,
         5000);
     }
 
     document.getElementById('hoursInput').value = val;
     document.getElementById('hosPopup2').classList.remove('active');
-    _hosOpenPopup3();
+    _hosOpenBreakPopup(parseFloat(document.getElementById('dailyHoursInput')?.value) || 11);
   };
 
   // ── Numpad personalizado ──────────────────────────────
@@ -29066,12 +29066,13 @@ window._hosAutoRecalc = false;
 
     document.getElementById('dailyHoursInput').value = val;
     document.getElementById('hosPopup1').classList.remove('active');
-    // Solo se piden las horas de manejo: el ciclo se toma del guardado o del anillo CICLO, y se calcula directo
+    // Luego se piden las horas de ciclo (copiadas del ELD), pre-llenadas con el guardado o el anillo CICLO
     const saved = _hosLoadCycleState();
     const tCycle = window._hosTracker?.cycleLeft?.();
-    document.getElementById('hoursInput').value = saved ? saved.weeklyHrsRemaining
+    const cyc = saved ? saved.weeklyHrsRemaining
       : (tCycle != null && tCycle >= 0) ? Math.max(1, Math.min(70, Math.round(tCycle))) : 70;
-    _hosOpenBreakPopup(val);
+    document.getElementById('hoursInput').value = cyc;
+    _hosOpenPopup2(cyc);
   };
 
   // ── Pausa de 30 min: ¿ya la tomó? ────────────────────

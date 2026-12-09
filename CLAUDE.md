@@ -10,3 +10,6 @@
    salvo pedido directo.
 5. La app **no es un ELD** (libro electrónico de registro); es una ayuda para
    el día a día del conductor. No implementar reglas del ciclo de 70 horas.
+   Excepción acordada con el dueño: al calcular la ruta, el conductor escribe
+   las horas de ciclo que le quedan (copiadas de su ELD) y se usan solo para
+   estimar la llegada (sumando el reinicio de 34 h si no alcanzan).
