@@ -24406,6 +24406,7 @@ function _renderPoiElements(list, subEl, type, lat, lon, rawEls, poiIcon, isTruc
     const elLat = el.lat ?? el.center?.lat;
     const elLon = el.lon ?? el.center?.lon;
     if (!elLat || !elLon) return false;
+    if (haversine(lat, lon, elLat, elLon) > 20) return false; // solo 20 millas a la redonda
     const k = `${elLat.toFixed(3)}_${elLon.toFixed(3)}_${el.tags?.name || ''}`;
     if (seen.has(k)) return false; seen.add(k); return true;
   });
@@ -24418,7 +24419,7 @@ function _renderPoiElements(list, subEl, type, lat, lon, rawEls, poiIcon, isTruc
   if (!els.length) {
     list.innerHTML = `<div style="text-align:center;padding:40px;color:var(--muted)">
       <div style="font-size:48px;margin-bottom:12px">${poiIcon}</div>
-      <div style="font-size:15px;font-weight:700">Sin resultados en 100 millas</div>
+      <div style="font-size:15px;font-weight:700">Sin resultados en 20 millas</div>
       <div style="font-size:12px;margin-top:6px">Verifica tu conexión o amplía la búsqueda</div>
     </div>`;
     subEl.textContent = 'Sin resultados';
@@ -24428,7 +24429,7 @@ function _renderPoiElements(list, subEl, type, lat, lon, rawEls, poiIcon, isTruc
   const cacheLabel = cacheTs
     ? (() => { const m = Math.round((Date.now() - cacheTs) / 60000); return m < 60 ? `${m}m` : `${Math.round(m / 60)}h`; })()
     : null;
-  subEl.textContent = `${els.length} encontrados · 100 mi${cacheLabel ? ` · 🗃️ ${cacheLabel} atrás` : ''}`;
+  subEl.textContent = `${els.length} encontrados · 20 mi${cacheLabel ? ` · 🗃️ ${cacheLabel} atrás` : ''}`;
 
   const gmQuery = isTruck ? 'truck+stop' : isScale ? 'weigh+station' : 'truck+parking';
   const gmUrl   = `https://maps.tomtom.com/search/${gmQuery}`;
