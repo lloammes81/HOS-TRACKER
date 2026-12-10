@@ -34888,6 +34888,7 @@ body.dark .mh-ico{filter:saturate(.8) brightness(.9);}
     (els || []).forEach(el => {
       const la = el.lat ?? el.center?.lat, lo = el.lon ?? el.center?.lon; if (la == null || lo == null) return;
       const d = haversine(lat, lon, la, lo);
+      if (d > 20) return; // solo 20 millas a la redonda
       if (!best || d < best.d) best = { d, name: el.tags?.name || el.tags?.brand || el.tags?.operator || '' };
     });
     return best;
@@ -34902,7 +34903,7 @@ body.dark .mh-ico{filter:saturate(.8) brightness(.9);}
   function paint(idN, idD, best, fallback){
     const n = document.getElementById(idN), d = document.getElementById(idD);
     if (!n || !d) return;
-    if (!best){ n.textContent = 'Sin resultados'; d.textContent = fallback; return; }
+    if (!best){ n.textContent = 'Sin resultados'; d.textContent = 'en 20 mi'; return; }
     n.textContent = best.name || fallback;
     d.textContent = best.d.toFixed(1) + ' mi';
   }
