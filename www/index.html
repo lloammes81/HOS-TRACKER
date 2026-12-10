@@ -13431,7 +13431,7 @@ function triggerSOS() {
     else alert('Agrega un número de emergencia en Ajustes.');
   };
   document.getElementById('sosSmsBtn').onclick = () => {
-    const coordsStr = (sosLat != null && sosLon != null) ? `https://maps.tomtom.com/search/${sosLat},${sosLon}` : 'Ubicación no disponible';
+    const coordsStr = (sosLat != null && sosLon != null) ? `https://maps.google.com/?q=${sosLat},${sosLon}` : 'Ubicación no disponible';
     const msg = encodeURIComponent(
       `🆘 EMERGENCIA - Truck Precision\n📍 ${coordsStr}\n\nNecesito ayuda en esta ubicación.`
     );
@@ -24401,6 +24401,29 @@ function _poiBrandBadge(name, operator, brand) {
   return null;
 }
 
+// Elegir app de navegación (Waze o Google Maps)
+function _navChoose(gUrl, wUrl) {
+  const old = document.getElementById('navChooser'); if (old) old.remove();
+  const dark = document.body.classList.contains('dark');
+  const ov = document.createElement('div');
+  ov.id = 'navChooser';
+  ov.style.cssText = 'position:fixed;inset:0;z-index:100000;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center';
+  const bg = dark ? '#1e293b' : '#fff', fg = dark ? '#f1f5f9' : '#0f172a', mu = dark ? '#94a3b8' : '#64748b';
+  const btn = (id, ico, txt, col) => `<button id="${id}" style="width:100%;display:flex;align-items:center;gap:12px;padding:14px 16px;margin-top:10px;border:none;border-radius:14px;background:${col};color:#fff;font-size:16px;font-weight:800;cursor:pointer">${ico}<span>${txt}</span></button>`;
+  ov.innerHTML = `<div style="width:100%;max-width:480px;background:${bg};border-radius:20px 20px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom))">
+    <div style="font-size:16px;font-weight:800;color:${fg};text-align:center">Abrir con</div>
+    ${btn('navChWaze', '🚙', 'Waze', '#33ccff')}
+    ${btn('navChGoogle', '🗺️', 'Google Maps', '#1a73e8')}
+    <button id="navChCancel" style="width:100%;padding:13px;margin-top:10px;border:none;border-radius:14px;background:transparent;color:${mu};font-size:15px;font-weight:700;cursor:pointer">Cancelar</button>
+  </div>`;
+  document.body.appendChild(ov);
+  const close = () => ov.remove();
+  ov.addEventListener('click', e => { if (e.target === ov) close(); });
+  ov.querySelector('#navChCancel').onclick = close;
+  ov.querySelector('#navChWaze').onclick = () => { close(); window.open(wUrl, '_blank'); };
+  ov.querySelector('#navChGoogle').onclick = () => { close(); window.open(gUrl, '_blank'); };
+}
+
 function _renderPoiElements(list, subEl, type, lat, lon, rawEls, poiIcon, isTruck, isScale, cacheTs) {
   const seen = new Set();
   const els = (rawEls || []).filter(el => {
@@ -24433,11 +24456,11 @@ function _renderPoiElements(list, subEl, type, lat, lon, rawEls, poiIcon, isTruc
   subEl.textContent = `${els.length} encontrados · 20 mi${cacheLabel ? ` · 🗃️ ${cacheLabel} atrás` : ''}`;
 
   const gmQuery = isTruck ? 'truck+stop' : isScale ? 'weigh+station' : 'truck+parking';
-  const gmUrl   = `https://maps.tomtom.com/search/${gmQuery}`;
+  const gmUrl   = `https://www.google.com/maps/search/${gmQuery}/@${lat},${lon},12z`;
   list.innerHTML = `
     <div style="display:flex;gap:8px;margin-bottom:12px">
       <a href="${gmUrl}" target="_blank" style="flex:1;display:flex;align-items:center;justify-content:center;gap:6px;padding:10px;background:rgba(22,160,133,.15);border:1px solid rgba(22,160,133,.3);border-radius:12px;color:#14a085;font-size:13px;font-weight:700;text-decoration:none">
-        🗺️ TomTom Maps
+        🗺️ Google Maps
       </a>
       <a href="https://truckerpath.com/" target="_blank" style="flex:1;display:flex;align-items:center;justify-content:center;gap:6px;padding:10px;background:rgba(234,88,12,.15);border:1px solid rgba(234,88,12,.3);border-radius:12px;color:#ea580c;font-size:13px;font-weight:700;text-decoration:none">
         🚛 Trucker Path
@@ -24461,7 +24484,8 @@ function _renderPoiElements(list, subEl, type, lat, lon, rawEls, poiIcon, isTruc
     if (addrParts.length >= 2) { navDest = encodeURIComponent(fullAddr); }
     else if (name && !genericNames.includes(name)) { navDest = encodeURIComponent(city ? `${name}, ${city}` : name); }
     else { navDest = `${elLat},${elLon}`; }
-    const mapsUrl = `https://maps.tomtom.com/directions/to/${navDest}`;
+    const gNavUrl = `https://www.google.com/maps/dir/?api=1&destination=${elLat},${elLon}&travelmode=driving`;
+    const wNavUrl = `https://waze.com/ul?ll=${elLat},${elLon}&navigate=yes`;
 
     const card = document.createElement('div');
     card.className = 'poi-card';
@@ -24472,7 +24496,7 @@ function _renderPoiElements(list, subEl, type, lat, lon, rawEls, poiIcon, isTruc
     });
     // Pequeña pausa para que se vea la tarjeta seleccionada antes de continuar
     if (isTruck) { card.onclick = () => setTimeout(() => _addTruckStopToRoute(name, elLat, elLon), 450); }
-    else { card.onclick = () => setTimeout(() => window.open(mapsUrl, '_blank'), 450); }
+    else { card.onclick = () => setTimeout(() => _navChoose(gNavUrl, wNavUrl), 450); }
     const cardIcon = isTruck ? (_poiBrandBadge(name, el.tags?.operator, el.tags?.brand) || poiIcon) : poiIcon;
     card.innerHTML = `
       <div class="poi-card-icon">${cardIcon}</div>
@@ -24592,14 +24616,14 @@ async function searchNearbyPOI(type) {
     }
   } catch(e) {
     const gmQ  = isTruck ? 'truck+stop' : isScale ? 'weigh+station' : 'truck+parking';
-    const gmFb = lat ? `https://maps.tomtom.com/search/${gmQ}` : `https://maps.tomtom.com/search/${gmQ}`;
+    const gmFb = lat ? `https://www.google.com/maps/search/${gmQ}/@${lat},${lon},12z` : `https://www.google.com/maps/search/${gmQ}`;
     list.innerHTML = `<div style="text-align:center;padding:32px;color:var(--muted)">
       <div style="font-size:36px;margin-bottom:12px">⚠️</div>
       <div style="font-size:14px;font-weight:700;margin-bottom:6px">Sin conexión a la base de datos</div>
       <div style="font-size:12px;margin-bottom:16px">Verifica tu internet e intenta de nuevo</div>
       <div style="display:flex;flex-direction:column;gap:8px;max-width:240px;margin:0 auto">
         <button onclick="searchNearbyPOI('${type}')" style="padding:10px;background:#10b981;border:none;border-radius:10px;color:#fff;font-size:13px;font-weight:700;cursor:pointer">🔄 Reintentar</button>
-        <a href="${gmFb}" target="_blank" style="display:block;padding:10px;background:rgba(22,160,133,.15);border:1px solid rgba(22,160,133,.3);border-radius:10px;color:#14a085;font-size:13px;font-weight:700;text-decoration:none">🗺️ Buscar en TomTom Maps</a>
+        <a href="${gmFb}" target="_blank" style="display:block;padding:10px;background:rgba(22,160,133,.15);border:1px solid rgba(22,160,133,.3);border-radius:10px;color:#14a085;font-size:13px;font-weight:700;text-decoration:none">🗺️ Buscar en Google Maps</a>
       </div>
     </div>`;
     subEl.textContent = 'Error de conexión';
@@ -31379,8 +31403,11 @@ body.dark #histList .hist-card.hist-sel {
     if (!r || !r.pickup || !r.delivery) return alert('Coordenadas no disponibles');
     const from = (r.pickup.lat != null && r.pickup.lon != null) ? `${r.pickup.lat},${r.pickup.lon}` : encodeURIComponent(r.pickup.address||'');
     const to   = (r.delivery.lat != null && r.delivery.lon != null) ? `${r.delivery.lat},${r.delivery.lon}` : encodeURIComponent(r.delivery.address||'');
-    const url  = `https://maps.tomtom.com/directions/to/${from}/${to}`;
-    window.open(url, '_blank', 'noopener');
+    const gUrl = `https://www.google.com/maps/dir/?api=1&origin=${from}&destination=${to}&travelmode=driving`;
+    const wUrl = (r.delivery.lat != null && r.delivery.lon != null)
+      ? `https://waze.com/ul?ll=${r.delivery.lat},${r.delivery.lon}&navigate=yes`
+      : `https://waze.com/ul?q=${to}&navigate=yes`;
+    _navChoose(gUrl, wUrl);
   }
 
   routesBody.addEventListener('click', (ev) => {
