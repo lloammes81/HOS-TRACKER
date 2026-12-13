@@ -11,6 +11,9 @@ import android.webkit.WebChromeClient;
 
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 
 import com.getcapacitor.BridgeActivity;
 
@@ -50,6 +53,22 @@ public class MainActivity extends BridgeActivity {
         }
 
         requestRuntimePermissions();
+        enterFullScreen();
+    }
+
+    // Pantalla completa: oculta la barra de estado y la de navegación.
+    // Deslizando desde un borde vuelven a aparecer un momento.
+    private void enterFullScreen() {
+        WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+        WindowInsetsControllerCompat c = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+        c.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+        c.hide(WindowInsetsCompat.Type.systemBars());
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) enterFullScreen();
     }
 
     private void requestRuntimePermissions() {
