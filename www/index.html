@@ -791,6 +791,11 @@
   .sched-city { display:inline-flex;align-items:center;gap:5px;margin-top:7px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);border-radius:8px;padding:4px 10px;font-size:12px;font-weight:700;color:#94a3b8;font-family:'Share Tech Mono','Courier New',monospace;letter-spacing:.8px;text-transform:uppercase }
   .sched-city.loaded { color:#f1f5f9;background:rgba(59,130,246,.1);border-color:rgba(59,130,246,.25) }
   .sched-city.loading { animation:schedCityPulse 1.2s ease-in-out infinite }
+  .sched-stop { display:flex;align-items:center;gap:10px;margin-top:8px;padding:8px 10px;border-radius:10px;background:rgba(16,185,129,.1);border:1px solid rgba(16,185,129,.3);cursor:pointer }
+  .sched-stop-ico { font-size:18px }
+  .sched-stop-txt { flex:1;display:flex;flex-direction:column;font-size:13px;line-height:1.3 }
+  .sched-stop-txt small { font-size:11px;opacity:.75 }
+  .sched-stop-go { font-weight:800;color:#10b981 }
   @keyframes schedCityPulse{ 0%,100%{opacity:.5} 50%{opacity:1} }
   .sched.dest-flag { border-color:#10b981;background:rgba(16,185,129,.08) }
   .sched.dest-flag .t { color:#10b981;text-shadow:0 0 12px rgba(16,185,129,.45),0 1px 3px rgba(0,0,0,.7) }
@@ -15442,6 +15447,7 @@ function renderResults(hours, speed, depart) {
         _reverseGeocodeCity(pos[0], pos[1]).then(city => {
           const el = document.getElementById('schedCity' + stop.idx);
           if (el) { el.textContent = '📍 ' + city; el.classList.remove('loading'); el.classList.add('loaded'); }
+          _schedSuggestTruckStop(stop.idx, pos[0], pos[1]);
           if (sType === 'break30' && !_nextBreakCity) _nextBreakCity = city;
           if ((sType === 'rest' || sType === 'reset') && !_nextRestCity) _nextRestCity = city;
           updateFmToDisplay();
@@ -15465,6 +15471,29 @@ function renderResults(hours, speed, depart) {
     });
   }
   setTimeout(updateFmToDisplay, 100);
+}
+
+// Paradas sugeridas: en cada pausa / descanso / reinicio de la ruta, muestra
+// el truck stop más cercano a ese punto (toca para navegar con Google Maps o Waze).
+async function _schedSuggestTruckStop(idx, lat, lon) {
+  const cityEl = document.getElementById('schedCity' + idx);
+  if (!cityEl) return;
+  try {
+    const els = await _poiFetchTomTom('truck', lat, lon);
+    if (!els.length || !document.body.contains(cityEl)) return;
+    let best = null, bestD = Infinity;
+    els.forEach(e => { const d = haversine(lat, lon, e.lat, e.lon); if (d < bestD) { bestD = d; best = e; } });
+    if (!best || bestD > 60) return;
+    const name = best.tags?.name || 'Truck Stop';
+    const city = [best.tags?.['addr:city'], best.tags?.['addr:state']].filter(Boolean).join(', ');
+    const gUrl = `https://www.google.com/maps/dir/?api=1&destination=${best.lat},${best.lon}&travelmode=driving`;
+    const wUrl = `https://waze.com/ul?ll=${best.lat},${best.lon}&navigate=yes`;
+    const box = document.createElement('div');
+    box.className = 'sched-stop';
+    box.innerHTML = `<span class="sched-stop-ico">⛽</span><span class="sched-stop-txt"><b>${crEsc(name)}</b><small>${crEsc(city)}${city ? ' · ' : ''}${bestD.toFixed(1)} mi ${lang==='es'?'del punto':'from stop point'}</small></span><span class="sched-stop-go">➜</span>`;
+    box.onclick = () => _navChoose(gUrl, wUrl);
+    cityEl.insertAdjacentElement('afterend', box);
+  } catch (e) {}
 }
 
 function renderDrives() {
