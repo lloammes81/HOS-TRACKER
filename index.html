@@ -6984,6 +6984,15 @@ if (typeof AbortSignal !== 'undefined' && !AbortSignal.timeout) {
           />
           <script>(function(){var i=document.getElementById('driverTruckNumInput');try{i.value=localStorage.getItem('hos_truck_number')||'';}catch(e){}})();</script>
 
+          <div class="profile-select-label">📏 My Truck Size</div>
+          <div style="display:flex;gap:8px">
+            <div style="flex:1;min-width:0"><input class="profile-name-input" id="truckHeightFtInput" type="number" inputmode="decimal" step="0.1" min="8" max="16"
+              placeholder="Height (ft, e.g. 13.6)" oninput="_saveTruckCustom()" style="width:100%" /><div style="font-size:11px;color:#94a3b8;margin:-10px 0 14px 6px">Height (ft)</div></div>
+            <div style="flex:1;min-width:0"><input class="profile-name-input" id="truckWeightLbInput" type="number" inputmode="numeric" step="500" min="5000" max="200000"
+              placeholder="Weight (lb, e.g. 80000)" oninput="_saveTruckCustom()" style="width:100%" /><div style="font-size:11px;color:#94a3b8;margin:-10px 0 14px 6px">Weight (lb)</div></div>
+          </div>
+          <script>(function(){try{var c=JSON.parse(localStorage.getItem('hos_truck_custom')||'{}');if(c.hFt)document.getElementById('truckHeightFtInput').value=c.hFt;if(c.lb)document.getElementById('truckWeightLbInput').value=c.lb;}catch(e){}})();</script>
+
           <div class="profile-select-label">⭐ Preferred Address</div>
           <div id="prefPlaceTypeRow" style="display:flex;gap:8px;margin:4px 0 8px">
             <button type="button" class="pref-place-chip" data-t="home" onclick="setPrefPlaceType('home')">🏠 Home</button>
@@ -14528,13 +14537,34 @@ function _hosTruckType() {
   } catch (e) { return '18wheeler'; }
 }
 function _hosTruckSpec() {
-  return HOS_TRUCK_SPECS[_hosTruckType()] || HOS_TRUCK_SPECS['18wheeler'];
+  const base = HOS_TRUCK_SPECS[_hosTruckType()] || HOS_TRUCK_SPECS['18wheeler'];
+  // Medidas propias del conductor (Ajustes → Medidas de mi camión)
+  const c = _hosTruckCustom();
+  if (!c.hFt && !c.lb) return base;
+  return { ...base,
+    h:  c.hFt ? Math.round(c.hFt * 0.3048 * 100) / 100 : base.h,
+    kg: c.lb  ? Math.round(c.lb * 0.45359237) : base.kg };
+}
+function _hosTruckCustom() {
+  try {
+    const c = JSON.parse(localStorage.getItem('hos_truck_custom') || '{}');
+    const hFt = parseFloat(c.hFt), lb = parseFloat(c.lb);
+    return { hFt: (hFt >= 8 && hFt <= 16) ? hFt : 0, lb: (lb >= 5000 && lb <= 200000) ? lb : 0 };
+  } catch (e) { return { hFt: 0, lb: 0 }; }
+}
+function _saveTruckCustom() {
+  try {
+    const hFt = parseFloat(document.getElementById('truckHeightFtInput')?.value) || 0;
+    const lb  = parseFloat(document.getElementById('truckWeightLbInput')?.value) || 0;
+    localStorage.setItem('hos_truck_custom', JSON.stringify({ hFt, lb }));
+  } catch (e) {}
 }
 
 function _routeCacheKey(orig, dest) {
   const r = v => Math.round(v * 1000) / 1000; // round to 3 decimals (~111m precision)
   // Incluye el tipo de camión: al cambiarlo se recalcula con sus medidas
-  return `hos_route_${r(orig.lat)}_${r(orig.lon)}_${r(dest.lat)}_${r(dest.lon)}_${_hosTruckType()}`;
+  const _c = _hosTruckCustom();
+  return `hos_route_${r(orig.lat)}_${r(orig.lon)}_${r(dest.lat)}_${r(dest.lon)}_${_hosTruckType()}_${_c.hFt}_${_c.lb}`;
 }
 function _routeCacheGet(orig, dest) {
   try {
@@ -34498,7 +34528,7 @@ body:not(.dark) .card, body:not(.dark) .tool-inline-card, body:not(.dark) .sett-
     'Towing / Grúa':'Grúa','Hospital / Urgent':'Hospital / Urgencias','DEF Station':'Estación DEF',
     'Motels / Hotels':'Moteles / Hoteles',
     '👤 Driver Profile':'👤 Perfil del conductor','Driver':'Conductor','🔒 Free':'🔒 Gratis',
-    '🚛 Truck Type':'🚛 Tipo de camión','🚛 Truck Number':'🚛 Número de camión','⭐ Preferred Address':'⭐ Dirección preferida','🏠 Home':'🏠 Casa','🏢 Office':'🏢 Oficina','💼 Job Type':'💼 Tipo de trabajo',
+    '🚛 Truck Type':'🚛 Tipo de camión','🚛 Truck Number':'🚛 Número de camión','📏 My Truck Size':'📏 Medidas de mi camión','Height (ft)':'Altura (pies)','Weight (lb)':'Peso (lb)','⭐ Preferred Address':'⭐ Dirección preferida','🏠 Home':'🏠 Casa','🏢 Office':'🏢 Oficina','💼 Job Type':'💼 Tipo de trabajo',
     'Interstate Mode — Full Map':'Modo interestatal — mapa completo',
     '🗺️ Map Display':'🗺️ Mapa','Highway shields: On':'Escudos de carretera: Sí','Highway shields: Off':'Escudos de carretera: No',
     'Show I-10, I-95 signs on map':'Muestra las señales I-10, I-95 en el mapa',
@@ -34586,7 +34616,7 @@ body:not(.dark) .card, body:not(.dark) .tool-inline-card, body:not(.dark) .sett-
     [new RegExp('^(.+?) (-?\\d+)°F · (' + Object.keys(WX).map(k => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')$'), (m, i, t, d) => i + ' ' + t + '°F · ' + WX[d]],
     [/^(\d+) mi radius$/, 'Radio de $1 mi']
   ];
-  const PH = { 'Your name (e.g. Carlos R.)':'Tu nombre (ej. Carlos R.)', 'Truck number (e.g. 610)':'Número de camión (ej. 610)', 'Search address…':'Buscar dirección…' };
+  const PH = { 'Your name (e.g. Carlos R.)':'Tu nombre (ej. Carlos R.)', 'Truck number (e.g. 610)':'Número de camión (ej. 610)', 'Height (ft, e.g. 13.6)':'Altura (pies, ej. 13.6)', 'Weight (lb, e.g. 80000)':'Peso (lb, ej. 80000)', 'Search address…':'Buscar dirección…' };
   const ORIG = new WeakMap();   // nodo de texto -> texto original en inglés
 
   function trText(t){
