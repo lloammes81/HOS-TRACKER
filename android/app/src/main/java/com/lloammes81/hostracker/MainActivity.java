@@ -20,6 +20,8 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        // Plugin propio: manda las horas al widget de la pantalla de inicio
+        registerPlugin(HosWidgetPlugin.class);
         super.onCreate(savedInstanceState);
 
         // Tablets (ancho mínimo >= 600dp): permitir girar a horizontal.

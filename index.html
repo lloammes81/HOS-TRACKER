@@ -35510,6 +35510,33 @@ body:not(.dark) #page-settings div[style*="color:var(--accent)"] { color:#047857
   if (document.readyState === 'complete') wrap(); else window.addEventListener('load', wrap);
 })();
 </script>
+<script id="hosWidgetBridge">
+/* Widget de Android: manda a la pantalla de inicio las horas que quedan
+   (manejo, turno 14 h y ciclo 70 h). Solo actúa dentro de la app nativa. */
+(function(){
+  function plugin(){
+    const C = window.Capacitor;
+    if (!C || !(C.isNativePlatform ? C.isNativePlatform() : C.isNative) || C.getPlatform?.() !== 'android') return null;
+    if (!window._hosWidgetPlugin) window._hosWidgetPlugin = C.registerPlugin ? C.registerPlugin('HosWidget') : (C.Plugins && C.Plugins.HosWidget);
+    return window._hosWidgetPlugin || null;
+  }
+  function push(){
+    try {
+      const p = plugin(); if (!p) return;
+      const t = window._hosTracker;
+      const drive = t && typeof t.driveLeft === 'function' ? Math.max(0, t.driveLeft()) : 11;
+      const cycle = t && typeof t.cycleLeft === 'function' ? Math.max(0, t.cycleLeft()) : 70;
+      const shiftActive = typeof hosShiftStartTime !== 'undefined' && !!hosShiftStartTime;
+      const shift = shiftActive ? Math.max(0, 14 - (Date.now() - hosShiftStartTime) / 3600000) : 14;
+      let moving = false; try { moving = !!(t && t._debug && t._debug().isMoving); } catch(e) {}
+      p.update({ drive, shift, cycle, moving, shiftActive }).catch(function(){});
+    } catch(e) {}
+  }
+  setInterval(push, 60000);
+  document.addEventListener('visibilitychange', push);
+  window.addEventListener('load', function(){ setTimeout(push, 3000); });
+})();
+</script>
 <style id="profileCardStyle">
 /* ── Tarjeta del conductor: diseño visual ── */
 #page-settings .profile-card { padding:0 16px 16px !important; border-radius:22px !important; overflow:hidden !important; }
