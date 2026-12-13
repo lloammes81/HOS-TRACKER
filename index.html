@@ -6342,44 +6342,12 @@ body.dark .scan-share-v2 .ssv-check { border-color:rgba(255,255,255,.25); }
   })();</script>
 </div>
 
-<!-- ════════════════════════════════════════════════════════════
-     BLOQUEADOR DE ESCRITORIO — la app es 100% de uso móvil.
-     Se muestra solo en navegadores de escritorio (no en el build
-     nativo ni en teléfonos/tablets). No afecta GPS ni nada nativo.
-════════════════════════════════════════════════════════════ -->
-<div id="desktopOnlyBlocker" style="display:none;position:fixed;inset:0;z-index:2147483647;background:#06090f;color:#f1f5f9;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:32px;font-family:'DM Sans',-apple-system,'Segoe UI',sans-serif;">
-  <div style="font-size:64px;margin-bottom:18px;line-height:1;">📱</div>
-  <div id="dobTitle" style="font-size:22px;font-weight:800;margin-bottom:10px;color:#10b981;">Abre esta app en tu teléfono</div>
-  <div id="dobBody" style="font-size:15px;line-height:1.6;max-width:420px;color:rgba(255,255,255,0.78);">HOS Tracker está diseñado solo para uso móvil. Ábrelo desde tu celular para el rastreo GPS y el conteo de horas de servicio.</div>
-</div>
 <script>
 // AbortSignal.timeout no existe en iOS < 16 ni en WebView viejos: sin esto,
 // las consultas que lo usan fallan siempre en esos teléfonos.
 if (typeof AbortSignal !== 'undefined' && !AbortSignal.timeout) {
   AbortSignal.timeout = function (ms) { const c = new AbortController(); setTimeout(() => c.abort(), ms); return c.signal; };
 }
-(function(){
-  function isNative(){ try{ return !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()); }catch(e){ return false; } }
-  function isMobile(){
-    var ua = navigator.userAgent || '';
-    var mobileUA = /Android|iPhone|iPod|Mobile|Windows Phone|BlackBerry|IEMobile|Opera Mini/i.test(ua);
-    var ipad = /iPad/i.test(ua) || (/Macintosh/i.test(ua) && (navigator.maxTouchPoints||0) > 1);
-    var touch = (navigator.maxTouchPoints||0) > 0 || ('ontouchstart' in window);
-    var narrow = Math.min(screen.width||9999, screen.height||9999) <= 950;
-    return mobileUA || ipad || (touch && narrow);
-  }
-  if (isNative() || isMobile()) return;
-  // Escritorio confirmado → mostrar aviso y bloquear interacción.
-  var en = false; try { en = (localStorage.getItem('hos_lang') === 'en'); } catch(e){}
-  var el = document.getElementById('desktopOnlyBlocker');
-  if (!el) return;
-  if (en) {
-    document.getElementById('dobTitle').textContent = 'Open this app on your phone';
-    document.getElementById('dobBody').textContent  = 'HOS Tracker is designed for mobile use only. Please open it on your phone for GPS tracking and hours-of-service counting.';
-  }
-  el.style.display = 'flex';
-  try { document.body.style.overflow = 'hidden'; } catch(e){}
-})();
 </script>
 
 <div class="bg-icons" aria-hidden="true">
