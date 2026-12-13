@@ -35537,6 +35537,51 @@ body:not(.dark) #page-settings div[style*="color:var(--accent)"] { color:#047857
   window.addEventListener('load', function(){ setTimeout(push, 3000); });
 })();
 </script>
+<script id="hosWindowBg">
+/* Android: pinta la franja de la cámara frontal con el color de fondo de la
+   app (en WebView antiguos Capacitor deja ese hueco fuera de la página). */
+(function(){
+  function plugin(){
+    const C = window.Capacitor;
+    if (!C || !(C.isNativePlatform ? C.isNativePlatform() : C.isNative) || C.getPlatform?.() !== 'android') return null;
+    if (!window._hosWindowPlugin) window._hosWindowPlugin = C.registerPlugin ? C.registerPlugin('HosWindow') : (C.Plugins && C.Plugins.HosWindow);
+    return window._hosWindowPlugin || null;
+  }
+  let last = '';
+  function push(){
+    try {
+      const p = plugin(); if (!p) return;
+      const m = getComputedStyle(document.body).backgroundColor.match(/\d+/g);
+      if (!m || m.length < 3) return;
+      const hex = '#' + m.slice(0,3).map(n => (+n).toString(16).padStart(2,'0')).join('');
+      if (hex === last) return;
+      last = hex;
+      p.setBackground({ color: hex }).catch(function(){ last = ''; });
+    } catch(e) {}
+  }
+  window.addEventListener('load', function(){ push(); setTimeout(push, 1500); });
+  new MutationObserver(function(){ setTimeout(push, 300); }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+})();
+</script>
+<style id="tabBarFloat">
+/* Menú inferior flotante, oscuro y medio transparente (estilo WhatsApp) */
+:root { --tab-h: calc(84px + var(--sab)); }
+.tab-bar { bottom: calc(10px + var(--sab)) !important; height: 66px !important; padding-top: 0 !important; padding-bottom: 0 !important; }
+.tab-bar::before, body:not(.dark) .tab-bar::before {
+  top: 0 !important; bottom: 0 !important; left: 12px !important; right: 12px !important;
+  border-radius: 33px !important;
+  background: rgba(15,23,42,.72) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(1.5) !important; backdrop-filter: blur(18px) saturate(1.5) !important;
+  border: 1px solid rgba(255,255,255,.10) !important;
+  box-shadow: 0 10px 28px rgba(0,0,0,.35), 0 2px 6px rgba(0,0,0,.25) !important;
+}
+.tab-bar .tab-btn, .tab-bar .tab-btn span,
+body:not(.dark) .tab-bar .tab-btn, body:not(.dark) .tab-bar .tab-btn span { color: #e2e8f0 !important; }
+.tab-bar .tab-btn { height: 56px !important; align-self: center !important; margin: 0 2px !important; }
+.tab-bar .tab-btn.active, body:not(.dark) .tab-bar .tab-btn.active { background: rgba(255,255,255,.14) !important; }
+.tab-bar .tab-btn.active, .tab-bar .tab-btn.active span,
+body:not(.dark) .tab-bar .tab-btn.active, body:not(.dark) .tab-bar .tab-btn.active span { color: #6ee7b7 !important; }
+</style>
 <style id="profileCardStyle">
 /* ── Tarjeta del conductor: diseño visual ── */
 #page-settings .profile-card { padding:0 16px 16px !important; border-radius:22px !important; overflow:hidden !important; }

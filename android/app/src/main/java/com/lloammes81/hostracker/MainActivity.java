@@ -25,6 +25,7 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         // Plugin propio: manda las horas al widget de la pantalla de inicio
         registerPlugin(HosWidgetPlugin.class);
+        registerPlugin(HosWindowPlugin.class);
         super.onCreate(savedInstanceState);
 
         // Tablets (ancho mínimo >= 600dp): permitir girar a horizontal.
@@ -60,6 +61,15 @@ public class MainActivity extends BridgeActivity {
     // Deslizando desde un borde vuelven a aparecer un momento.
     private void enterFullScreen() {
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+        // Usar también la zona de la cámara frontal (sin franja negra arriba).
+        // La página respeta esa zona con env(safe-area-inset-*).
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            android.view.WindowManager.LayoutParams lp = getWindow().getAttributes();
+            lp.layoutInDisplayCutoutMode = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+                    ? android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                    : android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            getWindow().setAttributes(lp);
+        }
         WindowInsetsControllerCompat c = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
         c.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
         c.hide(WindowInsetsCompat.Type.systemBars());
