@@ -23786,10 +23786,11 @@ async function grantAppPermissions() {
       await P.Geolocation.requestPermissions({ permissions: ['location', 'coarseLocation'] }).catch(() => {});
     }
     await new Promise((res, rej) =>
-      navigator.geolocation.getCurrentPosition(res, rej, { timeout: 12000, enableHighAccuracy: true })
+      navigator.geolocation.getCurrentPosition(res, rej, { timeout: 12000, enableHighAccuracy: true, maximumAge: 60000 })
     );
     _locOk = true;
   } catch {}
+  if (!_locOk) _locOk = await _isLocationGranted();
   _pIcon('permIconLoc', _locOk);
   // Arrancar GPS de segundo plano (foreground service en Android / Service Worker en web)
   try { if (window.HOSGps) window.HOSGps.start(); } catch {}
