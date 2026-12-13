@@ -35551,9 +35551,16 @@ body:not(.dark) #page-settings div[style*="color:var(--accent)"] { color:#047857
   function push(){
     try {
       const p = plugin(); if (!p) return;
-      const m = getComputedStyle(document.body).backgroundColor.match(/\d+/g);
+      // Color del primer elemento con fondo opaco en el borde de arriba
+      let m = null, el = document.elementFromPoint(window.innerWidth / 2, 2);
+      while (el && el !== document.documentElement) {
+        const c = getComputedStyle(el).backgroundColor.match(/[\d.]+/g);
+        if (c && c.length >= 3 && (c.length < 4 || +c[3] > 0.9)) { m = c; break; }
+        el = el.parentElement;
+      }
+      if (!m) m = getComputedStyle(document.body).backgroundColor.match(/[\d.]+/g);
       if (!m || m.length < 3) return;
-      const hex = '#' + m.slice(0,3).map(n => (+n).toString(16).padStart(2,'0')).join('');
+      const hex = '#' + m.slice(0,3).map(n => Math.round(+n).toString(16).padStart(2,'0')).join('');
       if (hex === last) return;
       last = hex;
       p.setBackground({ color: hex }).catch(function(){ last = ''; });
@@ -35561,6 +35568,8 @@ body:not(.dark) #page-settings div[style*="color:var(--accent)"] { color:#047857
   }
   window.addEventListener('load', function(){ push(); setTimeout(push, 1500); });
   new MutationObserver(function(){ setTimeout(push, 300); }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+  document.addEventListener('click', function(){ setTimeout(push, 500); }, true);
+  window.addEventListener('scroll', function(){ clearTimeout(window._hosWbT); window._hosWbT = setTimeout(push, 250); }, true);
 })();
 </script>
 <style id="tabBarFloat">
@@ -35570,7 +35579,7 @@ body:not(.dark) #page-settings div[style*="color:var(--accent)"] { color:#047857
 .tab-bar::before, body:not(.dark) .tab-bar::before {
   top: 0 !important; bottom: 0 !important; left: 12px !important; right: 12px !important;
   border-radius: 33px !important;
-  background: rgba(15,23,42,.72) !important;
+  background: rgba(15,23,42,.62) !important;
   -webkit-backdrop-filter: blur(18px) saturate(1.5) !important; backdrop-filter: blur(18px) saturate(1.5) !important;
   border: 1px solid rgba(255,255,255,.10) !important;
   box-shadow: 0 10px 28px rgba(0,0,0,.35), 0 2px 6px rgba(0,0,0,.25) !important;
