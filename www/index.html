@@ -14710,9 +14710,10 @@ async function _fetchHereRoute(orig, dest) {
 }
 async function _fetchTomTomRoute(orig, dest) {
   if (_hereKey()) {
-    try { return await _fetchHereRoute(orig, dest); }
+    try { const r = await _fetchHereRoute(orig, dest); try { localStorage.setItem('hos_route_src', 'here'); } catch (x) {} return r; }
     catch (e) { console.warn('⚠️ HERE falló, usando TomTom:', e && e.message); }
   }
+  try { localStorage.setItem('hos_route_src', 'tomtom'); } catch (x) {}
   return _fetchTomTomRouteOnly(orig, dest);
 }
 
@@ -33936,6 +33937,13 @@ setInterval(function() {
   #hosDashScreen.lf-dash #hosMapWrap.map-max #dashSpeedPanel { top:calc(var(--lfTop,120px) + 10px) !important; }
   #hosDashScreen.lf-dash #hosMapWrap.map-max #hosMinimapStyleBtn { top:calc(var(--lfTop,120px) + 232px) !important; }
   #hosDashScreen.lf-dash #hosMapWrap.map-max .lf-fabs { top:calc(var(--lfTop,120px) + 10px) !important; }
+  #lfHereBadge { display:none; position:absolute; left:12px; top:calc(var(--lfTop,120px) + 250px); z-index:1001; align-items:center; gap:6px;
+    padding:4px 9px 4px 5px; border-radius:10px; background:rgba(15,21,34,.55); -webkit-backdrop-filter:blur(6px); backdrop-filter:blur(6px);
+    border:1px solid rgba(255,255,255,.12); pointer-events:none; font-family:'DM Sans',sans-serif; }
+  #lfHereBadge b { background:#00afaa; color:#fff; font-size:11px; font-weight:900; letter-spacing:.5px; padding:2px 5px; border-radius:5px; }
+  #lfHereBadge small { color:#e2e8f0; font-size:10px; font-weight:700; }
+  body:not(.dark) #lfHereBadge { background:rgba(255,255,255,.7); border-color:rgba(15,23,42,.08); }
+  body:not(.dark) #lfHereBadge small { color:#0f172a; }
   #hosDashScreen.lf-dash #hosMapWrap.map-max .leaflet-top.leaflet-left { top:calc(var(--lfTop,120px) + 190px) !important; }
   #hosDashScreen.lf-dash #hosMapWrap.map-max #hosMaxNavBanner { top:calc(var(--lfTop,120px) + 10px) !important; }
   #lfTop { display:none; }
@@ -34400,6 +34408,12 @@ setInterval(function() {
   function updateExtras(){
     if (!sheet) return;
     const hasRoute = typeof destination !== 'undefined' && destination && destination.lat;
+    // Logo HERE en el mapa cuando la ruta actual la calculó HERE
+    try {
+      let hb = $('lfHereBadge');
+      if (!hb) { hb = document.createElement('div'); hb.id = 'lfHereBadge'; hb.innerHTML = '<b>HERE</b><small>Ruta de camión</small>'; sheet.parentNode.appendChild(hb); }
+      hb.style.display = (hasRoute && localStorage.getItem('hos_route_src') === 'here') ? 'flex' : 'none';
+    } catch(e){}
     const btns = $('lfBtns'); if (btns) btns.style.display = hasRoute ? 'flex' : 'none';
     ['.lf-bar','.lf-meta'].forEach(sel => { const e = sheet.querySelector(sel); if (e) e.style.display = hasRoute ? '' : 'none'; });
     const cards = sheet.querySelectorAll('.lf-card');
