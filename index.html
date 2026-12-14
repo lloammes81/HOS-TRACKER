@@ -19670,13 +19670,14 @@ function updateHosDashMinimap(lat, lon) {
 async function _osmCityState(lat, lon) {
   try {
     const ctrl = new AbortController(); const tid = setTimeout(() => ctrl.abort(), 7000);
-    const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${(+lat).toFixed(5)}&lon=${(+lon).toFixed(5)}&zoom=16&accept-language=en`, { signal: ctrl.signal });
+    const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${(+lat).toFixed(5)}&lon=${(+lon).toFixed(5)}&zoom=17&accept-language=en`, { signal: ctrl.signal });
     clearTimeout(tid);
     const a = (await r.json()).address || {};
     const city  = a.city || a.town || a.village || a.hamlet || a.suburb || a.county || '';
     const state = a.state || '';
     const sa    = (a['ISO3166-2-lvl4'] || '').replace(/^US-/, '');
-    return { city, state, sa };
+    const roads = String(a.road || '').split(';').map(x => x.trim()).filter(Boolean);
+    return { city, state, sa, road: roads[0] || '', roads };
   } catch (e) { return null; }
 }
 
@@ -33280,9 +33281,14 @@ setInterval(function() {
       const r = await fetch(`https://api.tomtom.com/search/2/reverseGeocode/${lat.toFixed(5)},${lon.toFixed(5)}.json?key=${TOMTOM_API_KEY}&roadUse=true`);
       const d = await r.json();
       const a = (d.addresses && d.addresses[0] && d.addresses[0].address) || {};
-      const road = a.streetName || a.street || a.routeNumbers && a.routeNumbers[0] || '';
-      const city = a.municipality || a.municipalitySubdivision || a.countrySecondarySubdivision || '';
-      const st = a.countrySubdivisionCode || a.countrySubdivision || '';
+      let road = a.streetName || a.street || a.routeNumbers && a.routeNumbers[0] || '';
+      let city = a.municipality || a.municipalitySubdivision || a.countrySecondarySubdivision || '';
+      let st = a.countrySubdivisionCode || a.countrySubdivision || '';
+      // Respaldo gratis (OpenStreetMap) si TomTom no responde con datos
+      if (!road && !city && typeof _osmCityState === 'function') {
+        const o = await _osmCityState(lat, lon);
+        if (o) { road = o.road; city = o.city; st = o.sa || o.state; a.routeNumbers = o.roads; a.countrySubdivisionCode = o.sa; }
+      }
       $('isRoad').textContent = road || (isEs() ? 'Vía sin nombre' : 'Unnamed road');
       $('isCity').textContent = [city, st].filter(Boolean).join(', ');
       $('isShield').innerHTML = roadIcon(road, a.routeNumbers || [], a.countrySubdivisionCode);
@@ -33875,6 +33881,9 @@ setInterval(function() {
   #lfSheet.open .lf-chev { transform:rotate(180deg); }
   /* Panel cerrado: solo la tarjeta del progreso de la ruta; el botón del centro abre todo */
   #lfSheet:not(.open) .lf-btns, #lfSheet:not(.open) .lf-card { display:none !important; }
+  /* Tarjetas superior e inferior más transparentes para ver más el mapa */
+  body.dark #hosDashScreen.lf-dash #lfTop, body.dark #hosMapWrap.map-max #lfSheet { background:rgba(15,21,34,.38) !important; -webkit-backdrop-filter:blur(8px) saturate(1.4) !important; backdrop-filter:blur(8px) saturate(1.4) !important; }
+  body:not(.dark) #hosDashScreen.lf-dash #lfTop, body:not(.dark) #hosMapWrap.map-max #lfSheet { background:rgba(255,255,255,.4) !important; -webkit-backdrop-filter:blur(8px) saturate(1.4) !important; backdrop-filter:blur(8px) saturate(1.4) !important; }
   #lfSheet .lf-handle { box-sizing:content-box; border:14px solid transparent; background-clip:padding-box !important; margin:-14px auto -4px; cursor:pointer; }
   /* ── Tablero en modo oscuro: mismo diseño, colores oscuros ── */
   body.dark #hosDashScreen.lf-dash { background:#06090f !important; }
