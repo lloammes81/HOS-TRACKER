@@ -14148,6 +14148,96 @@ function syncMinimapOverlays() {
   _mirrorOverlaysTo(typeof hosMinimapInst !== 'undefined' ? hosMinimapInst : null, 'dash');
 }
 
+// ── Truck stops con su logo a lo largo de la ruta (mapa grande) ─────────
+// Con clave HERE: búsqueda a lo largo de la ruta (categorías Truck Stop y
+// Travel Center). Sin clave: TomTom "along route" (categoría Truck Stop).
+(function _hosRouteTruckStops() {
+  let layer = null, layerMap = null, lastSig = '', reqId = 0;
+  function sig() {
+    const g = (typeof roadGeometry !== 'undefined') ? roadGeometry : null;
+    if (!g || g.length < 2) return '';
+    const a = g[0], b = g[g.length - 1];
+    return g.length + ':' + (+a[0]).toFixed(3) + ',' + (+a[1]).toFixed(3) + ':' + (+b[0]).toFixed(3) + ',' + (+b[1]).toFixed(3);
+  }
+  // Puntos cada ~3 mi, en tramos de ~150 mi (cada tramo = 1 búsqueda)
+  function chunks(g) {
+    const out = []; let cur = [g[0]], acc = 0, seg = 0;
+    for (let i = 1; i < g.length; i++) {
+      const d = haversine(g[i-1][0], g[i-1][1], g[i][0], g[i][1]);
+      acc += d; seg += d;
+      if (acc >= 3 || i === g.length - 1) { cur.push(g[i]); acc = 0; }
+      if (seg >= 150 && cur.length > 1) { out.push(cur); cur = [g[i]]; seg = 0; }
+    }
+    if (cur.length > 1) out.push(cur);
+    return out.slice(0, 25);
+  }
+  function encFlex(pts) {
+    const T = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+    const u = v => { let o = ''; while (v > 0x1f) { o += T[(v & 0x1f) | 0x20]; v = Math.floor(v / 32); } return o + T[v]; };
+    const n = v => u(v < 0 ? -2 * v - 1 : 2 * v);
+    let o = u(1) + u(5), la = 0, lo = 0;
+    pts.forEach(p => { const A = Math.round(p[0] * 1e5), B = Math.round(p[1] * 1e5); o += n(A - la) + n(B - lo); la = A; lo = B; });
+    return o;
+  }
+  async function fetchChunk(c) {
+    const hk = (typeof _hereKey === 'function') ? _hereKey() : '';
+    if (hk) {
+      const url = 'https://browse.search.hereapi.com/v1/browse?at=' + c[0][0].toFixed(5) + ',' + c[0][1].toFixed(5) +
+        '&limit=100&lang=en&categories=700-7900-0132,400-4300-0199&route=' + encFlex(c) + ';w=1500&apiKey=' + encodeURIComponent(hk);
+      const r = await fetch(url); if (!r.ok) throw new Error('HERE ' + r.status);
+      const j = await r.json();
+      return (j.items || []).map(it => ({ lat: it.position.lat, lon: it.position.lng,
+        name: ((it.chains && it.chains[0] && it.chains[0].name) || '') + ' ' + (it.title || ''),
+        title: it.title || 'Truck Stop', addr: (it.address && it.address.label) || '' }));
+    }
+    const r = await fetch('https://api.tomtom.com/search/2/searchAlongRoute/truck%20stop.json?key=' + TOMTOM_API_KEY +
+      '&maxDetourTime=300&limit=20&categorySet=7358', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ route: { points: c.map(p => ({ lat: p[0], lon: p[1] })) } }) });
+    if (!r.ok) throw new Error('TomTom ' + r.status);
+    const j = await r.json();
+    return (j.results || []).map(x => ({ lat: x.position.lat, lon: x.position.lon,
+      name: ((x.poi && x.poi.brands && x.poi.brands[0] && x.poi.brands[0].name) || '') + ' ' + ((x.poi && x.poi.name) || ''),
+      title: (x.poi && x.poi.name) || 'Truck Stop', addr: (x.address && x.address.freeformAddress) || '' }));
+  }
+  async function load(map, g, s) {
+    const id = ++reqId;
+    const res = await Promise.allSettled(chunks(g).map(fetchChunk));
+    if (id !== reqId || s !== sig()) return;
+    const seen = [], markers = [];
+    res.forEach(r => { if (r.status !== 'fulfilled') return; r.value.forEach(p => {
+      if (!isFinite(p.lat) || !isFinite(p.lon)) return;
+      if (seen.some(q => haversine(q[0], q[1], p.lat, p.lon) < 0.15)) return;
+      seen.push([p.lat, p.lon]);
+      const icon = L.divIcon({ className: '', html: _makeTruckPinHtml(p.name.trim() || p.title), iconAnchor: [17, 17], popupAnchor: [0, -20] });
+      const esc = t => String(t).replace(/[&<>"]/g, ch => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[ch]));
+      markers.push(L.marker([p.lat, p.lon], { icon, zIndexOffset: 300 }).bindPopup(
+        '<div style="font-family:\'DM Sans\',sans-serif;min-width:160px;padding:2px"><div style="font-weight:800;font-size:14px">' + esc(p.title) +
+        '</div>' + (p.addr ? '<div style="font-size:11px;color:#6b7280;margin-top:3px">📍 ' + esc(p.addr) + '</div>' : '') + '</div>', { maxWidth: 250 }));
+    }); });
+    if (layer) { try { layer.remove(); } catch (e) {} }
+    layer = L.layerGroup(markers); layerMap = map;
+    if (map.getZoom() >= 7) layer.addTo(map);
+  }
+  setInterval(() => {
+    const map = (typeof hosMinimapInst !== 'undefined') ? hosMinimapInst : null;
+    const s = sig();
+    if (s !== lastSig) {
+      if (layer) { try { layer.remove(); } catch (e) {} layer = null; }
+      reqId++;
+      if (!s) { lastSig = ''; return; }
+      if (!map) return;
+      lastSig = s;
+      load(map, roadGeometry, s).catch(() => {});
+      return;
+    }
+    if (!layer || !map) return;
+    if (layerMap !== map) { try { layer.remove(); } catch (e) {} layerMap = map; }
+    const want = map.getZoom() >= 7;
+    if (want && !map.hasLayer(layer)) layer.addTo(map);
+    else if (!want && map.hasLayer(layer)) map.removeLayer(layer);
+  }, 4000);
+})();
+
 function haversine(lat1, lon1, lat2, lon2) {
   const R = 3959, r = x => x * Math.PI / 180;
   const dLat = r(lat2-lat1), dLon = r(lon2-lon1);
