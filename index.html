@@ -6753,6 +6753,8 @@ if (typeof AbortSignal !== 'undefined' && !AbortSignal.timeout) {
         <button type="button" class="mh-q" onclick="searchNearbyPOI('parking')"><span>🅿️</span>Parqueo</button>
         <button type="button" class="mh-q" onclick="openWeatherPanel()"><span>🌦️</span>Clima</button>
         <button type="button" class="mh-q" id="mhPrefPlace" onclick="goPrefPlace()"><span id="mhPrefPlaceIco">🏠</span><b id="mhPrefPlaceLbl" style="font-weight:inherit">Casa</b></button>
+        <!-- Últimos destinos: solo con la pantalla de lado (tableta horizontal) -->
+        <div id="mhRecent"><div class="mh-lbl" id="mhRecentLbl">Últimos destinos</div><div id="mhRecentList" data-scroll></div></div>
       </div>
 
       <!-- FORM -->
@@ -23553,7 +23555,36 @@ function saveToHistory(orig, dest, miles, wps) {
   if (routeHistory.length > 25) routeHistory = routeHistory.slice(0, 25);
   localStorage.setItem('hos_route_history', JSON.stringify(routeHistory));
   updateHistCount();
+  try { renderRecentDests(); } catch(e) {}
 }
+
+// Lista de últimos destinos (pantalla de lado). Toca uno para cargarlo en la ruta.
+function renderRecentDests() {
+  const box = document.getElementById('mhRecentList');
+  if (!box) return;
+  const es = (typeof lang === 'undefined' || lang === 'es');
+  const lbl = document.getElementById('mhRecentLbl');
+  if (lbl) lbl.textContent = es ? 'Últimos destinos' : 'Recent destinations';
+  const seen = new Set(), items = [];
+  routeHistory.forEach((h, i) => {
+    const k = String(h.destination || '').trim().toLowerCase();
+    if (!k || seen.has(k)) return;
+    seen.add(k); items.push([h, i]);
+  });
+  if (!items.length) {
+    box.innerHTML = '<div class="mh-rec-empty">' + (es ? 'Aún no hay destinos recientes' : 'No recent destinations yet') + '</div>';
+    return;
+  }
+  const esc = t => String(t).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  box.innerHTML = items.slice(0, 8).map(([h, i]) => {
+    const d = new Date(h.date);
+    const when = d.toLocaleDateString(es ? 'es-US' : 'en-US', { weekday: 'short', day: 'numeric' });
+    const mi = h.miles ? Math.round(h.miles) + ' mi · ' : '';
+    return '<button type="button" class="mh-rec" onclick="loadHistoryRoute(' + i + ')"><span class="ic">📍</span>' +
+      '<span class="tx"><b>' + esc(h.destination) + '</b><small>' + mi + when + '</small></span><span class="go">›</span></button>';
+  }).join('');
+}
+document.addEventListener('DOMContentLoaded', () => { try { renderRecentDests(); } catch(e) {} });
 
 function updateHistCount() {
   // Función vinculada a una opción eliminada (elemento(s) inexistente(s)); no-op.
@@ -35640,6 +35671,21 @@ body.dark #page-settings .profile-card .profile-top { background:linear-gradient
 <style id="darkBaseBlue">
 /* Tema oscuro: fondo base del mismo azul marino que las pantallas (sin franjas de otro color al deslizar o bajo la barra de estado) */
 body.dark { background:linear-gradient(180deg,#0b1324,#101d36 55%,#0b1324) fixed #0b1324 !important; }
+/* Últimos destinos: solo con la pantalla de lado */
+#mhRecent { display:none; }
+@media (min-width: 1000px) and (min-height: 600px) and (orientation: landscape) {
+  #mhRecent { display:block; grid-column:1 / -1; margin-top:8px; background:var(--surface); border:1px solid rgba(255,255,255,.08); border-radius:18px; padding:10px 12px; }
+  #mhRecentList { max-height:132px; overflow-y:auto; overscroll-behavior:contain; display:flex; flex-direction:column; gap:6px; }
+  #mhRecent .mh-rec { display:flex; align-items:center; gap:10px; width:100%; text-align:left; padding:8px 10px; border-radius:12px; border:none; background:rgba(255,255,255,.05); color:var(--text); cursor:pointer; font-family:'DM Sans',sans-serif; }
+  #mhRecent .mh-rec .ic { font-size:16px; }
+  #mhRecent .mh-rec .tx { flex:1; min-width:0; display:flex; flex-direction:column; }
+  #mhRecent .mh-rec b { font-size:14px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #mhRecent .mh-rec small { font-size:11.5px; color:var(--muted); margin-top:1px; }
+  #mhRecent .mh-rec .go { font-size:20px; color:#10b981; }
+  #mhRecent .mh-rec-empty { font-size:13px; color:var(--muted); padding:6px 2px; }
+  body:not(.dark) #mhRecent { background:#fff; border-color:#e4e9f0; box-shadow:0 6px 18px rgba(15,23,42,.08); }
+  body:not(.dark) #mhRecent .mh-rec { background:#f1f5f9; }
+}
 /* Sin el dibujo del camión negro detrás del contenido (se veía en tabletas) */
 .truck-bg-svg { display:none !important; }
 /* Tema oscuro: pantalla principal con el mismo fondo que la ventana del velocímetro */
