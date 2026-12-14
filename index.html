@@ -14149,8 +14149,8 @@ function syncMinimapOverlays() {
 }
 
 // ── Truck stops con su logo a lo largo de la ruta (mapa grande) ─────────
-// Con clave HERE: búsqueda a lo largo de la ruta (categorías Truck Stop y
-// Travel Center). Sin clave: TomTom "along route" (categoría Truck Stop).
+// Solo HERE: búsqueda a lo largo de la ruta (categorías Truck Stop y
+// Travel Center). Sin clave HERE no se muestran.
 (function _hosRouteTruckStops() {
   let layer = null, layerMap = null, lastSig = '', reqId = 0;
   function sig() {
@@ -14190,14 +14190,7 @@ function syncMinimapOverlays() {
         name: ((it.chains && it.chains[0] && it.chains[0].name) || '') + ' ' + (it.title || ''),
         title: it.title || 'Truck Stop', addr: (it.address && it.address.label) || '' }));
     }
-    const r = await fetch('https://api.tomtom.com/search/2/searchAlongRoute/truck%20stop.json?key=' + TOMTOM_API_KEY +
-      '&maxDetourTime=300&limit=20&categorySet=7358', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ route: { points: c.map(p => ({ lat: p[0], lon: p[1] })) } }) });
-    if (!r.ok) throw new Error('TomTom ' + r.status);
-    const j = await r.json();
-    return (j.results || []).map(x => ({ lat: x.position.lat, lon: x.position.lon,
-      name: ((x.poi && x.poi.brands && x.poi.brands[0] && x.poi.brands[0].name) || '') + ' ' + ((x.poi && x.poi.name) || ''),
-      title: (x.poi && x.poi.name) || 'Truck Stop', addr: (x.address && x.address.freeformAddress) || '' }));
+    return [];
   }
   async function load(map, g, s) {
     const id = ++reqId;
