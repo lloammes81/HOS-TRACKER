@@ -14969,8 +14969,8 @@ async function _fetchHereRoute(orig, dest) {
   const cm = m => Math.round((+m || 0) * 100);
   const q = new URLSearchParams({
     transportMode: 'truck', origin: `${orig.lat},${orig.lon}`, destination: `${dest.lat},${dest.lon}`,
-    // Siempre la ruta más rápida con el tráfico de ahora; se piden
-    // alternativas y se queda la de menor tiempo.
+    // Ruta más rápida con el tráfico de ahora. Se usa la recomendada por
+    // HERE (la más directa); una alternativa solo si ahorra 10 min o más.
     routingMode: 'fast', departureTime: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'), alternatives: '3',
     return: 'polyline,summary,turnByTurnActions,actions,instructions', spans: 'dynamicSpeedInfo', lang: 'en-US', apiKey: key,
     'vehicle[grossWeight]': String(Math.round(sp.kg)), 'vehicle[height]': String(cm(sp.h)),
@@ -14983,7 +14983,9 @@ async function _fetchHereRoute(orig, dest) {
     if (!r.ok) throw new Error('here-http-' + r.status);
     const j = await r.json();
     const _dur = rt => (rt.sections || []).reduce((a, x) => a + ((x.summary && (x.summary.duration ?? x.summary.baseDuration)) || 0), 0);
-    const best = (j.routes || []).filter(rt => rt.sections && rt.sections.length).sort((a, b) => _dur(a) - _dur(b))[0];
+    const _rts = (j.routes || []).filter(rt => rt.sections && rt.sections.length);
+    let best = _rts[0];
+    for (const rt of _rts.slice(1)) if (_dur(rt) <= _dur(best) - 600) best = rt;
     const secs = best?.sections || [];
     if (!secs.length) throw new Error('here-no-route');
     let coords = [], meters = 0, steps = [], base = 0;
