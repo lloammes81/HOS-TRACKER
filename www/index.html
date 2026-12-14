@@ -10596,8 +10596,21 @@ const MAP_STYLES = {
   terrain:  { label:'Terreno',    emoji:'⛰️', url:`${_TT}/hybrid/main/{z}/{x}/{y}.jpg?key=${TOMTOM_API_KEY}&tileSize=256`, opts:{ ..._TT_OPTS, maxZoom:19 } },
   midnight: { label:'Medianoche', emoji:'🌃', url:`${_TT}/basic/night/{z}/{x}/{y}.png?key=${TOMTOM_API_KEY}&tileSize=256`,  opts:{ ..._TT_OPTS, maxZoom:22 } },
 };
+// Mapas de HERE (estilo «logistics», pensado para camiones) cuando el
+// conductor guardó su clave en Ajustes; si los cuadros fallan, vuelve a TomTom.
+const _HERE_TILE_STYLE = { dark:'logistics.night', midnight:'logistics.night', streets:'logistics.day', light:'logistics.day', satellite:'satellite.day', terrain:'explore.satellite.day' };
 function _mkTile(styleKey) {
   const s = MAP_STYLES[styleKey] || MAP_STYLES.dark;
+  const hk = (typeof _hereKey === 'function') ? _hereKey() : '';
+  if (hk) {
+    const st = _HERE_TILE_STYLE[styleKey] || 'logistics.night';
+    const fmt = st === 'satellite.day' ? 'jpeg' : 'png8';
+    const lyr = L.tileLayer(`https://maps.hereapi.com/v3/base/mc/{z}/{x}/{y}/${fmt}?style=${st}&size=256&lang=en&apiKey=${encodeURIComponent(hk)}`,
+      { ...(s.opts || {}), maxZoom: 20, attribution: '© HERE' });
+    let errs = 0;
+    lyr.on('tileerror', () => { if (++errs === 4) { try { lyr.setUrl(s.url); } catch (e) {} } });
+    return lyr;
+  }
   return L.tileLayer(s.url, s.opts || { maxZoom:20 });
 }
 let currentMapStyle = localStorage.getItem('hos_map_style') || 'dark';
@@ -34411,8 +34424,10 @@ setInterval(function() {
     // Logo HERE en el mapa cuando la ruta actual la calculó HERE
     try {
       let hb = $('lfHereBadge');
-      if (!hb) { hb = document.createElement('div'); hb.id = 'lfHereBadge'; hb.innerHTML = '<b>HERE</b><small>Ruta de camión</small>'; sheet.parentNode.appendChild(hb); }
-      hb.style.display = (hasRoute && localStorage.getItem('hos_route_src') === 'here') ? 'flex' : 'none';
+      if (!hb) { hb = document.createElement('div'); hb.id = 'lfHereBadge'; hb.innerHTML = '<b>HERE</b><small>Mapa y ruta de camión</small>'; sheet.parentNode.appendChild(hb); }
+      const _hk = !!(typeof _hereKey === 'function' && _hereKey()), _hr = hasRoute && localStorage.getItem('hos_route_src') === 'here';
+      hb.style.display = (_hk || _hr) ? 'flex' : 'none';
+      const _sm = hb.querySelector('small'); if (_sm) _sm.textContent = _hr ? 'Mapa y ruta de camión' : 'Mapa';
     } catch(e){}
     const btns = $('lfBtns'); if (btns) btns.style.display = hasRoute ? 'flex' : 'none';
     ['.lf-bar','.lf-meta'].forEach(sel => { const e = sheet.querySelector(sel); if (e) e.style.display = hasRoute ? '' : 'none'; });
