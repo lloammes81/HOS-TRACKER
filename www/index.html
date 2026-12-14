@@ -14231,6 +14231,89 @@ function syncMinimapOverlays() {
   }, 4000);
 })();
 
+// ── Al hacer zoom: todo lo de camiones alrededor (mapa grande, HERE) ─────
+// Truck stops, estacionamiento de camiones, áreas de descanso, básculas y
+// talleres/servicios de camiones dentro de lo que se ve en pantalla.
+(function _hosZoomTruckPois() {
+  const MIN_ZOOM = 12;
+  const CATS = '700-7900-0132,700-7900-0131,700-7900-0130,700-7900-0000,400-4300-0199,400-4300-0200,400-4300-0201,400-4300-0000,400-4200-0048,700-7850-0126';
+  const KIND = [
+    [/^700-7900-0132/, 'stop'], [/^400-4200-0048/, 'scale'], [/^700-7900-0131/, 'park'],
+    [/^400-4300/, 'rest'], [/^700-7900-0130|^700-7900-0000|^700-7850-0126/, 'repair'],
+  ];
+  const STY = {
+    scale:  { bg: '#f59e0b', ic: '⚖️', lb: 'Báscula' },
+    park:   { bg: '#2563eb', ic: '🅿️', lb: 'Parqueo' },
+    rest:   { bg: '#16a34a', ic: '🛏️', lb: 'Descanso' },
+    repair: { bg: '#475569', ic: '🔧', lb: 'Taller' },
+  };
+  let layer = null, layerMap = null, timer = null, reqId = 0;
+  const seen = new Map();
+  const esc = t => String(t).replace(/[&<>"]/g, ch => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[ch]));
+  function kindOf(it) {
+    const ids = (it.categories || []).map(c => c.id);
+    const brand = ((it.chains && it.chains[0] && it.chains[0].name) || '') + ' ' + (it.title || '');
+    if (/love'?s|pilot|flying\s*j|travel\s*cent|\bta\b|petro|sapp|ambest|iowa\s*80|one\s*9|roady/i.test(brand) &&
+        ids.some(i => /^700-7900|^400-4300|^700-7600/.test(i))) return 'stop';
+    for (const id of ids) for (const [re, k] of KIND) if (re.test(id)) return k;
+    return null;
+  }
+  function iconFor(kind, it) {
+    if (kind === 'stop') {
+      const nm = ((it.chains && it.chains[0] && it.chains[0].name) || '') + ' ' + (it.title || '');
+      return L.divIcon({ className: '', html: _makeTruckPinHtml(nm.trim() || 'Truck Stop'), iconAnchor: [17, 17], popupAnchor: [0, -20] });
+    }
+    const s = STY[kind];
+    return L.divIcon({ className: '', iconAnchor: [15, 15], popupAnchor: [0, -16], html:
+      '<div style="display:flex;flex-direction:column;align-items:center;gap:2px">' +
+      '<div style="width:30px;height:30px;background:' + s.bg + ';border-radius:50%;border:2.5px solid #fff;box-shadow:0 3px 10px rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;font-size:14px">' + s.ic + '</div>' +
+      '<div style="background:' + s.bg + ';color:#fff;font:900 8px \'DM Sans\',sans-serif;padding:2px 5px;border-radius:5px;white-space:nowrap;max-width:76px;overflow:hidden;text-overflow:ellipsis;box-shadow:0 2px 6px rgba(0,0,0,.35)">' +
+      esc((it.title || s.lb).substring(0, 14)) + '</div></div>' });
+  }
+  async function load(map) {
+    const hk = (typeof _hereKey === 'function') ? _hereKey() : '';
+    if (!hk || map.getZoom() < MIN_ZOOM) return;
+    const b = map.getBounds(), id = ++reqId;
+    const url = 'https://browse.search.hereapi.com/v1/browse?at=' + map.getCenter().lat.toFixed(5) + ',' + map.getCenter().lng.toFixed(5) +
+      '&in=bbox:' + [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()].map(v => v.toFixed(5)).join(',') +
+      '&limit=100&lang=en&categories=' + CATS + '&apiKey=' + encodeURIComponent(hk);
+    try {
+      const r = await fetch(url); if (!r.ok || id !== reqId) return;
+      const j = await r.json();
+      if (!layer || layerMap !== map) { if (layer) try { layer.remove(); } catch (e) {} layer = L.layerGroup(); layerMap = map; seen.clear(); }
+      (j.items || []).forEach(it => {
+        if (!it.position || seen.has(it.id)) return;
+        const kind = kindOf(it); if (!kind) return;
+        const addr = (it.address && it.address.label) || '';
+        const lbl = kind === 'stop' ? 'Truck Stop' : STY[kind].lb;
+        const m = L.marker([it.position.lat, it.position.lng], { icon: iconFor(kind, it), zIndexOffset: 250 }).bindPopup(
+          '<div style="font-family:\'DM Sans\',sans-serif;min-width:160px;padding:2px"><div style="font-size:10px;font-weight:800;letter-spacing:1px;color:#64748b;text-transform:uppercase">' + lbl +
+          '</div><div style="font-weight:800;font-size:14px">' + esc(it.title || lbl) + '</div>' +
+          (addr ? '<div style="font-size:11px;color:#6b7280;margin-top:3px">📍 ' + esc(addr) + '</div>' : '') + '</div>', { maxWidth: 250 });
+        seen.set(it.id, m); layer.addLayer(m);
+      });
+      // Límite de memoria: quitar los más viejos
+      while (seen.size > 400) { const k = seen.keys().next().value; layer.removeLayer(seen.get(k)); seen.delete(k); }
+      if (map.getZoom() >= MIN_ZOOM && !map.hasLayer(layer)) layer.addTo(map);
+    } catch (e) {}
+  }
+  function onMove(map) {
+    if (layer && layerMap === map) {
+      if (map.getZoom() < MIN_ZOOM) { if (map.hasLayer(layer)) map.removeLayer(layer); }
+      else if (!map.hasLayer(layer)) layer.addTo(map);
+    }
+    clearTimeout(timer); timer = setTimeout(() => load(map), 700);
+  }
+  let hooked = null;
+  setInterval(() => {
+    const map = (typeof hosMinimapInst !== 'undefined') ? hosMinimapInst : null;
+    if (!map || map === hooked) return;
+    hooked = map;
+    map.on('moveend zoomend', () => onMove(map));
+    onMove(map);
+  }, 3000);
+})();
+
 function haversine(lat1, lon1, lat2, lon2) {
   const R = 3959, r = x => x * Math.PI / 180;
   const dLat = r(lat2-lat1), dLon = r(lon2-lon1);
