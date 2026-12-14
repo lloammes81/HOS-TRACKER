@@ -10584,17 +10584,19 @@ let currentTab = 'plan';
 
 // ── MAP STYLE ────────────────────────────────────────────────
 // Mapas: HERE (con la clave de Ajustes). Sin clave, o si los cuadros de HERE
-// fallan, se usan mapas libres (CARTO / Esri) solo como respaldo.
+// fallan, se usan mapas libres de Esri solo como respaldo.
 const _TT_OPTS = { keepBuffer: 8, updateWhenZooming: false, updateWhenIdle: false };
-const _CARTO = 'https://{s}.basemaps.cartocdn.com';
-const _ESRI_SAT = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+const _ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services';
+const _ESRI_DARK = `${_ESRI}/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}`;
+const _ESRI_STREET = `${_ESRI}/World_Street_Map/MapServer/tile/{z}/{y}/{x}`;
+const _ESRI_SAT = `${_ESRI}/World_Imagery/MapServer/tile/{z}/{y}/{x}`;
 const MAP_STYLES = {
-  dark:     { label:'Noche',      emoji:'🌙', url:`${_CARTO}/dark_all/{z}/{x}/{y}.png`,              opts:{ ..._TT_OPTS, maxZoom:20 } },
-  streets:  { label:'Día',        emoji:'🗺️', url:`${_CARTO}/rastertiles/voyager/{z}/{x}/{y}.png`,   opts:{ ..._TT_OPTS, maxZoom:20 } },
-  light:    { label:'Claro',      emoji:'☀️', url:`${_CARTO}/light_all/{z}/{x}/{y}.png`,             opts:{ ..._TT_OPTS, maxZoom:20 } },
-  satellite:{ label:'Satélite',   emoji:'🛰️', url:_ESRI_SAT,                                         opts:{ ..._TT_OPTS, maxZoom:19 } },
-  terrain:  { label:'Terreno',    emoji:'⛰️', url:_ESRI_SAT,                                         opts:{ ..._TT_OPTS, maxZoom:19 } },
-  midnight: { label:'Medianoche', emoji:'🌃', url:`${_CARTO}/dark_all/{z}/{x}/{y}.png`,              opts:{ ..._TT_OPTS, maxZoom:20 } },
+  dark:     { label:'Noche',      emoji:'🌙', url:_ESRI_DARK,   opts:{ ..._TT_OPTS, maxZoom:20, maxNativeZoom:16 } },
+  streets:  { label:'Día',        emoji:'🗺️', url:_ESRI_STREET, opts:{ ..._TT_OPTS, maxZoom:20, maxNativeZoom:19 } },
+  light:    { label:'Claro',      emoji:'☀️', url:_ESRI_STREET, opts:{ ..._TT_OPTS, maxZoom:20, maxNativeZoom:19 } },
+  satellite:{ label:'Satélite',   emoji:'🛰️', url:_ESRI_SAT,    opts:{ ..._TT_OPTS, maxZoom:20, maxNativeZoom:19 } },
+  terrain:  { label:'Terreno',    emoji:'⛰️', url:_ESRI_SAT,    opts:{ ..._TT_OPTS, maxZoom:20, maxNativeZoom:19 } },
+  midnight: { label:'Medianoche', emoji:'🌃', url:_ESRI_DARK,   opts:{ ..._TT_OPTS, maxZoom:20, maxNativeZoom:16 } },
 };
 // Mapas de HERE (estilo «logistics», pensado para camiones).
 const _HERE_TILE_STYLE = { dark:'logistics.night', midnight:'logistics.night', streets:'logistics.day', light:'logistics.day', satellite:'satellite.day', terrain:'explore.satellite.day' };
@@ -10605,9 +10607,9 @@ function _mkTile(styleKey) {
     const st = _HERE_TILE_STYLE[styleKey] || 'logistics.night';
     const fmt = st === 'satellite.day' ? 'jpeg' : 'png8';
     const lyr = L.tileLayer(`https://maps.hereapi.com/v3/base/mc/{z}/{x}/{y}/${fmt}?style=${st}&size=256&lang=en&apiKey=${encodeURIComponent(hk)}`,
-      { ...(s.opts || {}), maxZoom: 20, attribution: '© HERE' });
+      { ...(s.opts || {}), maxZoom: 20, maxNativeZoom: 20, attribution: '© HERE' });
     let errs = 0;
-    lyr.on('tileerror', () => { if (++errs === 4) { try { lyr.setUrl(s.url); } catch (e) {} } });
+    lyr.on('tileerror', () => { if (++errs === 4) { try { lyr.options.maxNativeZoom = (s.opts && s.opts.maxNativeZoom) || 19; lyr.setUrl(s.url); } catch (e) {} } });
     return lyr;
   }
   return L.tileLayer(s.url, s.opts || { maxZoom:20 });
