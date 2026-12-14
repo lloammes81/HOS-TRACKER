@@ -19586,6 +19586,13 @@ function initHosMinimap() {
     rotateControl: { closeOnZeroBearing: true, position: 'topleft' }
   }).setView([lat, lon], 7);
 
+  // Con el mapa girable, la línea de la ruta se desviaba de la carretera
+  // mientras se hace zoom (fallo conocido de leaflet-rotate). Redibujarla
+  // en cada paso del zoom la mantiene pegada a la carretera.
+  hosMinimapInst.on('zoom', () => {
+    hosMinimapInst.eachLayer(l => { if (l instanceof L.Renderer && l._map) { try { l._reset(); } catch (e) {} } });
+  });
+
   hosMinimapTileLayer = _mkTile(currentMapStyle).addTo(hosMinimapInst);
   hosMinimapTileLayer.bringToBack();
 
