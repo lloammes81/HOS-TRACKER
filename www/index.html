@@ -34275,7 +34275,7 @@ setInterval(function() {
   body:not(.dark) #lfHereBadge { background:rgba(255,255,255,.7); border-color:rgba(15,23,42,.08); }
   body:not(.dark) #lfHereBadge small { color:#0f172a; }
   #hosDashScreen.lf-dash #hosMapWrap.map-max .leaflet-top.leaflet-left { top:calc(var(--lfTop,120px) + 190px) !important; }
-  #hosDashScreen.lf-dash #hosMapWrap.map-max #hosMaxNavBanner { display:none !important; }
+  #hosDashScreen.lf-dash #hosMapWrap.map-max #hosMaxNavBanner { top:calc(var(--lfTop,120px) + 10px) !important; }
   #lfTop { display:none; }
   #hosDashScreen.lf-dash #lfTop {
     display:block; position:absolute; left:10px; right:10px; top:calc(8px + env(safe-area-inset-top,0px)); z-index:10002;
@@ -34402,27 +34402,6 @@ setInterval(function() {
   #lfTop .lf-viol { width:fit-content; margin:8px auto 0 !important; border-radius:999px !important;
     -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px); box-shadow:0 4px 12px rgba(15,23,42,.2) !important; }
   body.dark #lfTop .lf-row { background:rgba(15,21,34,.55); border-color:rgba(255,255,255,.1); box-shadow:0 6px 18px rgba(0,0,0,.5); }
-  /* Detalle de la ruta dentro de la barra de arriba (sin tarjeta abajo) */
-  #hosMapWrap.map-max #lfSheet { display:none !important; }
-  #lfTop .lf-row.lf-has-trip, #lfTop .lf-row.lf-has-nav { border-radius:22px; }
-  /* Indicación de giro/salida dentro de la barra de arriba */
-  #lfTop .lf-nav { display:none; align-items:center; justify-content:center; gap:8px; margin-bottom:3px; padding-bottom:4px; border-bottom:1px solid rgba(148,163,184,.3); }
-  #lfTop .lf-row.lf-has-nav .lf-nav { display:flex; }
-  #lfTop .lf-nav-a { font-size:28px; line-height:1; flex-shrink:0; }
-  #lfTop .lf-nav-t { min-width:0; text-align:left; }
-  #lfTop .lf-nav-d { font-size:19px; font-weight:900; color:#0f172a; line-height:1.15; }
-  #lfTop .lf-nav-i { font-size:14px; font-weight:700; color:#334155; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  body.dark #lfTop .lf-nav-d { color:#fff; }
-  body.dark #lfTop .lf-nav-i { color:rgba(255,255,255,.8); }
-  #lfTop .lf-trip { display:none; margin-top:3px; }
-  #lfTop .lf-row.lf-has-trip .lf-trip { display:block; }
-  #lfTop .lf-trip-t { font-size:12px; font-weight:700; color:#475569; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  #lfTop .lf-trip-t b { display:inline; font-size:inherit; line-height:inherit; color:#0f172a; font-weight:800; }
-  #hosDashScreen.lf-dash #hosMapWrap.map-max #hosMaxProgressOverlay { display:none !important; }
-  #lfTop .lf-trip-bar { height:5px; border-radius:4px; background:rgba(148,163,184,.35); margin:4px auto 2px; max-width:420px; overflow:hidden; }
-  #lfTop .lf-trip-bar > div { height:100%; width:0; border-radius:4px; background:linear-gradient(90deg,#10b981,#3b82f6); transition:width 1s ease; }
-  body.dark #lfTop .lf-trip-t { color:#cbd5e1; }
-  body.dark #lfTop .lf-trip-t b { color:#fff; }
   body.dark #lfTop .lf-ring-c {
     background:radial-gradient(circle at 32% 26%, rgba(100,116,139,.98), rgba(39,51,74,.97) 55%, rgba(17,24,39,.98) 100%);
     border:none;
@@ -34756,8 +34735,7 @@ setInterval(function() {
     topBar = document.createElement('div'); topBar.id = 'lfTop';
     topBar.innerHTML =
       '<div class="lf-row"><button class="lf-back" id="lfBack" aria-label="Regresar">‹</button>' +
-      '<div class="lf-city"><div class="lf-nav"><span class="lf-nav-a" id="lfNavA"></span><div class="lf-nav-t"><div class="lf-nav-d" id="lfNavD"></div><div class="lf-nav-i" id="lfNavI"></div></div></div><b id="lfCity">--</b><span class="lf-status" id="lfStatus"></span>' +
-      '<div class="lf-trip"><div class="lf-trip-t" id="lfTripTxt"></div><div class="lf-trip-bar"><div id="lfTripFill"></div></div></div></div>' +
+      '<div class="lf-city"><b id="lfCity">--</b><span class="lf-status" id="lfStatus"></span></div>' +
       '<button class="lf-back" id="lfReport" aria-label="Reportar">⚠️</button></div>' +
       '<div class="lf-rings">' + ring('', 68, 'Turno', 'lfR1') + ring('big', 84, 'Disponible', 'lfR2') + ring('', 68, 'Manejado', 'lfR3') + '</div>' +
       '<div class="lf-viol" id="lfViol" style="display:none">⏱️ <span id="lfViolTxt"></span></div>';
@@ -34797,22 +34775,6 @@ setInterval(function() {
       vb.style.display = ok ? 'flex' : 'none';
       if (ok) $('lfViolTxt').innerHTML = '<b>' + esc(vt) + '</b> ' + esc(vtype ? '· ' + vtype.toLowerCase() : '');
     }
-    // Detalle de la ruta: destino · millas restantes · llegada + barra de progreso
-    try {
-      const hasRoute = typeof destination !== 'undefined' && destination && destination.lat;
-      const row = topBar.querySelector('.lf-row');
-      if (row) row.classList.toggle('lf-has-trip', !!hasRoute);
-      // Dónde doblar / salir (copiado de la indicación de navegación)
-      const nb = $('hosMaxNavBanner'), showNav = !!(hasRoute && nb && nb.style.display === 'flex');
-      if (row) row.classList.toggle('lf-has-nav', showNav);
-      if (showNav) { $('lfNavA').textContent = txt('hosMaxNavArrow'); $('lfNavD').textContent = txt('hosMaxNavDist'); $('lfNavI').textContent = txt('hosMaxNavInst'); }
-      if (hasRoute) {
-        const d = ($('lfDest') || {}).textContent || '', r = ($('lfRem') || {}).textContent || '', e = ($('lfEta') || {}).textContent || '';
-        const parts = [r && r !== '--' ? r : '', e].filter(Boolean).join(' · ');
-        $('lfTripTxt').innerHTML = '🏁 <b>' + esc(d) + '</b>' + (parts ? ' · ' + esc(parts) : '');
-        const lf = $('lfFill'), tf = $('lfTripFill'); if (lf && tf) tf.style.width = lf.style.width || '0%';
-      }
-    } catch(e){}
     const wrap = $('hosMapWrap');
     if (wrap) wrap.style.setProperty('--lfTop', (topBar.offsetTop + topBar.offsetHeight) + 'px');
   }
