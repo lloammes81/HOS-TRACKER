@@ -15885,6 +15885,10 @@ async function _applyOriginFromFix(latitude, longitude, lbl, acc) {
     }
   } catch {}
 
+  if (!name) {
+    const o = await _osmCityState(latitude, longitude);
+    if (o && o.city) name = o.sa ? `${o.city}, ${o.sa}` : o.city;
+  }
   if (!name) name = `${latitude.toFixed(4)}, ${longitude.toFixed(4)}`;
   origin = { name, lat: latitude, lon: longitude };
   if (lbl) { lbl.textContent = name; lbl.style.color = 'var(--text)'; }
@@ -19662,6 +19666,20 @@ function updateHosDashMinimap(lat, lon) {
   _updateHosCityBar(lat, lon);
 }
 
+// Respaldo gratis (OpenStreetMap) para el nombre de la ciudad cuando TomTom falla
+async function _osmCityState(lat, lon) {
+  try {
+    const ctrl = new AbortController(); const tid = setTimeout(() => ctrl.abort(), 7000);
+    const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${(+lat).toFixed(5)}&lon=${(+lon).toFixed(5)}&zoom=16&accept-language=en`, { signal: ctrl.signal });
+    clearTimeout(tid);
+    const a = (await r.json()).address || {};
+    const city  = a.city || a.town || a.village || a.hamlet || a.suburb || a.county || '';
+    const state = a.state || '';
+    const sa    = (a['ISO3166-2-lvl4'] || '').replace(/^US-/, '');
+    return { city, state, sa };
+  } catch (e) { return null; }
+}
+
 let _hosCityBarLast = 0;
 async function _updateHosCityBar(lat, lon, force) {
   const now = Date.now();
@@ -19676,10 +19694,11 @@ async function _updateHosCityBar(lat, lon, force) {
     const d = await r.json();
     const city  = d.addresses?.[0]?.address?.municipality || d.addresses?.[0]?.address?.municipalitySubdivision || d.addresses?.[0]?.address?.countrySecondarySubdivision || '';
     const state = d.addresses?.[0]?.address?.countrySubdivision || '';
-    if (city || state) txt.textContent = [city, state].filter(Boolean).join(', ');
-  } catch(e) {
-    _hosCityBarLast = 0; // allow immediate retry on failure
-  }
+    if (city || state) { txt.textContent = [city, state].filter(Boolean).join(', '); return; }
+  } catch(e) {}
+  const o = await _osmCityState(lat, lon);
+  if (o && (o.city || o.state)) txt.textContent = [o.city, o.state].filter(Boolean).join(', ');
+  else _hosCityBarLast = 0; // allow immediate retry on failure
 }
 
 function updateDashRouteProgress(pct, remaining) {
