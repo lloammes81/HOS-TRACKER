@@ -34402,6 +34402,18 @@ setInterval(function() {
   #lfTop .lf-viol { width:fit-content; margin:8px auto 0 !important; border-radius:999px !important;
     -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px); box-shadow:0 4px 12px rgba(15,23,42,.2) !important; }
   body.dark #lfTop .lf-row { background:rgba(15,21,34,.55); border-color:rgba(255,255,255,.1); box-shadow:0 6px 18px rgba(0,0,0,.5); }
+  /* Detalle de la ruta dentro de la barra de arriba (sin tarjeta abajo) */
+  #hosMapWrap.map-max #lfSheet { display:none !important; }
+  #lfTop .lf-row.lf-has-trip { border-radius:22px; }
+  #lfTop .lf-trip { display:none; margin-top:3px; }
+  #lfTop .lf-row.lf-has-trip .lf-trip { display:block; }
+  #lfTop .lf-trip-t { font-size:12px; font-weight:700; color:#475569; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #lfTop .lf-trip-t b { display:inline; font-size:inherit; line-height:inherit; color:#0f172a; font-weight:800; }
+  #hosDashScreen.lf-dash #hosMapWrap.map-max #hosMaxProgressOverlay { display:none !important; }
+  #lfTop .lf-trip-bar { height:5px; border-radius:4px; background:rgba(148,163,184,.35); margin:4px auto 2px; max-width:420px; overflow:hidden; }
+  #lfTop .lf-trip-bar > div { height:100%; width:0; border-radius:4px; background:linear-gradient(90deg,#10b981,#3b82f6); transition:width 1s ease; }
+  body.dark #lfTop .lf-trip-t { color:#cbd5e1; }
+  body.dark #lfTop .lf-trip-t b { color:#fff; }
   body.dark #lfTop .lf-ring-c {
     background:radial-gradient(circle at 32% 26%, rgba(100,116,139,.98), rgba(39,51,74,.97) 55%, rgba(17,24,39,.98) 100%);
     border:none;
@@ -34735,7 +34747,8 @@ setInterval(function() {
     topBar = document.createElement('div'); topBar.id = 'lfTop';
     topBar.innerHTML =
       '<div class="lf-row"><button class="lf-back" id="lfBack" aria-label="Regresar">‹</button>' +
-      '<div class="lf-city"><b id="lfCity">--</b><span class="lf-status" id="lfStatus"></span></div>' +
+      '<div class="lf-city"><b id="lfCity">--</b><span class="lf-status" id="lfStatus"></span>' +
+      '<div class="lf-trip"><div class="lf-trip-t" id="lfTripTxt"></div><div class="lf-trip-bar"><div id="lfTripFill"></div></div></div></div>' +
       '<button class="lf-back" id="lfReport" aria-label="Reportar">⚠️</button></div>' +
       '<div class="lf-rings">' + ring('', 68, 'Turno', 'lfR1') + ring('big', 84, 'Disponible', 'lfR2') + ring('', 68, 'Manejado', 'lfR3') + '</div>' +
       '<div class="lf-viol" id="lfViol" style="display:none">⏱️ <span id="lfViolTxt"></span></div>';
@@ -34775,6 +34788,18 @@ setInterval(function() {
       vb.style.display = ok ? 'flex' : 'none';
       if (ok) $('lfViolTxt').innerHTML = '<b>' + esc(vt) + '</b> ' + esc(vtype ? '· ' + vtype.toLowerCase() : '');
     }
+    // Detalle de la ruta: destino · millas restantes · llegada + barra de progreso
+    try {
+      const hasRoute = typeof destination !== 'undefined' && destination && destination.lat;
+      const row = topBar.querySelector('.lf-row');
+      if (row) row.classList.toggle('lf-has-trip', !!hasRoute);
+      if (hasRoute) {
+        const d = ($('lfDest') || {}).textContent || '', r = ($('lfRem') || {}).textContent || '', e = ($('lfEta') || {}).textContent || '';
+        const parts = [r && r !== '--' ? r : '', e].filter(Boolean).join(' · ');
+        $('lfTripTxt').innerHTML = '🏁 <b>' + esc(d) + '</b>' + (parts ? ' · ' + esc(parts) : '');
+        const lf = $('lfFill'), tf = $('lfTripFill'); if (lf && tf) tf.style.width = lf.style.width || '0%';
+      }
+    } catch(e){}
     const wrap = $('hosMapWrap');
     if (wrap) wrap.style.setProperty('--lfTop', (topBar.offsetTop + topBar.offsetHeight) + 'px');
   }
