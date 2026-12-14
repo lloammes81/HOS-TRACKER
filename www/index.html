@@ -6995,6 +6995,12 @@ if (typeof AbortSignal !== 'undefined' && !AbortSignal.timeout) {
           </div>
           <script>(function(){try{var c=JSON.parse(localStorage.getItem('hos_truck_custom')||'{}');if(c.hFt)document.getElementById('truckHeightFtInput').value=c.hFt;if(c.lb)document.getElementById('truckWeightLbInput').value=c.lb;}catch(e){}})();</script>
 
+          <div class="profile-select-label">🗺️ HERE Key (truck routes)</div>
+          <input class="profile-name-input" id="hereKeyInput" type="password" autocomplete="off" autocapitalize="off" spellcheck="false"
+            placeholder="Paste your HERE API key"
+            oninput="try{localStorage.setItem('hos_here_key', this.value.trim())}catch(e){}" />
+          <script>(function(){try{document.getElementById('hereKeyInput').value=localStorage.getItem('hos_here_key')||'';}catch(e){}})();</script>
+
           <div class="profile-select-label">⭐ Preferred Address</div>
           <div id="prefPlaceTypeRow" style="display:flex;gap:8px;margin:4px 0 8px">
             <button type="button" class="pref-place-chip" data-t="home" onclick="setPrefPlaceType('home')">🏠 Home</button>
@@ -14615,7 +14621,102 @@ function _tomTomInstructionsToSteps(instructions) {
   });
 }
 
+// ── HERE: ruta de camión (Routing v8). Se usa si el conductor guardó su clave
+// en Ajustes; si falla o no hay clave, se usa TomTom como antes.
+function _hereKey() { try { return (localStorage.getItem('hos_here_key') || '').trim(); } catch (e) { return ''; } }
+// Decodificador de "flexible polyline" de HERE
+function _hereDecodePolyline(str) {
+  const T = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+  const vals = []; let cur = 0, shift = 0;
+  for (const ch of str) {
+    const v = T.indexOf(ch); if (v < 0) throw new Error('polyline');
+    cur += (v & 0x1F) * Math.pow(2, shift);
+    if (v & 0x20) shift += 5; else { vals.push(cur); cur = 0; shift = 0; }
+  }
+  const hdr = vals[1], prec = hdr & 15, third = (hdr >> 4) & 7, f = Math.pow(10, prec);
+  const sg = v => (v % 2) ? -(v + 1) / 2 : v / 2;
+  const out = []; let la = 0, lo = 0;
+  for (let i = 2; i < vals.length; i += third ? 3 : 2) {
+    la += sg(vals[i]); lo += sg(vals[i + 1]);
+    out.push([la / f, lo / f]);
+  }
+  return out;
+}
+function _hereActionsToSteps(actions, coords) {
+  // metros acumulados hasta cada vértice de la polilínea
+  const cum = [0];
+  for (let i = 1; i < coords.length; i++) cum.push(cum[i - 1] + haversine(coords[i - 1][0], coords[i - 1][1], coords[i][0], coords[i][1]) * 1609.344);
+  const txt = o => (o && o.value) || '';
+  return (actions || []).map(a => {
+    const act = a.action || '', dir = a.direction || '';
+    let type = 'continue', mod = '';
+    if (act === 'arrive') type = 'arrive';
+    else if (act === 'depart') type = 'depart';
+    else if (act === 'turn') { type = 'turn'; mod = (a.severity === 'light' ? 'slight ' : a.severity === 'heavy' ? 'sharp ' : '') + dir; }
+    else if (act === 'keep') { type = 'fork'; mod = dir; }
+    else if (act === 'exit') { type = 'off ramp'; mod = dir; }
+    else if (act === 'ramp' || act === 'enterHighway') { type = 'on ramp'; mod = dir; }
+    else if (/roundabout/i.test(act)) type = 'roundabout';
+    else if (act === 'uTurn') { type = 'turn'; mod = 'uturn'; }
+    const idx = Math.min(Math.max(a.offset | 0, 0), coords.length - 1);
+    const p = coords[idx] || [0, 0];
+    const nr = a.nextRoad || {};
+    const name = txt((nr.name || [])[0]);
+    const num = txt((nr.number || [])[0]);
+    const sign = ((a.signpost && a.signpost.labels) || []).map(l => txt(l.text)).filter(Boolean).join(' ');
+    const exitNo = txt(((a.exitSign && a.exitSign.number) || [])[0]);
+    return {
+      maneuver: { type, modifier: mod, location: [p[1], p[0]] },
+      name, ref: sign || num,
+      distance: Math.round(cum[idx] || 0),
+      duration: a.duration || 0,
+      instruction: a.instruction || '',
+      exits: exitNo,
+    };
+  });
+}
+async function _fetchHereRoute(orig, dest) {
+  const key = _hereKey(); if (!key) throw new Error('no-here-key');
+  const sp = _hosTruckSpec();
+  const cm = m => Math.round((+m || 0) * 100);
+  const q = new URLSearchParams({
+    transportMode: 'truck', origin: `${orig.lat},${orig.lon}`, destination: `${dest.lat},${dest.lon}`,
+    return: 'polyline,summary,turnByTurnActions,actions,instructions', lang: 'en-US', apiKey: key,
+    'vehicle[grossWeight]': String(Math.round(sp.kg)), 'vehicle[height]': String(cm(sp.h)),
+    'vehicle[width]': String(cm(sp.w)), 'vehicle[length]': String(cm(sp.len)), 'vehicle[axleCount]': String(sp.axles || 5)
+  });
+  const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 15000);
+  try {
+    const r = await fetch('https://router.hereapi.com/v8/routes?' + q.toString(), { signal: ctrl.signal });
+    clearTimeout(t);
+    if (!r.ok) throw new Error('here-http-' + r.status);
+    const j = await r.json();
+    const secs = j.routes?.[0]?.sections || [];
+    if (!secs.length) throw new Error('here-no-route');
+    let coords = [], meters = 0, steps = [], base = 0;
+    for (const sec of secs) {
+      const c = _hereDecodePolyline(sec.polyline);
+      const st = _hereActionsToSteps(sec.turnByTurnActions || sec.actions, c);
+      st.forEach(x => { x.distance += base; });
+      steps = steps.concat(st);
+      coords = coords.concat(c);
+      meters += sec.summary?.length || 0; base = meters;
+    }
+    window._routeTrafficSections = null;
+    const miles = Math.round(meters / 1609.344);
+    console.log(`✅ Route: HERE truck | ${miles} mi | ${coords.length} pts`);
+    return { coords, miles, steps, source: 'HERE-truck' };
+  } catch (e) { clearTimeout(t); throw e; }
+}
 async function _fetchTomTomRoute(orig, dest) {
+  if (_hereKey()) {
+    try { return await _fetchHereRoute(orig, dest); }
+    catch (e) { console.warn('⚠️ HERE falló, usando TomTom:', e && e.message); }
+  }
+  return _fetchTomTomRouteOnly(orig, dest);
+}
+
+async function _fetchTomTomRouteOnly(orig, dest) {
   const _sp = _hosTruckSpec();
   const _axleKg = Math.min(9072, Math.round(_sp.kg / Math.max(2, _sp.axles - 1)));
   const url = `https://api.tomtom.com/routing/1/calculateRoute/${orig.lat},${orig.lon}:${dest.lat},${dest.lon}/json?key=${TOMTOM_API_KEY}&travelMode=truck&vehicleMaxSpeed=90&vehicleWeight=${_sp.kg}&vehicleAxleWeight=${_axleKg}&vehicleLength=${_sp.len}&vehicleWidth=${_sp.w}&vehicleHeight=${_sp.h}&vehicleNumberOfAxles=${_sp.axles}&vehicleCommercial=true&routeType=fastest&traffic=true&sectionType=traffic&instructionsType=text&language=en-US`;
@@ -34640,7 +34741,7 @@ body:not(.dark) .card, body:not(.dark) .tool-inline-card, body:not(.dark) .sett-
     'Towing / Grúa':'Grúa','Hospital / Urgent':'Hospital / Urgencias','DEF Station':'Estación DEF',
     'Motels / Hotels':'Moteles / Hoteles',
     '👤 Driver Profile':'👤 Perfil del conductor','Driver':'Conductor','🔒 Free':'🔒 Gratis',
-    '🚛 Truck Type':'🚛 Tipo de camión','🚛 Truck Number':'🚛 Número de camión','📏 My Truck Size':'📏 Medidas de mi camión','Height (ft)':'Altura (pies)','Weight (lb)':'Peso (lb)','⭐ Preferred Address':'⭐ Dirección preferida','🏠 Home':'🏠 Casa','🏢 Office':'🏢 Oficina','💼 Job Type':'💼 Tipo de trabajo',
+    '🚛 Truck Type':'🚛 Tipo de camión','🚛 Truck Number':'🚛 Número de camión','📏 My Truck Size':'📏 Medidas de mi camión','🗺️ HERE Key (truck routes)':'🗺️ Clave HERE (rutas de camión)','Paste your HERE API key':'Pega tu clave de HERE','Height (ft)':'Altura (pies)','Weight (lb)':'Peso (lb)','⭐ Preferred Address':'⭐ Dirección preferida','🏠 Home':'🏠 Casa','🏢 Office':'🏢 Oficina','💼 Job Type':'💼 Tipo de trabajo',
     'Interstate Mode — Full Map':'Modo interestatal — mapa completo',
     '🗺️ Map Display':'🗺️ Mapa','Highway shields: On':'Escudos de carretera: Sí','Highway shields: Off':'Escudos de carretera: No',
     'Show I-10, I-95 signs on map':'Muestra las señales I-10, I-95 en el mapa',
