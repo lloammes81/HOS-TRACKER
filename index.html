@@ -10583,21 +10583,20 @@ let defaultSpeed = parseInt(localStorage.getItem('hos_speed') || '60', 10);
 let currentTab = 'plan';
 
 // ── MAP STYLE ────────────────────────────────────────────────
-const TOMTOM_API_KEY = 'N5xmJcA6AMxr5FELvpHRiE4HOj9LqqVy';
-// Tiles: TomTom raster tiles. Routing/geocoding también usan TomTom.
-const _TT = `https://api.tomtom.com/map/1/tile`;
-// Opciones base anti-parpadeo para todos los estilos TomTom
+// Mapas: HERE (con la clave de Ajustes). Sin clave, o si los cuadros de HERE
+// fallan, se usan mapas libres (CARTO / Esri) solo como respaldo.
 const _TT_OPTS = { keepBuffer: 8, updateWhenZooming: false, updateWhenIdle: false };
+const _CARTO = 'https://{s}.basemaps.cartocdn.com';
+const _ESRI_SAT = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
 const MAP_STYLES = {
-  dark:     { label:'Noche',      emoji:'🌙', url:`${_TT}/basic/night/{z}/{x}/{y}.png?key=${TOMTOM_API_KEY}&tileSize=256`,  opts:{ ..._TT_OPTS, maxZoom:22 } },
-  streets:  { label:'Día',        emoji:'🗺️', url:`${_TT}/basic/main/{z}/{x}/{y}.png?key=${TOMTOM_API_KEY}&tileSize=256`,   opts:{ ..._TT_OPTS, maxZoom:22 } },
-  light:    { label:'Claro',      emoji:'☀️', url:`${_TT}/basic/main/{z}/{x}/{y}.png?key=${TOMTOM_API_KEY}&tileSize=256`,   opts:{ ..._TT_OPTS, maxZoom:22 } },
-  satellite:{ label:'Satélite',   emoji:'🛰️', url:`${_TT}/sat/main/{z}/{x}/{y}.jpg?key=${TOMTOM_API_KEY}&tileSize=256`,    opts:{ ..._TT_OPTS, maxZoom:19 } },
-  terrain:  { label:'Terreno',    emoji:'⛰️', url:`${_TT}/hybrid/main/{z}/{x}/{y}.jpg?key=${TOMTOM_API_KEY}&tileSize=256`, opts:{ ..._TT_OPTS, maxZoom:19 } },
-  midnight: { label:'Medianoche', emoji:'🌃', url:`${_TT}/basic/night/{z}/{x}/{y}.png?key=${TOMTOM_API_KEY}&tileSize=256`,  opts:{ ..._TT_OPTS, maxZoom:22 } },
+  dark:     { label:'Noche',      emoji:'🌙', url:`${_CARTO}/dark_all/{z}/{x}/{y}.png`,              opts:{ ..._TT_OPTS, maxZoom:20 } },
+  streets:  { label:'Día',        emoji:'🗺️', url:`${_CARTO}/rastertiles/voyager/{z}/{x}/{y}.png`,   opts:{ ..._TT_OPTS, maxZoom:20 } },
+  light:    { label:'Claro',      emoji:'☀️', url:`${_CARTO}/light_all/{z}/{x}/{y}.png`,             opts:{ ..._TT_OPTS, maxZoom:20 } },
+  satellite:{ label:'Satélite',   emoji:'🛰️', url:_ESRI_SAT,                                         opts:{ ..._TT_OPTS, maxZoom:19 } },
+  terrain:  { label:'Terreno',    emoji:'⛰️', url:_ESRI_SAT,                                         opts:{ ..._TT_OPTS, maxZoom:19 } },
+  midnight: { label:'Medianoche', emoji:'🌃', url:`${_CARTO}/dark_all/{z}/{x}/{y}.png`,              opts:{ ..._TT_OPTS, maxZoom:20 } },
 };
-// Mapas de HERE (estilo «logistics», pensado para camiones) cuando el
-// conductor guardó su clave en Ajustes; si los cuadros fallan, vuelve a TomTom.
+// Mapas de HERE (estilo «logistics», pensado para camiones).
 const _HERE_TILE_STYLE = { dark:'logistics.night', midnight:'logistics.night', streets:'logistics.day', light:'logistics.day', satellite:'satellite.day', terrain:'explore.satellite.day' };
 function _mkTile(styleKey) {
   const s = MAP_STYLES[styleKey] || MAP_STYLES.dark;
@@ -10621,14 +10620,120 @@ let hosMiniTrafficLayer = null;
 // Default traffic ON — only off if user explicitly disabled it
 let fmTrafficEnabled = localStorage.getItem('hos_traffic') !== 'false';
 
-const _TRAFFIC_URL = `https://api.tomtom.com/traffic/map/4/tile/flow/relative0/{z}/{x}/{y}.png?key=${TOMTOM_API_KEY}`;
+// Capa de tráfico en vivo de HERE (necesita la clave de Ajustes)
 const _TRAFFIC_OPTS = { maxZoom: 22, opacity: 0.82, pane: 'overlayPane' };
 
 function _addTrafficToMap(mapInst, layerRef) {
   if (!mapInst) return null;
   if (layerRef) { try { mapInst.removeLayer(layerRef); } catch {} }
-  return L.tileLayer(_TRAFFIC_URL, _TRAFFIC_OPTS).addTo(mapInst);
+  const hk = (typeof _hereKey === 'function') ? _hereKey() : '';
+  if (!hk) return null;
+  return L.tileLayer(`https://traffic.maps.hereapi.com/v3/flow/mc/{z}/{x}/{y}/png?apiKey=${encodeURIComponent(hk)}`, _TRAFFIC_OPTS).addTo(mapInst);
 }
+
+// ── Búsquedas con HERE (antes TomTom) ───────────────────────────────────
+// La app pide 'here://reverseGeocode/LAT,LON.json', 'here://geocode/TEXTO.json'
+// o 'here://categorySearch/TEXTO.json' y recibe la respuesta con la misma
+// forma de antes (addresses / results), así cada pantalla sigue igual.
+const _hereNativeFetch = window.fetch.bind(window);
+function _hereTTAddr(a) {
+  a = a || {};
+  return {
+    streetName: a.street || '', streetNumber: a.houseNumber || '',
+    municipality: a.city || '', municipalitySubdivision: a.district || '',
+    countrySecondarySubdivision: a.county || '',
+    countrySubdivision: a.stateCode || a.state || '', countrySubdivisionName: a.state || '', countrySubdivisionCode: a.stateCode || '',
+    postalCode: a.postalCode || '', countryCode: a.countryCode === 'USA' ? 'US' : (a.countryCode || ''), country: a.countryName || '',
+    freeformAddress: (a.label || '').replace(/, United States$/, ''), routeNumbers: []
+  };
+}
+// Límite de velocidad y número de carretera: ruta corta de HERE hacia
+// adelante (según el rumbo); se reutiliza mientras el camión siga sobre ella.
+let _hereRoadCache = null;
+async function _hereRoadAt(lat, lon, hk, signal) {
+  const c = _hereRoadCache;
+  if (c && Date.now() - c.ts < 30 * 60000) {
+    let bi = -1, bd = Infinity;
+    for (let i = 0; i < c.coords.length; i++) { const d = haversine(lat, lon, c.coords[i][0], c.coords[i][1]); if (d < bd) { bd = d; bi = i; } }
+    if (bd < 0.03 && bi < c.coords.length - 3) {
+      let sp = null; for (const x of c.spans) { if (x.offset <= bi) sp = x; else break; }
+      if (sp) return sp;
+    }
+  }
+  const hdg = (typeof fmLastHeading === 'number' && fmLastHeading >= 0) ? fmLastHeading : null;
+  if (hdg == null) return null;
+  const ah = destPointMiles(lat, lon, hdg, 2);
+  const r = await _hereNativeFetch('https://router.hereapi.com/v8/routes?transportMode=truck&origin=' + lat + ',' + lon + ';course=' + Math.round(hdg) +
+    '&destination=' + ah.lat.toFixed(5) + ',' + ah.lon.toFixed(5) + '&return=polyline&spans=speedLimit,names,routeNumbers&lang=en-US&apiKey=' + encodeURIComponent(hk), { signal });
+  if (!r.ok) return null;
+  const j = await r.json();
+  const sec = j.routes?.[0]?.sections?.[0]; if (!sec) return null;
+  const coords = _hereDecodePolyline(sec.polyline);
+  let last = { name: '', nums: [], mph: null };
+  const spans = (sec.spans || []).map(x => {
+    if (x.names) last.name = (x.names[0] && x.names[0].value) || '';
+    if (x.routeNumbers) last.nums = x.routeNumbers.map(n => n.value + (n.direction ? ' ' + n.direction[0].toUpperCase() + n.direction.slice(1) : ''));
+    if (x.speedLimit != null) last.mph = x.speedLimit > 0 ? Math.round(x.speedLimit * 2.23694) : null;
+    return { offset: x.offset, name: last.name, nums: last.nums.slice(), mph: last.mph };
+  });
+  _hereRoadCache = { coords, spans, ts: Date.now() };
+  return spans[0] || null;
+}
+async function _hereSearchFetch(url, opts) {
+  const J = o => new Response(JSON.stringify(o), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  const hk = (typeof _hereKey === 'function') ? _hereKey() : '';
+  if (!hk) return new Response('{"error":"Falta la clave HERE"}', { status: 401, headers: { 'Content-Type': 'application/json' } });
+  const u = new URL(url.replace(/^here:\/\//, 'https://here.local/'));
+  const parts = u.pathname.slice(1).split('/');
+  const kind = parts.shift();
+  const arg = decodeURIComponent(parts.join('/')).replace(/\.json$/, '');
+  const signal = opts && opts.signal;
+  const get = async q => {
+    const r = await _hereNativeFetch(q + '&apiKey=' + encodeURIComponent(hk), { signal });
+    if (!r.ok) throw new Error('HERE ' + r.status);
+    return r.json();
+  };
+  if (kind === 'reverseGeocode') {
+    const [lat, lon] = arg.split(',').map(Number);
+    const wantRoad = u.searchParams.get('roadUse') === 'true' || u.searchParams.get('returnSpeedLimit') === 'true';
+    const [rg, road] = await Promise.all([
+      get(`https://revgeocode.search.hereapi.com/v1/revgeocode?at=${lat},${lon}&lang=en-US&limit=1`),
+      wantRoad ? _hereRoadAt(lat, lon, hk, signal).catch(() => null) : null
+    ]);
+    const it = (rg.items || [])[0];
+    const address = _hereTTAddr(it && it.address);
+    if (road) {
+      if (road.nums && road.nums.length) address.routeNumbers = road.nums;
+      if (road.mph) address.speedLimit = road.mph + '.00MPH';
+      if (!address.streetName && road.name) address.streetName = road.name;
+    }
+    return J({ addresses: it ? [{ address, position: it.position.lat + ',' + it.position.lng }] : [] });
+  }
+  if (kind === 'geocode') {
+    const lim = Math.min(20, +u.searchParams.get('limit') || 5);
+    const j = await get(`https://geocode.search.hereapi.com/v1/geocode?q=${encodeURIComponent(arg)}&in=countryCode:USA&lang=en-US&limit=${lim}`);
+    return J({ results: (j.items || []).map(it => ({ id: it.id, type: it.resultType, position: { lat: it.position.lat, lon: it.position.lng },
+      address: _hereTTAddr(it.address), poi: it.resultType === 'place' ? { name: it.title } : undefined })) });
+  }
+  if (kind === 'categorySearch') {
+    const q = arg.toLowerCase();
+    const cats = q === 'weigh station' ? '400-4200-0048'
+               : q === 'truck parking' ? '700-7900-0131,400-4300-0199,400-4300-0200,400-4300-0201'
+               : '700-7900-0132';
+    const lat = +u.searchParams.get('lat'), lon = +u.searchParams.get('lon');
+    const rad = Math.min(250000, +u.searchParams.get('radius') || 50000);
+    const lim = Math.min(100, +u.searchParams.get('limit') || 50);
+    const j = await get(`https://browse.search.hereapi.com/v1/browse?at=${lat},${lon}&in=circle:${lat},${lon};r=${rad}&categories=${cats}&limit=${lim}&lang=en-US`);
+    return J({ results: (j.items || []).map(it => ({ id: it.id, position: { lat: it.position.lat, lon: it.position.lng },
+      poi: { name: it.title, brands: (it.chains || []).map(ch => ({ name: ch.name })) }, address: _hereTTAddr(it.address) })) });
+  }
+  return new Response('{}', { status: 404 });
+}
+window.fetch = function (input, opts) {
+  const url = typeof input === 'string' ? input : (input && input.url) || '';
+  if (url.startsWith('here://')) return _hereSearchFetch(url, opts);
+  return _hereNativeFetch(input, opts);
+};
 
 // Tono base del dashboard según estilo del mapa (sutil, el color real lo da el mapa de fondo)
 
@@ -11589,7 +11694,7 @@ async function _wxGetCurrentCity() {
   if (lat == null) return null;
   try {
     const r = await fetch(
-      `https://api.tomtom.com/search/2/reverseGeocode/${lat.toFixed(5)},${lon.toFixed(5)}.json?key=${TOMTOM_API_KEY}`,
+      `here://reverseGeocode/${lat.toFixed(5)},${lon.toFixed(5)}.json`,
       { headers: { 'Accept-Language': 'en' }, signal: AbortSignal.timeout(6000) }
     );
     const d = await r.json();
@@ -12866,7 +12971,7 @@ async function checkStateBorderAhead(lat, lon, heading) {
   try {
     lastBorderWarnCheck = now; // stamp only on attempt (reset on error)
     const ahead = destPointMiles(lat, lon, heading ?? 0, 5);
-    const r = await fetch(`https://api.tomtom.com/search/2/reverseGeocode/${ahead.lat},${ahead.lon}.json?key=${TOMTOM_API_KEY}`,
+    const r = await fetch(`here://reverseGeocode/${ahead.lat},${ahead.lon}.json`,
       { signal: AbortSignal.timeout(6000) });
     const d = await r.json();
     const stateRaw = d.addresses?.[0]?.address?.countrySubdivision || '';
@@ -12968,7 +13073,7 @@ function _coordToStateCode(lat, lon) {
 async function _geocodeState(lat, lon) {
   try {
     const r = await fetch(
-      `https://api.tomtom.com/search/2/reverseGeocode/${lat},${lon}.json?key=${TOMTOM_API_KEY}`,
+      `here://reverseGeocode/${lat},${lon}.json`,
       { signal: AbortSignal.timeout(6000) }
     );
     const d = await r.json();
@@ -13074,7 +13179,7 @@ async function fetchRoadSpeedLimit(lat, lon) {
   };
 
   // Dos fuentes en paralelo:
-  //  • TomTom reverseGeocode → límite publicado de la vía (rápido y fiable)
+  //  • HERE (ruta corta hacia adelante) → límite publicado de la vía
   //  • Overpass (OSM)        → límites específicos para camiones (maxspeed:hgv) y tipo de vía
   // Antes solo se usaba Overpass: si el servidor público estaba saturado o no
   // respondía, se quedaba el límite general del estado.
@@ -13085,7 +13190,7 @@ async function fetchRoadSpeedLimit(lat, lon) {
     `secondary|secondary_link|tertiary|tertiary_link|unclassified|residential)$"];` +
     `out tags geom 12;`;
   const [ttRes, osmRes] = await Promise.allSettled([
-    _fetchT(`https://api.tomtom.com/search/2/reverseGeocode/${lat.toFixed(5)},${lon.toFixed(5)}.json?key=${TOMTOM_API_KEY}&returnSpeedLimit=true&roadUse=true`, {}, 6000)
+    _fetchT(`here://reverseGeocode/${lat.toFixed(5)},${lon.toFixed(5)}.json?returnSpeedLimit=true&roadUse=true`, {}, 6000)
       .then(r => r.ok ? r.json() : null),
     _fetchT('https://overpass-api.de/api/interpreter', {
       method: 'POST',
@@ -13093,7 +13198,7 @@ async function fetchRoadSpeedLimit(lat, lon) {
     }, 7000).then(r => r.ok ? r.json() : null)
   ]);
 
-  // Límite publicado según TomTom (p. ej. "65.00MPH" o "105.00KPH")
+  // Límite publicado según HERE (p. ej. "65.00MPH")
   let ttMph = null;
   const ttRaw = ttRes.status === 'fulfilled' && ttRes.value
     ? ttRes.value.addresses?.[0]?.address?.speedLimit : null;
@@ -13777,12 +13882,12 @@ async function runDestSearch(q) {
   const mkItem = (name, lat, lon, state, cc, isAddr) =>
     ({ name, lat, lon, state: (state||'').trim(), country_code: (cc||'').toUpperCase(), isAddress: !!isAddr });
 
-  // 1️⃣ TomTom Geocode PRIMARY
+  // 1️⃣ HERE Geocode
   try {
     const ctrl = new AbortController();
     const t = setTimeout(() => ctrl.abort(), 7000);
     const r = await fetch(
-      `https://api.tomtom.com/search/2/geocode/${encodeURIComponent(q)}.json?key=${TOMTOM_API_KEY}&limit=8&countrySet=US&language=en-US`,
+      `here://geocode/${encodeURIComponent(q)}.json?limit=8&countrySet=US&language=en-US`,
       { signal: ctrl.signal }
     );
     clearTimeout(t);
@@ -13841,7 +13946,7 @@ function handlePrefPlaceInput(val){
   if (q.length < 3) { sugg.style.display = 'none'; return; }
   _prefPlaceDeb = setTimeout(async () => {
     try {
-      const r = await fetch(`https://api.tomtom.com/search/2/geocode/${encodeURIComponent(q)}.json?key=${TOMTOM_API_KEY}&limit=6&countrySet=US&language=en-US`);
+      const r = await fetch(`here://geocode/${encodeURIComponent(q)}.json?limit=6&countrySet=US&language=en-US`);
       const data = await r.json();
       const items = ((data && data.results) || []).map(d => {
         const a = d.address || {};
@@ -14770,38 +14875,7 @@ function _routeCacheSet(orig, dest, route) {
   try { sessionStorage.setItem(_routeCacheKey(orig, dest), JSON.stringify(route)); } catch {}
 }
 
-// TomTom instruction maneuver → OSRM-compatible step
-function _tomTomInstructionsToSteps(instructions) {
-  return (instructions || []).map(inst => {
-    const m = inst.maneuver || '';
-    let type = 'continue', mod = '';
-    if (m.includes('ARRIVE'))                                  { type = 'arrive'; }
-    else if (m.includes('DEPART'))                             { type = 'depart'; }
-    else if (m === 'TURN_RIGHT' || m === 'BEAR_RIGHT')         { type = 'turn'; mod = 'right'; }
-    else if (m === 'TURN_LEFT'  || m === 'BEAR_LEFT')          { type = 'turn'; mod = 'left'; }
-    else if (m === 'SHARP_RIGHT')                              { type = 'turn'; mod = 'sharp right'; }
-    else if (m === 'SHARP_LEFT')                               { type = 'turn'; mod = 'sharp left'; }
-    else if (m === 'SLIGHT_RIGHT' || m === 'KEEP_RIGHT')       { type = 'fork'; mod = 'right'; }
-    else if (m === 'SLIGHT_LEFT'  || m === 'KEEP_LEFT')        { type = 'fork'; mod = 'left'; }
-    else if (m === 'MAKE_UTURN')                               { type = 'turn'; mod = 'uturn'; }
-    else if (m.includes('ROUNDABOUT'))                         { type = 'roundabout'; }
-    else if (m.includes('ENTER_MOTORWAY') || m.includes('RAMP_RIGHT') || m.includes('RAMP_LEFT')) { type = 'on ramp'; }
-    else if (m.includes('EXIT_MOTORWAY') || m.includes('MOTORWAY_EXIT')) { type = 'off ramp'; }
-    const pt = inst.point ? [inst.point.longitude, inst.point.latitude] : [0, 0];
-    return {
-      maneuver: { type, modifier: mod, location: pt },
-      name: inst.street || '',
-      ref:  inst.signpostText || '',
-      distance: inst.routeOffsetInMeters || 0,
-      duration: inst.travelTimeInSeconds || 0,
-      instruction: inst.message || '',
-      exits: inst.exitNumber || '',
-    };
-  });
-}
-
-// ── HERE: ruta de camión (Routing v8). Se usa si el conductor guardó su clave
-// en Ajustes; si falla o no hay clave, se usa TomTom como antes.
+// ── HERE: ruta de camión (Routing v8), con la clave guardada en Ajustes.
 function _hereKey() { try { return (localStorage.getItem('hos_here_key') || '').trim(); } catch (e) { return ''; } }
 // Decodificador de "flexible polyline" de HERE
 function _hereDecodePolyline(str) {
@@ -14860,7 +14934,7 @@ async function _fetchHereRoute(orig, dest) {
   const cm = m => Math.round((+m || 0) * 100);
   const q = new URLSearchParams({
     transportMode: 'truck', origin: `${orig.lat},${orig.lon}`, destination: `${dest.lat},${dest.lon}`,
-    return: 'polyline,summary,turnByTurnActions,actions,instructions', lang: 'en-US', apiKey: key,
+    return: 'polyline,summary,turnByTurnActions,actions,instructions', spans: 'dynamicSpeedInfo', lang: 'en-US', apiKey: key,
     'vehicle[grossWeight]': String(Math.round(sp.kg)), 'vehicle[height]': String(cm(sp.h)),
     'vehicle[width]': String(cm(sp.w)), 'vehicle[length]': String(cm(sp.len)), 'vehicle[axleCount]': String(sp.axles || 5)
   });
@@ -14873,60 +14947,38 @@ async function _fetchHereRoute(orig, dest) {
     const secs = j.routes?.[0]?.sections || [];
     if (!secs.length) throw new Error('here-no-route');
     let coords = [], meters = 0, steps = [], base = 0;
+    const tSecs = [];
     for (const sec of secs) {
       const c = _hereDecodePolyline(sec.polyline);
+      // Tramos con tráfico: velocidad actual contra la normal
+      const sp = sec.spans || [], off0 = coords.length;
+      sp.forEach((x, k) => {
+        const d = x.dynamicSpeedInfo; if (!d || !d.baseSpeed) return;
+        const ratio = (d.trafficSpeed || 0) / d.baseSpeed;
+        const mag = ratio < 0.05 ? 4 : ratio < 0.3 ? 3 : ratio < 0.55 ? 2 : ratio < 0.75 ? 1 : 0;
+        if (!mag) return;
+        const a = off0 + x.offset, b = off0 + (k + 1 < sp.length ? sp[k + 1].offset : c.length - 1);
+        const prev = tSecs[tSecs.length - 1];
+        if (prev && prev.b >= a && prev.mag === mag) prev.b = b; else tSecs.push({ a, b, mag });
+      });
       const st = _hereActionsToSteps(sec.turnByTurnActions || sec.actions, c);
       st.forEach(x => { x.distance += base; });
       steps = steps.concat(st);
       coords = coords.concat(c);
       meters += sec.summary?.length || 0; base = meters;
     }
-    window._routeTrafficSections = null;
+    window._routeTrafficSections = tSecs;
+    window._routeTrafficCoordLen = coords.length;
     const miles = Math.round(meters / 1609.344);
-    console.log(`✅ Route: HERE truck | ${miles} mi | ${coords.length} pts`);
+    console.log(`✅ Route: HERE truck | ${miles} mi | ${coords.length} pts | tráfico:${tSecs.length}`);
     return { coords, miles, steps, source: 'HERE-truck' };
   } catch (e) { clearTimeout(t); throw e; }
 }
-async function _fetchTomTomRoute(orig, dest) {
-  if (_hereKey()) {
-    try { const r = await _fetchHereRoute(orig, dest); try { localStorage.setItem('hos_route_src', 'here'); } catch (x) {} return r; }
-    catch (e) { console.warn('⚠️ HERE falló, usando TomTom:', e && e.message); }
-  }
-  try { localStorage.setItem('hos_route_src', 'tomtom'); } catch (x) {}
-  return _fetchTomTomRouteOnly(orig, dest);
-}
-
-async function _fetchTomTomRouteOnly(orig, dest) {
-  const _sp = _hosTruckSpec();
-  const _axleKg = Math.min(9072, Math.round(_sp.kg / Math.max(2, _sp.axles - 1)));
-  const url = `https://api.tomtom.com/routing/1/calculateRoute/${orig.lat},${orig.lon}:${dest.lat},${dest.lon}/json?key=${TOMTOM_API_KEY}&travelMode=truck&vehicleMaxSpeed=90&vehicleWeight=${_sp.kg}&vehicleAxleWeight=${_axleKg}&vehicleLength=${_sp.len}&vehicleWidth=${_sp.w}&vehicleHeight=${_sp.h}&vehicleNumberOfAxles=${_sp.axles}&vehicleCommercial=true&routeType=fastest&traffic=true&sectionType=traffic&instructionsType=text&language=en-US`;
-  const ctrl = new AbortController();
-  const t = setTimeout(() => ctrl.abort(), 15000);
-  try {
-    const r = await fetch(url, { signal: ctrl.signal });
-    clearTimeout(t);
-    if (!r.ok) throw new Error('http-' + r.status);
-    const j = await r.json();
-    if (!j.routes?.length) throw new Error('no-route');
-    const route = j.routes[0];
-    const points = route.legs.flatMap(leg => leg.points);
-    const polyCoords = points.map(p => [p.latitude, p.longitude]);
-    const miles = Math.round((route.summary.lengthInMeters || 0) / 1609.344);
-    const steps = _tomTomInstructionsToSteps(route.guidance?.instructions);
-    // Tramos con tráfico (congestión) para colorear la ruta
-    try {
-      const secs = (route.sections || [])
-        .filter(s => s.sectionType === 'TRAFFIC')
-        .map(s => ({ a: s.startPointIndex | 0, b: s.endPointIndex | 0, mag: s.magnitudeOfDelay | 0 }));
-      window._routeTrafficSections = secs;
-      window._routeTrafficCoordLen = polyCoords.length;
-    } catch (e) { window._routeTrafficSections = null; }
-    console.log(`✅ Route: TomTom | ${miles} mi | ${polyCoords.length} pts | tráfico:${(window._routeTrafficSections||[]).length}`);
-    return { coords: polyCoords, miles, steps, source: 'TomTom-routing' };
-  } catch(e) {
-    clearTimeout(t);
-    throw e;
-  }
+async function _fetchTruckRoute(orig, dest) {
+  // Ruta de camión: solo HERE (TomTom ya no se usa)
+  const r = await _fetchHereRoute(orig, dest);
+  try { localStorage.setItem('hos_route_src', 'here'); } catch (x) {}
+  return r;
 }
 
 async function fetchRoadRoute(orig, dest) {
@@ -14942,12 +14994,12 @@ async function fetchRoadRoute(orig, dest) {
   };
 
   try {
-    const result = await _fetchTomTomRoute(orig, dest);
+    const result = await _fetchTruckRoute(orig, dest);
     _routeCacheSet(orig, dest, result);
     return result;
   } catch (e) {
     const _lastErr = _errLabel(e);
-    console.warn('⚠️ TomTom Routing falló, usando ruta aérea:', _lastErr);
+    console.warn('⚠️ Ruta HERE falló, usando ruta aérea:', _lastErr);
     try { showToast('warning','🛰️','Sin ruta disponible', `Error: ${_lastErr}`, 4000); } catch {}
   }
 
@@ -15932,7 +15984,7 @@ async function _schedSuggestTruckStop(idx, lat, lon) {
   const cityEl = document.getElementById('schedCity' + idx);
   if (!cityEl) return;
   try {
-    const els = await _poiFetchTomTom('truck', lat, lon);
+    const els = await _poiFetchHere('truck', lat, lon);
     if (!els.length || !document.body.contains(cityEl)) return;
     let best = null, bestD = Infinity;
     els.forEach(e => { const d = haversine(lat, lon, e.lat, e.lon); if (d < bestD) { bestD = d; best = e; } });
@@ -16119,10 +16171,10 @@ async function _applyOriginFromFix(latitude, longitude, lbl, acc) {
 
   let name = '';
 
-  // Try TomTom reverse geocode
+  // HERE reverse geocode
   try {
     const r = await fetchWithTimeout(
-      `https://api.tomtom.com/search/2/reverseGeocode/${latitude.toFixed(5)},${longitude.toFixed(5)}.json?key=${TOMTOM_API_KEY}&roadUse=true`,
+      `here://reverseGeocode/${latitude.toFixed(5)},${longitude.toFixed(5)}.json?roadUse=true`,
       { headers: { 'Accept-Language': 'en' } }, 7000);
     const d = await r.json();
     const addresses = d.addresses || [];
@@ -16476,7 +16528,7 @@ function _fmDrawTrafficSections(coords) {
   fmTrafficLayers = [];
   const secs = window._routeTrafficSections;
   if (!secs || !secs.length || !coords || coords.length < 2) return;
-  // Solo colorear si los índices corresponden a estas coords (misma ruta TomTom)
+  // Solo colorear si los índices corresponden a estas coords (misma ruta HERE)
   if (window._routeTrafficCoordLen && coords.length !== window._routeTrafficCoordLen) return;
   const colorFor = m => m >= 4 ? '#7f1d1d' : m === 3 ? '#ef4444' : m === 2 ? '#f97316' : '#fbbf24';
   secs.forEach(s => {
@@ -16854,7 +16906,7 @@ async function handleOffRoute(rl, ro) {
   try {
     var no = { lat: rl, lon: ro, name: origin ? origin.name : 'GPS' };
     // Bypass cache — always fetch a fresh route when recalculating after deviation
-    var road2 = await _fetchTomTomRoute(no, destination);
+    var road2 = await _fetchTruckRoute(no, destination);
     if (!road2 || !road2.coords || road2.coords.length < 2) {
       showToast('warning', '⚠️', lang === 'es' ? 'Sin ruta' : 'No route', lang === 'es' ? 'Intenta de nuevo' : 'Try again', 3000);
       return;
@@ -17345,7 +17397,7 @@ async function _fetchStopCityAhead(targetMiles, onResult) {
   try {
     const ctrl = new AbortController();
     setTimeout(() => ctrl.abort(), 6000);
-    const r = await fetch(`https://api.tomtom.com/search/2/reverseGeocode/${stopLat},${stopLon}.json?key=${TOMTOM_API_KEY}`, { signal: ctrl.signal });
+    const r = await fetch(`here://reverseGeocode/${stopLat},${stopLon}.json`, { signal: ctrl.signal });
     const d = await r.json();
     const city = d.addresses?.[0]?.address?.municipality || d.addresses?.[0]?.address?.municipalitySubdivision || d.addresses?.[0]?.address?.countrySecondarySubdivision || '';
     const state = d.addresses?.[0]?.address?.countrySubdivision || '';
@@ -19501,7 +19553,7 @@ function initHosMinimap() {
   if (fmTrafficEnabled) hosMiniTrafficLayer = _addTrafficToMap(hosMinimapInst, hosMiniTrafficLayer);
 
   L.control.attribution({ prefix: false, position: 'bottomright' })
-    .addAttribution('© <a href="https://legal.tomtom.com/terms-of-use" target="_blank">TomTom Maps</a>')
+    .addAttribution('© HERE')
     .addTo(hosMinimapInst);
 
   L.control.scale({ maxWidth: 100, imperial: true, metric: false, position: 'bottomright' }).addTo(hosMinimapInst);
@@ -19536,13 +19588,13 @@ function initHosMinimap() {
         typeof origin !== 'undefined' && origin?.lat &&
         typeof destination !== 'undefined' && destination?.lat) {
 
-      _fetchTomTomRoute(origin, destination)
+      _fetchTruckRoute(origin, destination)
         .then(result => {
           if (!hosMinimapInst || !result?.coords?.length) return;
           roadGeometry = result.coords;
           _drawHostRoute(result.coords);
         })
-        .catch(() => {}); // TomTom failed, keep straight line
+        .catch(() => {}); // HERE failed, keep straight line
     }
   }
 
@@ -19947,7 +19999,7 @@ function updateHosDashMinimap(lat, lon) {
   _updateHosCityBar(lat, lon);
 }
 
-// Respaldo gratis (OpenStreetMap) para el nombre de la ciudad cuando TomTom falla
+// Respaldo gratis (OpenStreetMap) para el nombre de la ciudad cuando HERE falla
 async function _osmCityState(lat, lon) {
   try {
     const ctrl = new AbortController(); const tid = setTimeout(() => ctrl.abort(), 7000);
@@ -19972,7 +20024,7 @@ async function _updateHosCityBar(lat, lon, force) {
   try {
     const ctrl = new AbortController();
     setTimeout(() => ctrl.abort(), 7000);
-    const r = await fetch(`https://api.tomtom.com/search/2/reverseGeocode/${lat},${lon}.json?key=${TOMTOM_API_KEY}`, { signal: ctrl.signal });
+    const r = await fetch(`here://reverseGeocode/${lat},${lon}.json`, { signal: ctrl.signal });
     const d = await r.json();
     const city  = d.addresses?.[0]?.address?.municipality || d.addresses?.[0]?.address?.municipalitySubdivision || d.addresses?.[0]?.address?.countrySecondarySubdivision || '';
     const state = d.addresses?.[0]?.address?.countrySubdivision || '';
@@ -21276,17 +21328,17 @@ async function overpassFetch(query, timeoutMs = 25000) {
   }
 }
 
-// ── Búsqueda de POIs cercanos: TomTom primero (rápido y estable),
-//    Overpass como respaldo si TomTom falla o no devuelve nada ──────────
-async function _poiFetchTomTom(type, lat, lon) {
+// ── Búsqueda de POIs cercanos: HERE primero,
+//    Overpass como respaldo si HERE falla o no devuelve nada ──────────
+async function _poiFetchHere(type, lat, lon) {
   const cfg = type === 'truck'        ? { q: 'truck stop',    cs: '7358' }
             : type === 'weighstation' ? { q: 'weigh station', cs: '7359' }
             :                           { q: 'truck parking', cs: '7369004,7395,7358' };
   const ctrl = new AbortController();
   const tm = setTimeout(() => ctrl.abort(), 12000);
   try {
-    const url = `https://api.tomtom.com/search/2/categorySearch/${encodeURIComponent(cfg.q)}.json?key=${TOMTOM_API_KEY}` +
-      `&lat=${lat}&lon=${lon}&radius=160934&limit=100&categorySet=${cfg.cs}&countrySet=US&language=en-US`;
+    const url = `here://categorySearch/${encodeURIComponent(cfg.q)}.json?` +
+      `lat=${lat}&lon=${lon}&radius=160934&limit=100&categorySet=${cfg.cs}&countrySet=US&language=en-US`;
     const r = await fetch(url, { signal: ctrl.signal });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const d = await r.json();
@@ -21305,7 +21357,7 @@ async function _poiFetchTomTom(type, lat, lon) {
 }
 async function _poiFetch(type, lat, lon) {
   try {
-    const els = await _poiFetchTomTom(type, lat, lon);
+    const els = await _poiFetchHere(type, lat, lon);
     if (els.length) return { elements: els };
   } catch (e) {}
   return overpassFetch(_buildPoiQuery(type, lat, lon), 40000);
@@ -23555,7 +23607,7 @@ function setupWaypointInput(inputId, suggId, index) {
     if (q.length < 3) { sugg.style.display='none'; return; }
     debounceT = setTimeout(async () => {
       try {
-        const res = await fetch(`https://api.tomtom.com/search/2/geocode/${encodeURIComponent(q)}.json?key=${TOMTOM_API_KEY}&limit=4&countrySet=US&language=en-US`);
+        const res = await fetch(`here://geocode/${encodeURIComponent(q)}.json?limit=4&countrySet=US&language=en-US`);
         const data = await res.json();
         if (!data.results?.length) { sugg.style.display='none'; return; }
         sugg.innerHTML = data.results.map(d => {
@@ -23755,7 +23807,7 @@ let selectedAltIdx = 0;
 async function fetchAlternativeRoutes(orig, dest) {
   altRoutes = [];
   try {
-    const result = await _fetchTomTomRoute(orig, dest);
+    const result = await _fetchTruckRoute(orig, dest);
     altRoutes = [{ coords: result.coords, miles: result.miles, hours: (result.miles/60).toFixed(1), steps: result.steps, source: result.source }];
   } catch {}
 
@@ -24060,7 +24112,7 @@ function loadHistoryRoute(idx) {
 
 async function geocodeAndSet(name, field) {
   try {
-    const res = await fetch(`https://api.tomtom.com/search/2/geocode/${encodeURIComponent(name)}.json?key=${TOMTOM_API_KEY}&limit=1&countrySet=US&language=en-US`);
+    const res = await fetch(`here://geocode/${encodeURIComponent(name)}.json?limit=1&countrySet=US&language=en-US`);
     const data = await res.json();
     if (data.results?.[0]) {
       const loc = { name, lat: data.results[0].position.lat, lon: data.results[0].position.lon };
@@ -24074,7 +24126,7 @@ async function geocodeAndSet(name, field) {
 
 async function geocodeAndSetWP(name, idx2) {
   try {
-    const res = await fetch(`https://api.tomtom.com/search/2/geocode/${encodeURIComponent(name)}.json?key=${TOMTOM_API_KEY}&limit=1&countrySet=US&language=en-US`);
+    const res = await fetch(`here://geocode/${encodeURIComponent(name)}.json?limit=1&countrySet=US&language=en-US`);
     const data = await res.json();
     if (data.results?.[0]) {
       waypoints[idx2] = { name, lat: data.results[0].position.lat, lon: data.results[0].position.lon };
@@ -28336,7 +28388,7 @@ function getScanLocation() {
   if (window.fmLastLat && window.fmLastLon) {
     el.textContent = window.fmLastLat.toFixed(5) + ', ' + window.fmLastLon.toFixed(5);
     // Try reverse geocode
-    fetch(`https://api.tomtom.com/search/2/reverseGeocode/${window.fmLastLat},${window.fmLastLon}.json?key=${TOMTOM_API_KEY}`)
+    fetch(`here://reverseGeocode/${window.fmLastLat},${window.fmLastLon}.json`)
       .then(r=>r.json()).then(d=>{
         const city = d.addresses?.[0]?.address?.municipality || d.addresses?.[0]?.address?.municipalitySubdivision || d.addresses?.[0]?.address?.countrySecondarySubdivision || '';
         const state = d.addresses?.[0]?.address?.countrySubdivision || '';
@@ -28347,7 +28399,7 @@ function getScanLocation() {
     navigator.geolocation.getCurrentPosition(pos => {
       scanLocation = { lat: pos.coords.latitude, lon: pos.coords.longitude };
       el.textContent = pos.coords.latitude.toFixed(5) + ', ' + pos.coords.longitude.toFixed(5);
-      fetch(`https://api.tomtom.com/search/2/reverseGeocode/${scanLocation.lat},${scanLocation.lon}.json?key=${TOMTOM_API_KEY}`)
+      fetch(`here://reverseGeocode/${scanLocation.lat},${scanLocation.lon}.json`)
         .then(r=>r.json()).then(d=>{
           const city = d.addresses?.[0]?.address?.municipality || d.addresses?.[0]?.address?.municipalitySubdivision || d.addresses?.[0]?.address?.countrySecondarySubdivision || '';
           const state = d.addresses?.[0]?.address?.countrySubdivision || '';
@@ -28926,7 +28978,7 @@ const _stateAbbr = {Alabama:'AL',Alaska:'AK',Arizona:'AZ',Arkansas:'AR',Californ
 async function _reverseGeocodeCity(lat, lon) {
   try {
     const r = await fetch(
-      `https://api.tomtom.com/search/2/reverseGeocode/${lat.toFixed(5)},${lon.toFixed(5)}.json?key=${TOMTOM_API_KEY}`,
+      `here://reverseGeocode/${lat.toFixed(5)},${lon.toFixed(5)}.json`,
       { headers: { 'Accept-Language': 'en' } }
     );
     const d = await r.json();
@@ -33608,13 +33660,13 @@ setInterval(function() {
     if (now - geoTs < 15000 && moved < 0.1) return;   // máx. cada 15 s o si se movió >0.1 mi
     geoTs = now; geoLat = lat; geoLon = lon;
     try {
-      const r = await fetch(`https://api.tomtom.com/search/2/reverseGeocode/${lat.toFixed(5)},${lon.toFixed(5)}.json?key=${TOMTOM_API_KEY}&roadUse=true`);
+      const r = await fetch(`here://reverseGeocode/${lat.toFixed(5)},${lon.toFixed(5)}.json?roadUse=true`);
       const d = await r.json();
       const a = (d.addresses && d.addresses[0] && d.addresses[0].address) || {};
       let road = a.streetName || a.street || a.routeNumbers && a.routeNumbers[0] || '';
       let city = a.municipality || a.municipalitySubdivision || a.countrySecondarySubdivision || '';
       let st = a.countrySubdivisionCode || a.countrySubdivision || '';
-      // Respaldo gratis (OpenStreetMap) si TomTom no responde con datos
+      // Respaldo gratis (OpenStreetMap) si HERE no responde con datos
       if (!road && !city && typeof _osmCityState === 'function') {
         const o = await _osmCityState(lat, lon);
         if (o) { road = o.road; city = o.city; st = o.sa || o.state; a.routeNumbers = o.roads; a.countrySubdivisionCode = o.sa; }
@@ -34345,17 +34397,17 @@ setInterval(function() {
     if (min < 60) return [st || 'Aquí hace', min + ' min'];
     return [st || 'Aquí hace', Math.floor(min/60) + ' h ' + (min % 60) + ' min'];
   }
-  // Nombre de la calle donde está detenido (TomTom reverse geocode, una vez por lugar)
+  // Nombre de la calle donde está detenido (HERE reverse geocode, una vez por lugar)
   let streetKey = null, streetVal = '', streetBusy = false, streetTry = 0;
   function streetName(){
     try {
       if (typeof hosMinimapTruck === 'undefined' || !hosMinimapTruck) return streetVal;
       const ll = hosMinimapTruck.getLatLng();
       const key = ll.lat.toFixed(4) + ',' + ll.lng.toFixed(4);
-      if (key !== streetKey && !streetBusy && Date.now() - streetTry > 30000 && typeof TOMTOM_API_KEY !== 'undefined') {
+      if (key !== streetKey && !streetBusy && Date.now() - streetTry > 30000) {
         streetBusy = true; streetTry = Date.now();
         const ctrl = new AbortController(); setTimeout(() => ctrl.abort(), 7000);
-        fetch('https://api.tomtom.com/search/2/reverseGeocode/' + ll.lat + ',' + ll.lng + '.json?key=' + TOMTOM_API_KEY, { signal: ctrl.signal })
+        fetch('here://reverseGeocode/' + ll.lat + ',' + ll.lng + '.json', { signal: ctrl.signal })
           .then(r => r.json()).then(d => {
             const a = d.addresses?.[0]?.address || {};
             streetVal = a.streetName || (a.street) || a.municipalitySubdivision || a.municipality || '';
