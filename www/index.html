@@ -34275,7 +34275,7 @@ setInterval(function() {
   body:not(.dark) #lfHereBadge { background:rgba(255,255,255,.7); border-color:rgba(15,23,42,.08); }
   body:not(.dark) #lfHereBadge small { color:#0f172a; }
   #hosDashScreen.lf-dash #hosMapWrap.map-max .leaflet-top.leaflet-left { top:calc(var(--lfTop,120px) + 190px) !important; }
-  #hosDashScreen.lf-dash #hosMapWrap.map-max #hosMaxNavBanner { top:calc(var(--lfTop,120px) + 10px) !important; }
+  #hosDashScreen.lf-dash #hosMapWrap.map-max #hosMaxNavBanner { display:none !important; }
   #lfTop { display:none; }
   #hosDashScreen.lf-dash #lfTop {
     display:block; position:absolute; left:10px; right:10px; top:calc(8px + env(safe-area-inset-top,0px)); z-index:10002;
@@ -34402,6 +34402,16 @@ setInterval(function() {
   #lfTop .lf-viol { width:fit-content; margin:8px auto 0 !important; border-radius:999px !important;
     -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px); box-shadow:0 4px 12px rgba(15,23,42,.2) !important; }
   body.dark #lfTop .lf-row { background:rgba(15,21,34,.55); border-color:rgba(255,255,255,.1); box-shadow:0 6px 18px rgba(0,0,0,.5); }
+  /* Indicación de giro/salida dentro de la barra de arriba */
+  #lfTop .lf-row.lf-has-nav { border-radius:22px; }
+  #lfTop .lf-nav { display:none; align-items:center; justify-content:center; gap:8px; margin-bottom:3px; padding-bottom:4px; border-bottom:1px solid rgba(148,163,184,.3); }
+  #lfTop .lf-row.lf-has-nav .lf-nav { display:flex; }
+  #lfTop .lf-nav-a { font-size:28px; line-height:1; flex-shrink:0; }
+  #lfTop .lf-nav-t { min-width:0; text-align:left; }
+  #lfTop .lf-nav-d { font-size:19px; font-weight:900; color:#0f172a; line-height:1.15; }
+  #lfTop .lf-nav-i { font-size:14px; font-weight:700; color:#334155; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  body.dark #lfTop .lf-nav-d { color:#fff; }
+  body.dark #lfTop .lf-nav-i { color:rgba(255,255,255,.8); }
   body.dark #lfTop .lf-ring-c {
     background:radial-gradient(circle at 32% 26%, rgba(100,116,139,.98), rgba(39,51,74,.97) 55%, rgba(17,24,39,.98) 100%);
     border:none;
@@ -34735,7 +34745,7 @@ setInterval(function() {
     topBar = document.createElement('div'); topBar.id = 'lfTop';
     topBar.innerHTML =
       '<div class="lf-row"><button class="lf-back" id="lfBack" aria-label="Regresar">‹</button>' +
-      '<div class="lf-city"><b id="lfCity">--</b><span class="lf-status" id="lfStatus"></span></div>' +
+      '<div class="lf-city"><div class="lf-nav"><span class="lf-nav-a" id="lfNavA"></span><div class="lf-nav-t"><div class="lf-nav-d" id="lfNavD"></div><div class="lf-nav-i" id="lfNavI"></div></div></div><b id="lfCity">--</b><span class="lf-status" id="lfStatus"></span></div>' +
       '<button class="lf-back" id="lfReport" aria-label="Reportar">⚠️</button></div>' +
       '<div class="lf-rings">' + ring('', 68, 'Turno', 'lfR1') + ring('big', 84, 'Disponible', 'lfR2') + ring('', 68, 'Manejado', 'lfR3') + '</div>' +
       '<div class="lf-viol" id="lfViol" style="display:none">⏱️ <span id="lfViolTxt"></span></div>';
@@ -34775,6 +34785,13 @@ setInterval(function() {
       vb.style.display = ok ? 'flex' : 'none';
       if (ok) $('lfViolTxt').innerHTML = '<b>' + esc(vt) + '</b> ' + esc(vtype ? '· ' + vtype.toLowerCase() : '');
     }
+    // Dónde doblar / salir (copiado de la tarjeta de navegación)
+    try {
+      const nb = $('hosMaxNavBanner'), row = topBar.querySelector('.lf-row');
+      const showNav = !!(nb && nb.style.display === 'flex');
+      if (row) row.classList.toggle('lf-has-nav', showNav);
+      if (showNav) { $('lfNavA').textContent = txt('hosMaxNavArrow'); $('lfNavD').textContent = txt('hosMaxNavDist'); $('lfNavI').textContent = txt('hosMaxNavInst'); }
+    } catch(e){}
     const wrap = $('hosMapWrap');
     if (wrap) wrap.style.setProperty('--lfTop', (topBar.offsetTop + topBar.offsetHeight) + 'px');
   }
