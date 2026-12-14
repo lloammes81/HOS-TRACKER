@@ -34183,8 +34183,8 @@ setInterval(function() {
   .lf-pin-wrap { position:absolute; left:0; top:0; width:0; height:0; pointer-events:none; }
   .lf-cone {
     transition:transform .9s cubic-bezier(.22,1,.36,1);
-    position:absolute; left:-45px; top:0; width:90px; height:190px; transform-origin:45px 0;
-    background:linear-gradient(to bottom, rgba(16,185,129,.75), rgba(16,185,129,.05));
+    position:absolute; left:-32px; top:0; width:64px; height:130px; transform-origin:32px 0;
+    background:linear-gradient(to bottom, rgba(255,255,255,.7), rgba(255,255,255,.04));
     clip-path:polygon(38% 0, 62% 0, 100% 100%, 0 100%); display:none;
   }
   .lf-pin {
@@ -34500,8 +34500,36 @@ setInterval(function() {
     const h = heading();
     if (cone){
       if (h != null && isMoving()) {
+        // Apuntar siempre hacia el frente: usar la dirección del tramo de la
+        // ruta donde va el camión (si está sobre ella) y pasarla a la pantalla
+        // (así sigue bien aunque el mapa esté girado).
+        let dir = h;
+        try {
+          const ll = pin.getLatLng(), g = (typeof roadGeometry !== 'undefined') ? roadGeometry : null;
+          if (g && g.length > 1) {
+            let bi = -1, bd = 1e9;
+            for (let i = 0; i < g.length - 1; i++) {
+              const d = (g[i][0] - ll.lat) ** 2 + ((g[i][1] - ll.lng) * Math.cos(ll.lat * Math.PI / 180)) ** 2;
+              if (d < bd) { bd = d; bi = i; }
+            }
+            // ~0.3 mi del tramo más cercano
+            if (bi >= 0 && Math.sqrt(bd) * 69 < 0.3 && typeof calcHeading === 'function') {
+              let sh = calcHeading(g[bi][0], g[bi][1], g[bi + 1][0], g[bi + 1][1]);
+              const diff = Math.abs((((sh - h) % 360) + 540) % 360 - 180);
+              if (diff > 90) sh = (sh + 180) % 360;
+              dir = sh;
+            }
+          }
+          const m = hosMinimapInst;
+          if (m) {
+            const r = dir * Math.PI / 180, k = 0.002;
+            const a = m.latLngToContainerPoint(ll);
+            const b = m.latLngToContainerPoint([ll.lat + k * Math.cos(r), ll.lng + k * Math.sin(r) / Math.cos(ll.lat * Math.PI / 180)]);
+            dir = Math.atan2(b.x - a.x, a.y - b.y) * 180 / Math.PI;
+          }
+        } catch (e) {}
         // Giro suave: tomar siempre el camino más corto (sin dar la vuelta completa)
-        const tgt = h + 180, prev = (cone._ang == null) ? tgt : cone._ang;
+        const tgt = dir + 180, prev = (cone._ang == null) ? tgt : cone._ang;
         cone._ang = prev + ((((tgt - prev) % 360) + 540) % 360 - 180);
         cone.style.display = 'block'; cone.style.transform = 'rotate(' + cone._ang + 'deg)';
       }
