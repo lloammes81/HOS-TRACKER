@@ -25775,6 +25775,55 @@ try { init(); } catch(e) { console.error('init() failed:', e); }
     } catch (e) {}
   }, 1500);
 
+  // ── Auto-actualización de la app instalada ─────────────────────────────
+  // La app instalada (Capacitor/PWA) puede quedarse con el index.html viejo
+  // por la caché HTTP de Pages (10 min) o por vivir días abierta. Se compara
+  // el ETag del index.html publicado (sin caché); si cambió, se recarga con
+  // un parámetro único para saltar la caché. Nunca recarga en movimiento ni
+  // mientras el conductor escribe.
+  (function _hosAutoUpdate() {
+    const KEY = 'hos_build_etag';
+    try {
+      const u = new URL(location.href);
+      if (u.searchParams.has('_upd')) {
+        u.searchParams.delete('_upd');
+        history.replaceState(history.state, '', u.pathname + u.search + u.hash);
+      }
+    } catch (e) {}
+    let busy = false, pending = null;
+    function busyNow() {
+      const moving = typeof fmVehicleMoving !== 'undefined' && fmVehicleMoving;
+      const ae = document.activeElement;
+      const typing = ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.isContentEditable);
+      return moving || typing;
+    }
+    function doReload() {
+      if (busyNow()) {
+        if (!pending) pending = setInterval(() => {
+          if (!busyNow()) { clearInterval(pending); pending = null; doReload(); }
+        }, 30000);
+        return;
+      }
+      location.replace(location.pathname + '?_upd=' + Date.now() + location.hash);
+    }
+    async function check() {
+      if (busy || (navigator.onLine === false)) return;
+      busy = true;
+      try {
+        const r = await fetch(location.pathname + '?_vchk=' + Date.now(), { method: 'HEAD', cache: 'no-store' });
+        const tag = r.ok && (r.headers.get('etag') || r.headers.get('last-modified'));
+        if (!tag) return;
+        let prev = null;
+        try { prev = localStorage.getItem(KEY); localStorage.setItem(KEY, tag); } catch (e) {}
+        if (prev && prev !== tag) doReload();
+      } catch (e) {
+      } finally { busy = false; }
+    }
+    setTimeout(check, 3000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+    setInterval(check, 5 * 60 * 1000);
+  })();
+
   if (!('serviceWorker' in navigator)) return;
 
   // Registrar Service Worker
