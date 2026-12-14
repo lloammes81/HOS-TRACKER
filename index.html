@@ -8789,10 +8789,10 @@ window.addEventListener('unhandledrejection', function(ev){ window._hosLogErr(ev
     <button id="hosMapBackBtn" onclick="_hosCloseMap()" aria-label="Cerrar mapa" style="position:absolute;top:calc(10px + env(safe-area-inset-top,0px));left:12px;z-index:1000;width:42px;height:42px;border-radius:50%;background:rgba(8,14,28,0.88);border:2px solid rgba(255,255,255,0.3);color:#fff;font-size:22px;display:none;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 4px 12px rgba(0,0,0,0.55);-webkit-tap-highlight-color:transparent;padding:0;">‹</button>
     <!-- Nav instruction banner — shown only when maximized and a route is active -->
     <div id="hosMaxNavBanner" style="display:none;position:absolute;top:calc(10px + env(safe-area-inset-top,0px));left:64px;right:76px;z-index:1001;background:rgba(8,14,28,0.92);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,0.15);border-radius:14px;padding:8px 12px;box-shadow:0 4px 16px rgba(0,0,0,0.6);flex-direction:row;align-items:center;gap:10px;pointer-events:none;">
-      <span id="hosMaxNavArrow" style="font-size:24px;line-height:1;flex-shrink:0;">⬆️</span>
+      <span id="hosMaxNavArrow" style="font-size:30px;line-height:1;flex-shrink:0;">⬆️</span>
       <div style="flex:1;min-width:0;">
-        <div id="hosMaxNavDist" style="font-size:13px;font-weight:900;font-family:'DM Sans',sans-serif;color:#fff;line-height:1.2;"></div>
-        <div id="hosMaxNavInst" style="font-size:11px;font-family:'DM Sans',sans-serif;color:rgba(255,255,255,0.78);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></div>
+        <div id="hosMaxNavDist" style="font-size:20px;font-weight:900;font-family:'DM Sans',sans-serif;color:#fff;line-height:1.2;"></div>
+        <div id="hosMaxNavInst" style="font-size:15px;font-weight:700;font-family:'DM Sans',sans-serif;color:rgba(255,255,255,0.78);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></div>
       </div>
     </div>
     <div id="hosMiniMap" style="position:absolute;inset:0;background:#0f1c2e;"></div>
@@ -14605,6 +14605,7 @@ function _tomTomInstructionsToSteps(instructions) {
       distance: inst.routeOffsetInMeters || 0,
       duration: inst.travelTimeInSeconds || 0,
       instruction: inst.message || '',
+      exits: inst.exitNumber || '',
     };
   });
 }
@@ -14762,7 +14763,7 @@ function osrmStepText(step){
   else if (type === 'merge')     txt = es ? `Incorpórate ${mod.includes('left') ? 'a la izquierda' : 'a la derecha'}` : `Merge ${mod.includes('left') ? 'left' : 'right'}`;
   else if (type === 'new name')  txt = es ? 'Continúa por' : 'Continue on';
   else if (type === 'on ramp')   txt = es ? 'Toma la rampa' : 'Take the ramp';
-  else if (type === 'off ramp')  txt = es ? 'Toma la salida' : 'Take the exit';
+  else if (type === 'off ramp')  txt = es ? `Toma la salida${exits ? ' ' + exits : ''}` : `Take exit${exits ? ' ' + exits : ''}`;
   else txt = es ? 'Continúa recto' : 'Continue straight';
 
   if (ref) txt += ` ${ref}`;
@@ -14791,23 +14792,57 @@ function osrmManeuverArrow(step){
 }
 
 
+// ── Navegación vuelta a vuelta en el mapa del tablero ──
+// Avanza al siguiente paso según lo recorrido sobre la ruta y mide la
+// distancia a la próxima maniobra sobre la línea (no en línea recta).
+let _navCumGeom = null, _navCum = null, _navLastI = 0;
+function _navProgressMeters(lat, lon){
+  const g = (typeof roadGeometry !== 'undefined') ? roadGeometry : null;
+  if (!Array.isArray(g) || g.length < 2) return null;
+  if (_navCumGeom !== g) {
+    _navCumGeom = g; _navLastI = 0; _navCum = [0];
+    for (let i = 1; i < g.length; i++) _navCum.push(_navCum[i-1] + haversine(g[i-1][0], g[i-1][1], g[i][0], g[i][1]) * 1609.34);
+  }
+  // Buscar el punto de la ruta más cercano, sin retroceder mucho
+  let best = Infinity, bi = _navLastI;
+  for (let i = Math.max(0, _navLastI - 30); i < g.length; i++) {
+    const d = haversine(lat, lon, g[i][0], g[i][1]);
+    if (d < best) { best = d; bi = i; }
+  }
+  if (best > 0.5) return null;  // a más de media milla: fuera de ruta
+  _navLastI = bi;
+  return _navCum[bi];
+}
 function updateNavInstruction(curLat, curLon){
-  if (!_hosMapMaximized) return;
   const banner = document.getElementById('hosMaxNavBanner');
   if (!banner) return;
   const hasRoute = Array.isArray(navSteps) && navSteps.length > 0;
-  if (!hasRoute) { banner.style.display = 'none'; return; }
+  if (!hasRoute || curLat == null) { banner.style.display = 'none'; return; }
+  const done = _navProgressMeters(curLat, curLon);
+  let distM = null;
+  if (done != null) {
+    let i = Math.max(navStepIdx, 0);
+    // Saltar el paso de salida y los que ya quedaron atrás
+    while (i < navSteps.length - 1 && ((navSteps[i].distance || 0) <= done + 25 || navSteps[i].maneuver?.type === 'depart')) i++;
+    navStepIdx = i;
+    distM = Math.max(0, (navSteps[i].distance || 0) - done);
+  }
   const step  = navSteps[navStepIdx];
   const loc   = step?.maneuver?.location;
-  const dist  = (loc && curLat != null) ? milesToPretty(haversine(curLat, curLon, loc[1], loc[0])) : '';
+  const dist  = distM != null ? milesToPretty(distM / 1609.34)
+              : (loc ? milesToPretty(haversine(curLat, curLon, loc[1], loc[0])) : '');
   const arrow = osrmManeuverArrow(step);
-  const inst  = osrmStepText(step) || 'Continúa recto';
+  let inst  = osrmStepText(step) || (lang === 'es' ? 'Continúa recto' : 'Continue straight');
+  if (step?.maneuver?.type === 'arrive' && distM != null && distM > 80) inst = lang === 'es' ? 'Destino adelante' : 'Destination ahead';
   const arrowEl = document.getElementById('hosMaxNavArrow');
   const distEl  = document.getElementById('hosMaxNavDist');
   const instEl  = document.getElementById('hosMaxNavInst');
   if (arrowEl) arrowEl.textContent = arrow;
   if (distEl)  distEl.textContent  = dist;
   if (instEl)  instEl.textContent  = inst;
+  // Con el mapa normal del tablero: debajo de la barra superior, a todo el ancho
+  if (_hosMapMaximized) { banner.style.top = ''; banner.style.left = ''; banner.style.right = ''; }
+  else { banner.style.top = 'calc(var(--lfTop, 0px) + 8px)'; banner.style.left = '12px'; banner.style.right = '12px'; }
   banner.style.display = 'flex';
 }
 function fmtTime(d) {
