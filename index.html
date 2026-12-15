@@ -33752,6 +33752,17 @@ setInterval(function() {
   body:not(.dark) #isCards .l, body:not(.dark) #isCards .s, body:not(.dark) #isRoute .rmi small{color:#64748b;}
   body:not(.dark) #isRoute .rmi{color:#0f172a;}
   body:not(.dark) #isRoute .re{color:#059669 !important;}
+  /* Guía de la ruta (próxima maniobra), solo con destino */
+  #isNav{display:none;align-items:center;gap:12px;width:100%;max-width:420px;box-sizing:border-box;background:rgba(15,23,42,.72);border:1px solid rgba(255,255,255,.08);border-left:4px solid #10b981;border-radius:16px;padding:10px 14px;box-shadow:0 8px 22px rgba(0,0,0,.35);font-family:'DM Sans',Arial,sans-serif;text-align:left;}
+  #idleSpeedo.has-route #isNav.on{display:flex;}
+  /* Con la guía: velocímetro un poco más chico para que todo quepa */
+  #idleSpeedo.has-route.nav-on #isGauge{width:min(88vw,380px,38vh) !important;}
+  #isNavA{font-size:32px;line-height:1;flex-shrink:0;}
+  #isNav .nt{flex:1;min-width:0;}
+  #isNavD{font-size:22px;font-weight:900;line-height:1.15;}
+  #isNavI{font-size:15px;font-weight:700;color:#cbd5e1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  body:not(.dark) #isNav{background:#fff;border-color:#e4e9f0;border-left-color:#10b981;box-shadow:0 6px 18px rgba(15,23,42,.10);}
+  body:not(.dark) #isNavD{color:#0f172a;} body:not(.dark) #isNavI{color:#475569;}
   /* Tablets: velocímetro más grande */
   @media (min-width: 700px) and (min-height: 1000px){ #isLoc,#isGauge,#isBottom{zoom:1.35;} }
   @media (min-width: 1000px) and (orientation: landscape){ #isLoc,#isGauge,#isBottom{zoom:1;} }
@@ -33788,6 +33799,7 @@ setInterval(function() {
     <div id="isGaugeTxt"><div id="isSpeed">0</div><div id="isUnit">MPH</div><div id="isState"></div><div id="isOverTag">SLOW DOWN</div></div>
   </div>
   <div id="isPanel">
+  <div id="isNav"><span id="isNavA">⬆️</span><div class="nt"><div id="isNavD"></div><div id="isNavI"></div></div></div>
   <div id="isCards">
     <div class="isc" id="isCDrive"><div class="l">⏱ Manejo</div><div class="v" id="isHosDrive">--</div><div class="s">disponible</div></div>
     <div class="isc" id="isCRest"><div class="l" id="isHosRestL">😴 Descanso</div><div class="v" id="isHosRest">--</div><div class="s" id="isHosRestS"></div></div>
@@ -34374,6 +34386,18 @@ setInterval(function() {
     const has = typeof destination !== 'undefined' && destination && destination.name;
     el.classList.toggle('has-route', !!has);
     renderHos(!!has);
+    // Guía de la ruta: la misma instrucción que el mapa (próxima maniobra)
+    try {
+      const nb = $('hosMaxNavBanner'), nv = $('isNav');
+      const on = !!has && nb && nb.style.display === 'flex' && ($('hosMaxNavInst')?.textContent || '').trim();
+      if (nv) nv.classList.toggle('on', !!on);
+      el.classList.toggle('nav-on', !!on);
+      if (on) {
+        $('isNavA').textContent = $('hosMaxNavArrow')?.textContent || '⬆️';
+        $('isNavD').textContent = $('hosMaxNavDist')?.textContent || '';
+        $('isNavI').textContent = $('hosMaxNavInst')?.textContent || '';
+      }
+    } catch (e) {}
     if (!has) return;
     try { routePopups(); } catch (e) {}
     const set = (id, v) => { const e = $(id); if (e) e.textContent = v; };
