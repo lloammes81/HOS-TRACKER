@@ -34222,18 +34222,38 @@ setInterval(function() {
   const ALERT_MS = 4000;
   function esc(t) { return String(t == null ? '' : t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 
+  // Cada tarjeta con su propio tono: peligro rojo, advertencia ámbar, éxito
+  // verde; las demás van rotando de color (cada aviso distinto al anterior).
+  const ALERT_TONES = ['#3b82f6', '#8b5cf6', '#06b6d4', '#ec4899', '#6366f1', '#14b8a6', '#f97316'];
+  let toneIdx = 0;
+  function alertColor(type) {
+    if (type === 'danger' || type === 'warning' || type === 'success') return ALERT_COLOR[type];
+    return ALERT_TONES[toneIdx++ % ALERT_TONES.length];
+  }
+  function tintAlert(a, c) {
+    const n = parseInt(c.slice(1), 16), rgb = ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255);
+    const dark = document.body.classList.contains('dark');
+    a.style.setProperty('background', dark
+      ? 'linear-gradient(rgba(' + rgb + ',.24),rgba(' + rgb + ',.24)),rgba(17,24,39,.95)'
+      : 'linear-gradient(rgba(' + rgb + ',.14),rgba(' + rgb + ',.14)),#fff', 'important');
+    a.style.setProperty('border-color', 'rgba(' + rgb + ',.45)', 'important');
+    a.style.setProperty('border-left-color', c, 'important');
+    a.style.setProperty('color', dark ? '#f8fafc' : '#0f172a', 'important');
+    a.querySelector('.mm').style.setProperty('color', dark ? '#e2e8f0' : '#475569', 'important');
+  }
+
   function showAlert(type, icon, title, msg, ms) {
     if (!el.classList.contains('show')) return;
     const a = $('isAlert');
-    a.style.borderLeftColor = ALERT_COLOR[type] || '#6366f1';
+    const tone = alertColor(type);
+    tintAlert(a, tone);
     a.querySelector('.ic').textContent = icon || '🔔';
     a.querySelector('.tt').textContent = title || '';
     a.querySelector('.mm').textContent = msg || '';
     // Reiniciar la animación de la barra de tiempo
     a.classList.remove('show'); void a.offsetWidth;
     a.style.setProperty('--isAlertMs', ALERT_MS + 'ms');
-    a.style.borderLeftColor = ALERT_COLOR[type] || '#6366f1';
-    a.querySelector('.bar').style.color = ALERT_COLOR[type] || '#6366f1';
+    a.querySelector('.bar').style.color = tone;
     a.classList.add('show');
     // Tarjeta emergente: se cierra sola a los 4 s (también se cierra al tocarla)
     clearTimeout(alertTimer);
