@@ -24293,7 +24293,20 @@ function _histPruneWeek() {
 }
 _histPruneWeek();
 
+// Sin direcciones repetidas en el historial: misma dirección = mismo destino
+function _histKey(d) { return String(d || '').trim().toLowerCase().replace(/\s+/g, ' '); }
+(function _histDedupe() {
+  const seen = new Set();
+  const kept = routeHistory.filter(h => { const k = _histKey(h.destination); if (!k || seen.has(k)) return false; seen.add(k); return true; });
+  if (kept.length !== routeHistory.length) {
+    routeHistory = kept;
+    try { localStorage.setItem('hos_route_history', JSON.stringify(routeHistory)); } catch(e) {}
+  }
+})();
+
 function saveToHistory(orig, dest, miles, wps) {
+  // Si esa dirección ya está guardada, no se guarda otra vez
+  if (routeHistory.some(h => _histKey(h.destination) === _histKey(dest.name || dest))) return;
   const entry = {
     id: Date.now(),
     origin: orig.name || orig,
