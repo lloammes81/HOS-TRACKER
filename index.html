@@ -14323,7 +14323,8 @@ function syncMinimapOverlays() {
       const j = await r.json();
       return (j.items || []).map(it => ({ lat: it.position.lat, lon: it.position.lng, kind: kindOf(it),
         name: ((it.chains && it.chains[0] && it.chains[0].name) || '') + ' ' + (it.title || ''),
-        title: it.title || 'Truck Stop', addr: (it.address && it.address.label) || '' }));
+        title: it.title || 'Truck Stop', addr: (it.address && it.address.label) || '',
+        hours: ((it.openingHours && it.openingHours[0] && it.openingHours[0].text) || []).join(', ') }));
     }
     return [];
   }
@@ -14331,11 +14332,11 @@ function syncMinimapOverlays() {
     const id = ++reqId;
     const res = await Promise.allSettled(chunks(g).map(fetchChunk));
     if (id !== reqId || s !== sig()) return;
-    const seen = [], markers = [];
+    const seen = [], markers = [], pois = [];
     res.forEach(r => { if (r.status !== 'fulfilled') return; r.value.forEach(p => {
       if (!isFinite(p.lat) || !isFinite(p.lon)) return;
       if (seen.some(q => haversine(q[0], q[1], p.lat, p.lon) < 0.15)) return;
-      seen.push([p.lat, p.lon]);
+      seen.push([p.lat, p.lon]); pois.push(p);
       const icon = p.kind === 'stop'
         ? L.divIcon({ className: '', html: _makeTruckPinHtml(p.name.trim() || p.title), iconAnchor: [17, 17], popupAnchor: [0, -20] })
         : kindIcon(p.kind, p.title);
@@ -14346,6 +14347,7 @@ function syncMinimapOverlays() {
         '</div>' + (p.addr ? '<div style="font-size:11px;color:#6b7280;margin-top:3px">📍 ' + esc(p.addr) + '</div>' : '') + '</div>', { maxWidth: 250 }));
     }); });
     if (layer) { try { layer.remove(); } catch (e) {} }
+    window._hosRoutePois = { sig: s, list: pois };
     layer = L.layerGroup(markers); layerMap = map;
     if (map.getZoom() >= 7) layer.addTo(map);
   }
@@ -14449,6 +14451,310 @@ function syncMinimapOverlays() {
     map.on('moveend zoomend', () => onMove(map));
     onMove(map);
   }, 3000);
+})();
+
+// ── Camión en el mapa grande: báscula adelante, puentes bajos y calles
+// prohibidas cerca, y botón "Buscar parqueo" (truck stops, parqueos y rest
+// areas adelante en la ruta). Solo avisos de ayuda; no cambia la ruta.
+(function _hosTruckAhead() {
+  const esc = t => String(t == null ? '' : t).replace(/[&<>"]/g, ch => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[ch]));
+  const getMap = () => (typeof hosMinimapInst !== 'undefined') ? hosMinimapInst : null;
+  function pos() {
+    try { if (typeof hosMinimapTruck !== 'undefined' && hosMinimapTruck) { const l = hosMinimapTruck.getLatLng(); if (l && isFinite(l.lat) && (l.lat || l.lng)) return [l.lat, l.lng]; } } catch (e) {}
+    try { if (typeof fmGpsMarker !== 'undefined' && fmGpsMarker) { const l = fmGpsMarker.getLatLng(); if (l && isFinite(l.lat) && (l.lat || l.lng)) return [l.lat, l.lng]; } } catch (e) {}
+    return null;
+  }
+  const hdg = () => (typeof fmLastHeading === 'number' && fmLastHeading >= 0) ? fmLastHeading : null;
+  const mph = () => (typeof fmCurrentSpeed !== 'undefined' && fmCurrentSpeed) ? fmCurrentSpeed : 0;
+  const angDiff = (a, b) => { const d = Math.abs(a - b) % 360; return d > 180 ? 360 - d : d; };
+  const hereKey = () => (typeof _hereKey === 'function') ? _hereKey() : '';
+
+  // Millas acumuladas a lo largo de la ruta (se recalcula si cambia la ruta)
+  let cumG = null, cum = null;
+  function routeCum() {
+    const g = (typeof roadGeometry !== 'undefined') ? roadGeometry : null;
+    if (!g || g.length < 2) return null;
+    if (g !== cumG) {
+      cum = [0];
+      for (let i = 1; i < g.length; i++) cum.push(cum[i-1] + haversine(g[i-1][0], g[i-1][1], g[i][0], g[i][1]));
+      cumG = g;
+    }
+    return { g, cum };
+  }
+  // Punto más cercano de la ruta: [índice, distancia en millas]
+  function nearestIdx(g, lat, lon) {
+    let bi = 0, bd = Infinity;
+    const step = Math.max(1, Math.floor(g.length / 400));
+    for (let i = 0; i < g.length; i += step) { const d = haversine(lat, lon, g[i][0], g[i][1]); if (d < bd) { bd = d; bi = i; } }
+    const a = Math.max(0, bi - step), b = Math.min(g.length - 1, bi + step);
+    for (let i = a; i <= b; i++) { const d = haversine(lat, lon, g[i][0], g[i][1]); if (d < bd) { bd = d; bi = i; } }
+    return [bi, bd];
+  }
+  // Millas por delante hasta un punto: por la ruta si estás en ella; si no,
+  // en línea recta y solo si queda al frente según el rumbo. null = atrás/lejos.
+  function aheadMiles(p, lat, lon, maxOffRoute) {
+    const rc = routeCum();
+    if (rc) {
+      const [pi, pd] = nearestIdx(rc.g, p[0], p[1]);
+      if (pd < 0.5) {
+        const [qi, qd] = nearestIdx(rc.g, lat, lon);
+        if (qd > (maxOffRoute || 0.4) || qi < pi) return null;
+        return rc.cum[qi] - rc.cum[pi] + qd;
+      }
+    }
+    const h = hdg(), d = haversine(p[0], p[1], lat, lon);
+    if (h == null || d < 0.05) return d < 0.05 ? d : null;
+    return angDiff(h, calcHeading(p[0], p[1], lat, lon)) <= 40 ? d : null;
+  }
+
+  // ════ 1) Báscula adelante ════════════════════════════════════════════
+  // Ninguna fuente gratuita dice si la báscula está abierta o cerrada; se
+  // avisa al acercarse y se muestra el horario si HERE lo tiene.
+  const scaleWarned = new Set();
+  let nearScales = [], nearScalesAt = 0, nearScalesPos = null;
+  async function loadNearScales(p) {
+    const hk = hereKey(); if (!hk) return;
+    nearScalesAt = Date.now(); nearScalesPos = p;
+    try {
+      const r = await fetch('https://browse.search.hereapi.com/v1/browse?at=' + p[0].toFixed(5) + ',' + p[1].toFixed(5) +
+        '&in=circle:' + p[0].toFixed(5) + ',' + p[1].toFixed(5) + ';r=16000&limit=50&lang=en&categories=400-4200-0048&apiKey=' + encodeURIComponent(hk));
+      if (!r.ok) return;
+      const j = await r.json();
+      nearScales = (j.items || []).filter(it => it.position).map(it => ({ lat: it.position.lat, lon: it.position.lng,
+        title: it.title || 'Báscula', hours: ((it.openingHours && it.openingHours[0] && it.openingHours[0].text) || []).join(', ') }));
+    } catch (e) {}
+  }
+  function checkScales(p) {
+    if (mph() < 15) return;
+    const rp = window._hosRoutePois;
+    let list = (rp && rp.list) ? rp.list.filter(x => x.kind === 'scale') : [];
+    if (!list.length) {
+      if (!nearScalesPos || Date.now() - nearScalesAt > 180000 || haversine(p[0], p[1], nearScalesPos[0], nearScalesPos[1]) > 5) loadNearScales(p);
+      list = nearScales;
+    }
+    for (const s of list) {
+      const key = s.lat.toFixed(4) + ',' + s.lon.toFixed(4);
+      if (scaleWarned.has(key)) continue;
+      const d = aheadMiles(p, s.lat, s.lon, 0.3);
+      if (d == null || d > 2) continue;
+      scaleWarned.add(key);
+      const sub = (s.title || 'Báscula') + ' · a ' + d.toFixed(1) + ' mi' +
+        (s.hours ? ' · Horario: ' + s.hours : '') + '. Mira el letrero para saber si está abierta.';
+      try { showToast('warning', '⚖️', 'Báscula adelante', sub, 15000); } catch (e) {}
+      try { vibrate([200, 100, 200]); } catch (e) {}
+      break;
+    }
+  }
+
+  // ════ 2) Puentes bajos y calles prohibidas para camión ════════════════
+  let rLayer = null, rLayerMap = null, rAt = 0, rPos = null, rBusy = false, rItems = [];
+  const rWarned = new Set();
+  function toMeters(v) {
+    const s = String(v || '').trim().toLowerCase();
+    let m = s.match(/^(\d+(?:\.\d+)?)\s*'\s*(?:(\d+(?:\.\d+)?)\s*"?)?$/);
+    if (m) return (parseFloat(m[1]) * 12 + parseFloat(m[2] || 0)) * 0.0254;
+    m = s.match(/^(\d+(?:\.\d+)?)\s*(ft|feet)$/); if (m) return parseFloat(m[1]) * 0.3048;
+    m = s.match(/^(\d+(?:\.\d+)?)\s*m?$/); if (m) return parseFloat(m[1]);
+    return NaN;
+  }
+  const ftTxt = m => { const inch = Math.round(m / 0.0254); return Math.floor(inch / 12) + "'" + (inch % 12) + '"'; };
+  async function loadRestrictions(p) {
+    if (rBusy) return;
+    rBusy = true; rAt = Date.now(); rPos = p;
+    try {
+      const q = '[out:json][timeout:20];(' +
+        'way["maxheight"](around:4000,' + p[0] + ',' + p[1] + ');' +
+        'node["maxheight"](around:4000,' + p[0] + ',' + p[1] + ');' +
+        'way["hgv"="no"](around:4000,' + p[0] + ',' + p[1] + '););out geom qt;';
+      const r = await fetch('https://overpass-api.de/api/interpreter', { method: 'POST', body: 'data=' + encodeURIComponent(q) });
+      if (!r.ok) return;
+      const j = await r.json();
+      const truckM = (typeof _hosTruckSpec === 'function' ? _hosTruckSpec().h : 0) || 4.11;
+      const items = [];
+      (j.elements || []).forEach(el => {
+        const t = el.tags || {};
+        const pts = el.geometry ? el.geometry.map(g => [g.lat, g.lon]) : (isFinite(el.lat) ? [[el.lat, el.lon]] : []);
+        if (!pts.length) return;
+        if (t.maxheight) {
+          const hm = toMeters(t.maxheight);
+          // Solo los que no dejan al menos 1 pie de espacio sobre el camión
+          if (!isFinite(hm) || hm >= truckM + 0.3) return;
+          const mid = pts[Math.floor(pts.length / 2)];
+          items.push({ id: el.type + el.id, kind: 'low', lat: mid[0], lon: mid[1], pts, hm, block: hm < truckM,
+            name: t.name || t.ref || 'Puente bajo' });
+        } else if (t.hgv === 'no' && el.type === 'way') {
+          items.push({ id: el.type + el.id, kind: 'nohgv', pts, name: t.name || t.ref || 'Calle sin nombre' });
+        }
+      });
+      rItems = items;
+      drawRestrictions(truckM);
+    } catch (e) {} finally { rBusy = false; }
+  }
+  function drawRestrictions(truckM) {
+    const map = getMap(); if (!map) return;
+    if (rLayer) { try { rLayer.remove(); } catch (e) {} }
+    rLayer = L.layerGroup(); rLayerMap = map;
+    rItems.forEach(it => {
+      if (it.kind === 'low') {
+        const col = it.block ? '#dc2626' : '#f59e0b';
+        rLayer.addLayer(L.marker([it.lat, it.lon], { zIndexOffset: 400, icon: L.divIcon({ className: '', iconAnchor: [24, 13], popupAnchor: [0, -14], html:
+          '<div style="min-width:48px;height:26px;padding:0 6px;box-sizing:border-box;background:' + col + ';color:#fff;border:2px solid #fff;border-radius:13px;box-shadow:0 3px 10px rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;gap:2px;font:900 12px \'DM Sans\',sans-serif;white-space:nowrap">↕ ' + ftTxt(it.hm) + '</div>' }) })
+          .bindPopup('<div style="font-family:\'DM Sans\',sans-serif;min-width:170px"><div style="font-size:10px;font-weight:800;letter-spacing:1px;color:#64748b;text-transform:uppercase">' +
+            (it.block ? 'Puente muy bajo · no pasa' : 'Puente bajo · poco espacio') + '</div><div style="font-weight:800;font-size:14px">' + esc(it.name) +
+            '</div><div style="font-size:12px;margin-top:3px">Altura: <b>' + ftTxt(it.hm) + '</b> · Tu camión: <b>' + ftTxt(truckM) + '</b></div></div>', { maxWidth: 250 }));
+      } else {
+        rLayer.addLayer(L.polyline(it.pts, { color: '#dc2626', weight: 5, opacity: .8, dashArray: '8 7', interactive: true })
+          .bindPopup('<div style="font-family:\'DM Sans\',sans-serif;min-width:160px"><div style="font-size:10px;font-weight:800;letter-spacing:1px;color:#64748b;text-transform:uppercase">Prohibido para camiones</div><div style="font-weight:800;font-size:14px">🚫 ' + esc(it.name) + '</div></div>', { maxWidth: 250 }));
+      }
+    });
+    if (map.getZoom() >= 12) rLayer.addTo(map);
+  }
+  // ¿La ruta pasa por esta calle prohibida más adelante?
+  function routeHitsAhead(p, it) {
+    const rc = routeCum(); if (!rc) return null;
+    const [pi, pd] = nearestIdx(rc.g, p[0], p[1]); if (pd > 0.5) return null;
+    for (let i = pi; i < rc.g.length && rc.cum[i] - rc.cum[pi] <= 1.5; i++) {
+      for (const q of it.pts) if (haversine(rc.g[i][0], rc.g[i][1], q[0], q[1]) < 0.02) return rc.cum[i] - rc.cum[pi];
+    }
+    return null;
+  }
+  function checkRestrictions(p) {
+    if (!rPos || haversine(p[0], p[1], rPos[0], rPos[1]) > 1.2 || Date.now() - rAt > 300000) loadRestrictions(p);
+    if (mph() < 3) return;
+    for (const it of rItems) {
+      if (rWarned.has(it.id)) continue;
+      if (it.kind === 'low') {
+        const d = aheadMiles(p, it.lat, it.lon, 0.06);
+        if (d == null || d > 1) continue;
+        rWarned.add(it.id);
+        const truckM = (typeof _hosTruckSpec === 'function' ? _hosTruckSpec().h : 0) || 4.11;
+        if (it.block) {
+          try { showFullscreenAlert('danger', '🌉', '¡Puente muy bajo adelante!', it.name + ': ' + ftTxt(it.hm) + ' · Tu camión: ' + ftTxt(truckM), 'a ' + d.toFixed(1) + ' mi', 20000); } catch (e) {}
+          try { vibrate([400, 100, 400, 100, 800]); } catch (e) {}
+        } else {
+          try { showToast('warning', '🌉', 'Puente bajo adelante', it.name + ': ' + ftTxt(it.hm) + ' · Tu camión: ' + ftTxt(truckM) + ' · a ' + d.toFixed(1) + ' mi', 12000); } catch (e) {}
+          try { vibrate([200, 100, 200]); } catch (e) {}
+        }
+        break;
+      } else {
+        const d = routeHitsAhead(p, it);
+        if (d == null) continue;
+        rWarned.add(it.id);
+        try { showToast('danger', '🚫', 'Calle prohibida para camiones', it.name + ' · a ' + d.toFixed(1) + ' mi en tu ruta', 15000); } catch (e) {}
+        try { vibrate([200, 80, 200]); } catch (e) {}
+        break;
+      }
+    }
+  }
+
+  setInterval(() => {
+    const p = pos(); if (!p) return;
+    try { checkScales(p); } catch (e) {}
+    try { checkRestrictions(p); } catch (e) {}
+    // Capa de restricciones: solo en el mapa grande con zoom de cerca
+    const map = getMap();
+    if (rLayer && map) {
+      if (rLayerMap !== map) drawRestrictions((typeof _hosTruckSpec === 'function' ? _hosTruckSpec().h : 0) || 4.11);
+      else { const want = map.getZoom() >= 12; if (want && !map.hasLayer(rLayer)) rLayer.addTo(map); else if (!want && map.hasLayer(rLayer)) map.removeLayer(rLayer); }
+    }
+  }, 5000);
+
+  // ════ 3) Buscar parqueo ═══════════════════════════════════════════════
+  const PK = { stop: ['⛽', '#dc2626', 'Truck stop'], park: ['🅿️', '#2563eb', 'Parqueo de camiones'], rest: ['🛏️', '#16a34a', 'Rest area'] };
+  function kindOfItem(it) {
+    const ids = (it.categories || []).map(c => c.id);
+    const brand = ((it.chains && it.chains[0] && it.chains[0].name) || '') + ' ' + (it.title || '');
+    if (/love'?s|pilot|flying\s*j|travel\s*cent|\bta\b|petro|sapp|ambest|iowa\s*80|one\s*9|roady/i.test(brand)) return 'stop';
+    const f = ids[0] || '';
+    if (/^700-7900-0132/.test(f)) return 'stop';
+    if (/^700-7900-0131/.test(f)) return 'park';
+    if (/^400-4300/.test(f)) return 'rest';
+    return null;
+  }
+  async function nearbyPlaces(p) {
+    const hk = hereKey(); if (!hk) return [];
+    const r = await fetch('https://browse.search.hereapi.com/v1/browse?at=' + p[0].toFixed(5) + ',' + p[1].toFixed(5) +
+      '&in=circle:' + p[0].toFixed(5) + ',' + p[1].toFixed(5) + ';r=80000&limit=100&lang=en' +
+      '&categories=700-7900-0132,700-7900-0131,400-4300-0199,400-4300-0200,400-4300-0201,400-4300-0000&apiKey=' + encodeURIComponent(hk));
+    if (!r.ok) return [];
+    const j = await r.json();
+    return (j.items || []).filter(it => it.position).map(it => ({ lat: it.position.lat, lon: it.position.lng, kind: kindOfItem(it),
+      title: it.title || '', addr: (it.address && it.address.label) || '' })).filter(x => x.kind);
+  }
+  function panel() {
+    let el = document.getElementById('lfParkPanel');
+    if (el) return el;
+    const st = document.createElement('style');
+    st.textContent =
+      '#lfParkPanel{position:absolute;left:72px;top:calc(var(--lfTop,120px) + 10px);z-index:1001;width:min(360px,calc(100% - 88px));max-height:calc(100% - var(--lfTop,120px) - 150px);display:none;flex-direction:column;background:#fff;color:#0f172a;border-radius:18px;box-shadow:0 10px 30px rgba(15,23,42,.28);font-family:\'DM Sans\',sans-serif;overflow:hidden}' +
+      '#lfParkPanel.open{display:flex}' +
+      '#lfParkPanel .pk-h{display:flex;align-items:center;justify-content:space-between;padding:12px 14px 8px;font-weight:900;font-size:16px}' +
+      '#lfParkPanel .pk-x{border:none;background:#f1f5f9;color:#0f172a;width:32px;height:32px;border-radius:50%;font-size:16px;cursor:pointer}' +
+      '#lfParkPanel .pk-s{padding:0 14px 8px;font-size:12px;color:#64748b}' +
+      '#lfParkPanel .pk-l{overflow-y:auto;padding:0 8px 10px}' +
+      '#lfParkPanel .pk-r{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:none;background:none;padding:9px 6px;border-radius:12px;cursor:pointer;color:inherit;font:inherit}' +
+      '#lfParkPanel .pk-r:active{background:#f1f5f9}' +
+      '#lfParkPanel .pk-i{flex:0 0 36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:17px;color:#fff}' +
+      '#lfParkPanel .pk-t{font-weight:800;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
+      '#lfParkPanel .pk-k{font-size:11px;color:#64748b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
+      '#lfParkPanel .pk-d{margin-left:auto;text-align:right;font-weight:900;font-size:15px;white-space:nowrap}' +
+      '#lfParkPanel .pk-d small{display:block;font-weight:700;font-size:11px;color:#64748b}' +
+      'body.dark #lfParkPanel{background:#151b28;color:#f0f4ff}body.dark #lfParkPanel .pk-x{background:#232b3d;color:#f0f4ff}body.dark #lfParkPanel .pk-r:active{background:#232b3d}';
+    document.head.appendChild(st);
+    el = document.createElement('div'); el.id = 'lfParkPanel';
+    el.innerHTML = '<div class="pk-h"><span>🅿️ Parqueo adelante</span><button class="pk-x" aria-label="Cerrar">✕</button></div><div class="pk-s" id="lfParkSub"></div><div class="pk-l" id="lfParkList"></div>';
+    ['touchstart','touchend','touchmove','dblclick','click','mousedown','wheel'].forEach(ev => el.addEventListener(ev, e => e.stopPropagation(), { passive: true }));
+    el.querySelector('.pk-x').addEventListener('click', () => el.classList.remove('open'));
+    (document.getElementById('hosMapWrap') || document.body).appendChild(el);
+    return el;
+  }
+  let pkReq = 0;
+  window._hosOpenParking = async function () {
+    const el = panel();
+    if (el.classList.contains('open')) { el.classList.remove('open'); return; }
+    el.classList.add('open');
+    const list = document.getElementById('lfParkList'), sub = document.getElementById('lfParkSub');
+    const p = pos();
+    if (!p) { sub.textContent = 'Esperando tu ubicación…'; list.innerHTML = ''; return; }
+    const id = ++pkReq;
+    sub.textContent = 'Buscando…'; list.innerHTML = '';
+    let places = [], onRoute = false;
+    const rp = window._hosRoutePois, rc = routeCum();
+    if (rp && rp.list && rc && nearestIdx(rc.g, p[0], p[1])[1] < 0.5) {
+      places = rp.list.filter(x => PK[x.kind]); onRoute = true;
+    }
+    if (!places.length) { try { places = await nearbyPlaces(p); } catch (e) {} onRoute = false; }
+    if (id !== pkReq) return;
+    const rows = [];
+    places.forEach(x => {
+      const d = aheadMiles(p, x.lat, x.lon, 0.6);
+      if (d == null || d < 0.2 || d > (onRoute ? 250 : 60)) return;
+      rows.push(Object.assign({ d }, x));
+    });
+    rows.sort((a, b) => a.d - b.d);
+    const top = rows.slice(0, 10);
+    sub.textContent = top.length ? (onRoute ? 'En tu ruta, del más cercano al más lejano' : 'Al frente de ti, del más cercano al más lejano')
+      : (hereKey() ? 'No encontré parqueo adelante.' : 'Falta la clave de HERE.');
+    const v = mph() > 20 ? mph() : 55;
+    list.innerHTML = top.map((x, i) => {
+      const k = PK[x.kind], min = Math.round(x.d / v * 60);
+      const t = min >= 60 ? Math.floor(min / 60) + ' h ' + (min % 60) + ' min' : min + ' min';
+      return '<button class="pk-r" data-i="' + i + '"><span class="pk-i" style="background:' + k[1] + '">' + k[0] + '</span>' +
+        '<span style="min-width:0"><div class="pk-t">' + esc(x.title || k[2]) + '</div><div class="pk-k">' + k[2] + (x.addr ? ' · ' + esc(x.addr) : '') + '</div></span>' +
+        '<span class="pk-d">' + (x.d < 10 ? x.d.toFixed(1) : Math.round(x.d)) + ' mi<small>' + t + '</small></span></button>';
+    }).join('');
+    list.querySelectorAll('.pk-r').forEach(b => b.addEventListener('click', () => {
+      const x = top[+b.dataset.i], map = getMap(); if (!x || !map) return;
+      // Que el mapa no regrese al camión enseguida (30 s)
+      map._hosUserTs = Date.now() + 22000;
+      map.flyTo([x.lat, x.lon], Math.max(map.getZoom(), 14));
+      el.classList.remove('open');
+      const k = PK[x.kind];
+      L.popup({ maxWidth: 250 }).setLatLng([x.lat, x.lon]).setContent('<div style="font-family:\'DM Sans\',sans-serif;min-width:160px"><div style="font-size:10px;font-weight:800;letter-spacing:1px;color:#64748b;text-transform:uppercase">' + k[2] +
+        '</div><div style="font-weight:800;font-size:14px">' + esc(x.title || k[2]) + '</div><div style="font-size:12px;margin-top:3px">a ' + x.d.toFixed(1) + ' mi</div>' +
+        (x.addr ? '<div style="font-size:11px;color:#6b7280;margin-top:3px">📍 ' + esc(x.addr) + '</div>' : '') + '</div>').openOn(map);
+    }));
+  };
 })();
 
 function haversine(lat1, lon1, lat2, lon2) {
@@ -34678,12 +34984,17 @@ setInterval(function() {
     fabs = document.createElement('div'); fabs.className = 'lf-fabs';
     fabs.innerHTML =
       '<button class="lf-fab" id="lfFabSettings" aria-label="Ajustes">' + ICON.gear + '</button>' +
-      '<button class="lf-fab" id="lfFabMsgs" aria-label="Mensajes">' + ICON.mail + '<span class="lf-badge" id="lfMsgBadge"></span></button>';
+      '<button class="lf-fab" id="lfFabMsgs" aria-label="Mensajes">' + ICON.mail + '<span class="lf-badge" id="lfMsgBadge"></span></button>' +
+      '<button class="lf-fab" id="lfFabPark" aria-label="Buscar parqueo" style="font:900 22px \'DM Sans\',sans-serif;color:#2563eb !important">P</button>';
     ['touchstart','touchend','dblclick'].forEach(ev => fabs.addEventListener(ev, e => e.stopPropagation(), { passive: true }));
     fabs.querySelector('#lfFabSettings').addEventListener('click', e => {
       e.stopPropagation();
       try { _hosCloseMap(); } catch(x){}
       setTimeout(() => { try { hideHosDashboard(); } catch(x){} try { switchTab('settings'); } catch(x){} }, 340);
+    });
+    fabs.querySelector('#lfFabPark').addEventListener('click', e => {
+      e.stopPropagation();
+      try { window._hosOpenParking && window._hosOpenParking(); } catch(x){}
     });
     fabs.querySelector('#lfFabMsgs').addEventListener('click', e => {
       e.stopPropagation();
@@ -36370,6 +36681,26 @@ body.dark #page-plan.active::before{
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', apply); else apply();
   try { mq.addEventListener('change', apply); } catch (e) { mq.addListener(apply); }
+})();
+</script>
+<script>
+// Tablet Android (Chrome / app instalada desde Chrome): pantalla completa al
+// primer toque (el navegador solo la permite después de tocar la pantalla).
+// En la app nativa (Capacitor) la pantalla completa la hace MainActivity.
+(function(){
+  try {
+    if (window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform()) return;
+    if (!/Android/i.test(navigator.userAgent)) return;
+    if (Math.min(screen.width, screen.height) < 600) return;
+    var de = document.documentElement;
+    if (!de.requestFullscreen) return;
+    var go = function(){
+      if (document.fullscreenElement) return;
+      try { var r = de.requestFullscreen({ navigationUI: 'hide' }); if (r && r.catch) r.catch(function(){}); } catch(e){}
+    };
+    document.addEventListener('click', go, true);
+    document.addEventListener('touchend', go, { capture: true, passive: true });
+  } catch(e){}
 })();
 </script>
 </body>
