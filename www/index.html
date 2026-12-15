@@ -25933,6 +25933,36 @@ try { init(); } catch(e) { console.error('init() failed:', e); }
 /* ═══════════════════════════════════════════════════════════
    SERVICE WORKER + PUSH NOTIFICATIONS (background)
 ═══════════════════════════════════════════════════════════ */
+// ── Al actualizar: renovar TODOS los archivos de la app instalada ──────
+// Borra la caché de la app del Service Worker (no la de tiles del mapa) y
+// vuelve a descargar sin caché index.html, sw.js, manifest, scripts e
+// imágenes propios; luego actualiza el Service Worker. Máximo ~8 s.
+window._hosRefreshAll = function () {
+  const work = (async () => {
+    try {
+      if (window.caches) {
+        const ks = await caches.keys();
+        await Promise.all(ks.filter(k => k.indexOf('truck-precision-') === 0).map(k => caches.delete(k)));
+      }
+    } catch (e) {}
+    const base = location.pathname.replace(/[^/]*$/, '');
+    const files = new Set(['index.html', 'sw.js', 'manifest.json', 'hardware-permissions.js']);
+    try {
+      document.querySelectorAll('script[src],link[href],img[src]').forEach(el => {
+        try {
+          const at = el.getAttribute('src') || el.getAttribute('href');
+          if (!at || /^(data|blob|javascript):/i.test(at)) return;
+          const u = new URL(at, location.href);
+          if (u.origin === location.origin && u.pathname.indexOf(base) === 0) files.add(u.pathname.slice(base.length) || 'index.html');
+        } catch (e) {}
+      });
+    } catch (e) {}
+    await Promise.all([...files].map(f => fetch(base + f, { cache: 'reload' }).catch(() => {})));
+    try { const reg = window._swReg || (navigator.serviceWorker && await navigator.serviceWorker.getRegistration()); if (reg) await reg.update(); } catch (e) {}
+  })();
+  return Promise.race([work, new Promise(r => setTimeout(r, 8000))]);
+};
+
 // ── Detectar versión nueva publicada (sin depender del Service Worker) ──
 // Cada merge cambia index.html en GitHub Pages pero no sw.js, así que el
 // chequeo del SW no se entera. Se compara el ETag del index publicado: al
@@ -25943,9 +25973,10 @@ try { init(); } catch(e) { console.error('init() failed:', e); }
   let _baseTag = null, _waiting = null;
   const _reload = () => {
     const moving = () => typeof fmVehicleMoving !== 'undefined' && fmVehicleMoving;
-    if (!moving()) { location.reload(); return; }
+    const go = () => window._hosRefreshAll().then(() => location.reload());
+    if (!moving()) { go(); return; }
     if (_waiting) return;
-    _waiting = setInterval(() => { if (!moving()) { clearInterval(_waiting); location.reload(); } }, 30000);
+    _waiting = setInterval(() => { if (!moving()) { clearInterval(_waiting); go(); } }, 30000);
   };
   const _tag = () => fetch(location.pathname.replace(/[^/]*$/, '') + 'index.html', { method: 'HEAD', cache: 'no-store' })
     .then(r => r.ok ? (r.headers.get('etag') || r.headers.get('last-modified')) : null)
@@ -26074,7 +26105,7 @@ try { init(); } catch(e) { console.error('init() failed:', e); }
         }, 30000);
         return;
       }
-      location.replace(location.pathname + '?_upd=' + Date.now() + location.hash);
+      window._hosRefreshAll().then(() => location.replace(location.pathname + '?_upd=' + Date.now() + location.hash));
     }
     async function check() {
       if (busy || (navigator.onLine === false)) return;
