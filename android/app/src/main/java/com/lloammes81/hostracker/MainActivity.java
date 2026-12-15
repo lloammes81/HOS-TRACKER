@@ -7,7 +7,6 @@ import android.os.Build;
 import android.os.Bundle;
 import android.webkit.GeolocationPermissions;
 import android.webkit.PermissionRequest;
-import android.webkit.WebChromeClient;
 
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
@@ -16,6 +15,7 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 
 import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.BridgeWebChromeClient;
 
 public class MainActivity extends BridgeActivity {
 
@@ -38,8 +38,10 @@ public class MainActivity extends BridgeActivity {
         // and navigator.geolocation prompts are auto-granted at the WebView layer.
         // The Android runtime permission dialogs (camera/location) still appear because
         // we proactively request them below.
+        // Se extiende el cliente de Capacitor (no uno vacío) para no perder el selector
+        // de archivos: sin él, los botones para subir foto no abrían nada.
         if (this.bridge != null && this.bridge.getWebView() != null) {
-            this.bridge.getWebView().setWebChromeClient(new WebChromeClient() {
+            this.bridge.getWebView().setWebChromeClient(new BridgeWebChromeClient(this.bridge) {
                 @Override
                 public void onPermissionRequest(final PermissionRequest request) {
                     runOnUiThread(() -> request.grant(request.getResources()));
