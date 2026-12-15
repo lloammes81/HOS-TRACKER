@@ -34077,8 +34077,15 @@ setInterval(function() {
     if (now - geoTs < 15000 && moved < 0.1) return;   // máx. cada 15 s o si se movió >0.1 mi
     geoTs = now; geoLat = lat; geoLon = lon;
     try {
-      const r = await fetch(`here://reverseGeocode/${lat.toFixed(5)},${lon.toFixed(5)}.json?roadUse=true`);
-      const d = await r.json();
+      // HERE con límite de 8 s; si falla (sin señal, demasiadas consultas),
+      // se usa el respaldo de OpenStreetMap en vez de dejar la raya "—"
+      let d = {};
+      try {
+        const ctrl = new AbortController(), tid = setTimeout(() => ctrl.abort(), 8000);
+        const r = await fetch(`here://reverseGeocode/${lat.toFixed(5)},${lon.toFixed(5)}.json?roadUse=true`, { signal: ctrl.signal });
+        clearTimeout(tid);
+        d = await r.json();
+      } catch (e) { d = {}; }
       const a = (d.addresses && d.addresses[0] && d.addresses[0].address) || {};
       let road = a.streetName || a.street || a.routeNumbers && a.routeNumbers[0] || '';
       let city = a.municipality || a.municipalitySubdivision || a.countrySecondarySubdivision || '';
@@ -34088,6 +34095,8 @@ setInterval(function() {
         const o = await _osmCityState(lat, lon);
         if (o) { road = o.road; city = o.city; st = o.sa || o.state; a.routeNumbers = o.roads; a.countrySubdivisionCode = o.sa; }
       }
+      // Ninguno respondió: dejar lo último que se mostró y reintentar
+      if (!road && !city) { geoTs = 0; return; }
       $('isRoad').textContent = road || (isEs() ? 'Vía sin nombre' : 'Unnamed road');
       $('isCity').textContent = [city, st].filter(Boolean).join(', ');
       $('isShield').innerHTML = roadIcon(road, a.routeNumbers || [], a.countrySubdivisionCode);
