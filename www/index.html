@@ -36315,6 +36315,16 @@ body.dark { background:linear-gradient(180deg,#0b1324,#101d36 55%,#0b1324) fixed
   body:not(.dark) #mhRecent { background:#fff; border-color:#e4e9f0; box-shadow:0 6px 18px rgba(15,23,42,.08); }
   body:not(.dark) #mhRecent .mh-rec { background:#f1f5f9; }
 }
+/* Pantalla principal de lado: dos columnas independientes (sin huecos) */
+.ls-col { display:contents; }
+@media (min-width: 1000px) and (min-height: 600px) and (orientation: landscape) {
+  #page-plan > .container > .ls-col { display:flex; flex-direction:column; gap:14px; min-width:0; }
+  #page-plan > .container > .ls-col > * { margin-top:0 !important; margin-bottom:0 !important; }
+  #page-plan > .container > .ls-col > #chTop { padding-bottom:0; }
+  #page-plan > .container > .ls-col { align-self:stretch; }
+  #page-plan > .container > .ls-col > #mhCycle { flex:1; display:flex; flex-direction:column; }
+  #page-plan > .container > .ls-col > #mhCycle #mhBars { flex:1; height:auto; min-height:74px; }
+}
 /* Sin el dibujo del camión negro detrás del contenido (se veía en tabletas) */
 .truck-bg-svg { display:none !important; }
 /* Tema oscuro: pantalla principal con el mismo fondo que la ventana del velocímetro */
@@ -36331,5 +36341,36 @@ body.dark #page-plan.active::before{
   background-position:0 0 !important;
 }
 </style>
+<script>
+// Pantalla principal con la tablet de lado: columna izquierda (logo, botones,
+// últimos destinos, ciclo) y derecha (horas, nueva ruta, cerca de ti), cada
+// una apilada sin huecos. Al girar a vertical vuelve al orden original.
+(function () {
+  const mq = window.matchMedia('(min-width: 1000px) and (min-height: 600px) and (orientation: landscape)');
+  let L = null, R = null; const marks = [];
+  function items() {
+    const c = document.querySelector('#page-plan > .container'); if (!c) return null;
+    const hero = c.querySelector(':scope > .hero-wrap');
+    return { c, left: ['chTop', 'mhQuick', 'mhCycle'].map(id => document.getElementById(id)),
+             right: [hero, c.querySelector(':scope > .route-inputs-card'), document.getElementById('mhNear')] };
+  }
+  function apply() {
+    const it = items(); if (!it) return;
+    if (mq.matches && !L) {
+      if (it.left.concat(it.right).some(e => !e || e.parentNode !== it.c)) return;
+      L = document.createElement('div'); L.className = 'ls-col ls-l';
+      R = document.createElement('div'); R.className = 'ls-col ls-r';
+      it.c.insertBefore(L, it.c.firstChild); it.c.insertBefore(R, L.nextSibling);
+      it.left.concat(it.right).forEach(e => { const m = document.createComment('ls'); e.parentNode.insertBefore(m, e); marks.push([m, e]); });
+      it.left.forEach(e => L.appendChild(e)); it.right.forEach(e => R.appendChild(e));
+    } else if (!mq.matches && L) {
+      marks.forEach(([m, e]) => { m.parentNode.insertBefore(e, m); m.remove(); });
+      marks.length = 0; L.remove(); R.remove(); L = R = null;
+    }
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', apply); else apply();
+  try { mq.addEventListener('change', apply); } catch (e) { mq.addListener(apply); }
+})();
+</script>
 </body>
 </html>
