@@ -10752,6 +10752,7 @@ function _ngmPlugin() {
   try {
     const C = window.Capacitor;
     if (!C || !C.isNativePlatform || !C.isNativePlatform() || C.getPlatform() !== 'android') return null;
+    if (window._ngmBroken) return null;
     if (C.isPluginAvailable && !C.isPluginAvailable('CapacitorGoogleMaps')) return null;
     return (C.Plugins && C.Plugins.CapacitorGoogleMaps) || null;
   } catch (e) { return null; }
@@ -10798,9 +10799,13 @@ const _NativeGmLayer = L.Layer.extend({
     map.on('zoomanim', this._onAnim, this);
     map.on('resize', this._onResize, this);
     this._poll = setInterval(() => this._place(false), 400);
+    // Revisar que el mapa nativo de verdad siga al mapa de la página. Si no
+    // lo hace (se queda mostrando el mundo entero), usar el mapa gratis.
+    this._bad = 0;
+    this._check = setInterval(() => this._verify(), 2500);
   },
   onRemove(map) {
-    clearTimeout(this._timer); clearInterval(this._poll);
+    clearTimeout(this._timer); clearInterval(this._poll); clearInterval(this._check);
     map.off('move zoom viewreset rotate', this._onMove, this);
     map.off('zoomanim', this._onAnim, this);
     map.off('resize', this._onResize, this);
@@ -10814,7 +10819,7 @@ const _NativeGmLayer = L.Layer.extend({
   bringToBack() { try { if (this._inner && this._inner.bringToBack) this._inner.bringToBack(); } catch (e) {} return this; },
   _useFallback() {
     if (this._fb || !this._map) return;
-    this._fb = true; clearTimeout(this._timer); clearInterval(this._poll);
+    this._fb = true; clearTimeout(this._timer); clearInterval(this._poll); clearInterval(this._check);
     this._setClear(false);
     const P = this._P, id = this._id;
     if (P && id) Promise.resolve(this._created).then(() => { try { P.destroy({ id }); } catch (e) {} });
@@ -10822,6 +10827,25 @@ const _NativeGmLayer = L.Layer.extend({
     const g = this._inner = new _GmLayer(this._mode, this._styleKey);
     g.once('load', () => this.fire('load'));
     g.addTo(this._map);
+  },
+  _verify() {
+    if (!this._loaded || this._fb || !this._map || this._map._animatingZoom) return;
+    if (!this._lastKey || /,0,0$/.test(this._lastKey)) return; // mapa escondido
+    const m = this._map;
+    Promise.resolve(this._P.getMapBounds({ id: this._id })).then(b => {
+      if (this._fb || !this._map || !b || !b.center || !b.northeast || !b.southwest) return;
+      const lb = m.getBounds(), lc = m.getCenter();
+      const span = Math.max(1e-6, Math.abs(lb.getNorth() - lb.getSouth()));
+      const nspan = Math.abs(b.northeast.lat - b.southwest.lat);
+      const off = Math.max(Math.abs(b.center.lat - lc.lat), Math.abs(b.center.lng - lc.lng));
+      const ok = nspan > 0 && nspan / span < 3 && span / nspan < 3 && off < span;
+      if (ok) { this._bad = 0; return; }
+      this._bad++;
+      if (this._bad >= 3) { window._ngmBroken = true; this._useFallback(); }
+      else this._sync(true);
+    }).catch(() => {
+      if (++this._bad >= 3) { window._ngmBroken = true; this._useFallback(); }
+    });
   },
   // Cámara del mapa nativo = la del mapa Leaflet
   _cam() {
