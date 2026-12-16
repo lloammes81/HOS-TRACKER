@@ -15710,6 +15710,20 @@ function osrmStepText(step){
   return txt.trim();
 }
 
+// Colorea los nombres/números de autopistas con los colores de sus escudos
+// (Interestatal azul con franja roja, US blanco con negro, estatal verde)
+function _hwyColorHtml(text){
+  const esc = String(text || '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const base = 'display:inline-block;padding:0 5px;border-radius:4px;font-weight:900;line-height:1.3;white-space:nowrap;';
+  const ST = 'AL|AK|AZ|AR|CA|CO|CT|DE|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY|SR';
+  const re = new RegExp('\\b(?:(Interstate\\s+\\d{1,3}|I[-\u2013\\s]?\\d{1,3})|(US[-\u2013\\s]?(?:Highway\\s*|Hwy\\s*)?\\d{1,3})|((?:State\\s+(?:Route|Highway|Hwy)|' + ST + ')[-\u2013\\s]?\\d{1,4}))\\b(?![A-Za-z])', 'g');
+  return esc.replace(re, (m, i, us, st) => {
+    if (i)  return `<span style="${base}background:#003399;color:#fff;border-top:3px solid #CC0001;">${m}</span>`;
+    if (us) return `<span style="${base}background:#fff;color:#000;border:1.5px solid #000;">${m}</span>`;
+    return `<span style="${base}background:#006600;color:#fff;border:1.5px solid #fff;">${m}</span>`;
+  });
+}
+
 function osrmManeuverArrow(step){
   if (!step) return '⬆️';
   const type = step.maneuver?.type || '';
@@ -15778,7 +15792,7 @@ function updateNavInstruction(curLat, curLon){
   const instEl  = document.getElementById('hosMaxNavInst');
   if (arrowEl) arrowEl.textContent = arrow;
   if (distEl)  distEl.textContent  = dist;
-  if (instEl)  instEl.textContent  = inst;
+  if (instEl)  instEl.innerHTML    = _hwyColorHtml(inst);
   // Con el mapa normal del tablero: debajo de la barra superior, a todo el ancho
   if (_hosMapMaximized) { banner.style.top = ''; banner.style.left = ''; banner.style.right = ''; }
   else { banner.style.top = 'calc(var(--lfTop, 0px) + 8px)'; banner.style.left = '12px'; banner.style.right = '12px'; }
@@ -34688,7 +34702,7 @@ setInterval(function() {
       if (on) {
         $('isNavA').textContent = $('hosMaxNavArrow')?.textContent || '⬆️';
         $('isNavD').textContent = $('hosMaxNavDist')?.textContent || '';
-        $('isNavI').textContent = $('hosMaxNavInst')?.textContent || '';
+        $('isNavI').innerHTML = $('hosMaxNavInst')?.innerHTML || '';
       }
     } catch (e) {}
     if (!has) return;
@@ -35467,7 +35481,7 @@ setInterval(function() {
       const nb = $('hosMaxNavBanner'), row = topBar.querySelector('.lf-row');
       const showNav = !!(nb && nb.style.display === 'flex');
       if (row) row.classList.toggle('lf-has-nav', showNav);
-      if (showNav) { $('lfNavA').textContent = txt('hosMaxNavArrow'); $('lfNavD').textContent = txt('hosMaxNavDist'); $('lfNavI').textContent = txt('hosMaxNavInst'); }
+      if (showNav) { $('lfNavA').textContent = txt('hosMaxNavArrow'); $('lfNavD').textContent = txt('hosMaxNavDist'); $('lfNavI').innerHTML = $('hosMaxNavInst')?.innerHTML || ''; }
     } catch(e){}
     const wrap = $('hosMapWrap');
     if (wrap) wrap.style.setProperty('--lfTop', (topBar.offsetTop + topBar.offsetHeight) + 'px');
