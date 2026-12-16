@@ -26879,7 +26879,9 @@ try { init(); } catch(e) { console.error('init() failed:', e); }
 // Borra la caché de la app del Service Worker (no la de tiles del mapa) y
 // vuelve a descargar sin caché index.html, sw.js, manifest, scripts e
 // imágenes propios; luego actualiza el Service Worker. Máximo ~8 s.
-window._hosRefreshAll = function () {
+window._hosRefreshAll = function (onProgress) {
+  let done = 0, total = 2;
+  const step = () => { done++; try { if (onProgress) onProgress(Math.min(done, total), total); } catch (e) {} };
   const work = (async () => {
     try {
       if (window.caches) {
@@ -26887,6 +26889,7 @@ window._hosRefreshAll = function () {
         await Promise.all(ks.filter(k => k.indexOf('truck-precision-') === 0).map(k => caches.delete(k)));
       }
     } catch (e) {}
+    step();
     const base = location.pathname.replace(/[^/]*$/, '');
     const files = new Set(['index.html', 'sw.js', 'manifest.json', 'hardware-permissions.js']);
     try {
@@ -26899,38 +26902,83 @@ window._hosRefreshAll = function () {
         } catch (e) {}
       });
     } catch (e) {}
-    await Promise.all([...files].map(f => fetch(base + f, { cache: 'reload' }).catch(() => {})));
+    total = files.size + 2;
+    await Promise.all([...files].map(f => fetch(base + f, { cache: 'reload' }).catch(() => {}).then(step)));
     try { const reg = window._swReg || (navigator.serviceWorker && await navigator.serviceWorker.getRegistration()); if (reg) await reg.update(); } catch (e) {}
+    step();
   })();
   return Promise.race([work, new Promise(r => setTimeout(r, 8000))]);
 };
 
 // ── Detectar versión nueva publicada (sin depender del Service Worker) ──
 // Cada merge cambia index.html en GitHub Pages pero no sw.js, así que el
-// chequeo del SW no se entera. Se compara el ETag del index publicado: al
-// volver a primer plano y cada 5 min; si cambió, se recarga la app (si va
-// en movimiento, espera a que se detenga).
+// chequeo del SW no se entera. Se compara el ETag del index publicado con el
+// de la última versión instalada: al iniciar la app, al volver a primer plano
+// y cada 5 min. Si cambió, se instala con una barra de progreso y se recarga
+// (con la app abierta y en movimiento, espera a que se detenga).
 (function () {
   if (!/^https?:$/.test(location.protocol) || /^(localhost|127\.)/.test(location.hostname)) return;
-  let _baseTag = null, _waiting = null;
-  const _reload = () => {
-    const moving = () => typeof fmVehicleMoving !== 'undefined' && fmVehicleMoving;
-    const go = () => window._hosRefreshAll().then(() => {
+  const KEY = 'hos_installed_tag';
+  let _baseTag = null, _waiting = null, _busy = false;
+  const _get = () => { try { return localStorage.getItem(KEY); } catch (e) { return null; } };
+  const _set = t => { try { localStorage.setItem(KEY, t); } catch (e) {} };
+  // Pantalla "Instalando actualización" con barra de progreso
+  const _ui = () => {
+    let o = document.getElementById('hosUpdOverlay');
+    if (o) return o;
+    o = document.createElement('div');
+    o.id = 'hosUpdOverlay';
+    o.style.cssText = 'position:fixed;inset:0;z-index:2147483646;background:rgba(2,6,23,.72);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:16px;font-family:"DM Sans",sans-serif;';
+    o.innerHTML = '<div style="width:100%;max-width:360px;background:#fff;border-radius:22px;padding:22px 20px;box-shadow:0 20px 60px rgba(0,0,0,.45);color:#0f172a;text-align:center">'
+      + '<div style="font-size:34px;line-height:1">🔄</div>'
+      + '<div style="font-size:18px;font-weight:800;margin-top:10px">Instalando actualización…</div>'
+      + '<div style="font-size:13px;color:#64748b;margin-top:4px">No cierres la app</div>'
+      + '<div style="height:12px;border-radius:999px;background:#e2e8f0;overflow:hidden;margin-top:18px"><div id="hosUpdBar" style="height:100%;width:3%;border-radius:999px;background:linear-gradient(90deg,#10b981,#2563eb);transition:width .25s ease"></div></div>'
+      + '<div id="hosUpdPct" style="font-size:14px;font-weight:800;margin-top:8px;color:#2563eb">0%</div></div>';
+    document.body.appendChild(o);
+    return o;
+  };
+  const _pct = p => {
+    const b = document.getElementById('hosUpdBar'), t = document.getElementById('hosUpdPct');
+    if (b) b.style.width = Math.max(3, p) + '%';
+    if (t) t.textContent = Math.round(p) + '%';
+  };
+  const _install = (tag) => {
+    if (_busy) return; _busy = true;
+    _ui(); _pct(0);
+    window._hosRefreshAll((d, n) => _pct(d / n * 95)).then(async () => {
+      // Guardar la versión instalada para no volver a instalarla al iniciar
+      if (!tag) tag = await _tag();
+      if (tag) _set(tag);
+      // El otro revisor (hos_build_etag) toma la versión nueva sin recargar otra vez
+      try { localStorage.removeItem('hos_build_etag'); } catch (e) {}
       // Marcar que la recarga es por una versión nueva, para avisar al abrir
       try { localStorage.setItem('hos_update_pending', String(Date.now())); } catch (e) {}
-      location.reload();
+      _pct(100);
+      setTimeout(() => location.reload(), 500);
     });
-    if (!moving()) { go(); return; }
+  };
+  window._hosInstallUpdate = (tag) => _install(tag);
+  const _reload = (tag) => {
+    const moving = () => typeof fmVehicleMoving !== 'undefined' && fmVehicleMoving;
+    if (!moving()) { _install(tag); return; }
     if (_waiting) return;
-    _waiting = setInterval(() => { if (!moving()) { clearInterval(_waiting); go(); } }, 30000);
+    _waiting = setInterval(() => { if (!moving()) { clearInterval(_waiting); _install(tag); } }, 30000);
   };
   const _tag = () => fetch(location.pathname.replace(/[^/]*$/, '') + 'index.html', { method: 'HEAD', cache: 'no-store' })
     .then(r => r.ok ? (r.headers.get('etag') || r.headers.get('last-modified')) : null)
     .catch(() => null);
   const _check = () => _tag().then(t => {
     if (!t) return;
-    if (!_baseTag) { _baseTag = t; return; }
-    if (t !== _baseTag) _reload();
+    if (!_baseTag) {
+      // Al iniciar: si la versión publicada no es la última instalada, instalarla
+      _baseTag = t;
+      const prev = _get();
+      if (!prev) { _set(t); return; }
+      if (prev !== t) _install(t);
+      return;
+    }
+    if (t !== _baseTag) _reload(t);
   });
   _check();
   document.addEventListener('visibilitychange', () => { if (!document.hidden) _check(); });
@@ -27063,6 +27111,8 @@ window._hosRefreshAll = function () {
         }, 30000);
         return;
       }
+      // Misma instalación con barra de progreso y aviso al terminar
+      if (typeof window._hosInstallUpdate === 'function') { window._hosInstallUpdate(); return; }
       window._hosRefreshAll().then(() => location.replace(location.pathname + '?_upd=' + Date.now() + location.hash));
     }
     async function check() {
