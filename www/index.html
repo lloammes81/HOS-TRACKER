@@ -5925,6 +5925,17 @@ body:not(.dark) #scanReview .scan-filter-row { isolation:isolate; }
   min-width: 0;
 }
 #activeRouteFab.arf-visible { display: flex; }
+/* Botón «Ver mapa»: abre el mapa con tu ubicación aunque no haya destino */
+#viewMapFab {
+  position: fixed; bottom: calc(80px + env(safe-area-inset-bottom, 0px)); left: 50%;
+  transform: translateX(-50%); z-index: 99; display: none; align-items: center; gap: 8px;
+  padding: 12px 20px; border-radius: 999px; border: 1.5px solid rgba(59,130,246,.65);
+  background: rgba(10,16,30,.95); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+  box-shadow: 0 4px 24px rgba(0,0,0,.6); color: #fff; font-size: 15px; font-weight: 800;
+  cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; white-space: nowrap;
+}
+#viewMapFab.vmf-visible { display: flex; }
+#viewMapFab:active { transform: translateX(-50%) scale(.96); }
 #activeRouteFab:active { transform: translateX(-50%) scale(.96); }
 @keyframes arfPulse {
   0%,100% { box-shadow: 0 4px 28px rgba(0,0,0,.7), 0 0 0 0 rgba(16,185,129,.4); border-color: rgba(16,185,129,.6); }
@@ -6894,6 +6905,9 @@ if (typeof AbortSignal !== 'undefined' && !AbortSignal.timeout) {
 
 
     </div>
+
+    <!-- VER MAPA — abre el mapa con tu ubicación aunque no haya destino -->
+    <button id="viewMapFab" onclick="showHosDashboard()"><span style="font-size:20px;line-height:1">🗺️</span><span>Ver mapa</span></button>
 
     <!-- ACTIVE ROUTE RETURN FAB — solo aparece en esta página cuando hay rastreo activo -->
     <button id="activeRouteFab" onclick="showHosDashboard()">
@@ -23419,6 +23433,9 @@ function syncActiveRouteFab() {
   const dashOpen = document.getElementById('hosDashScreen')?.style.display !== 'none';
   const show = !!fmIsTracking && currentTab === 'plan' && !dashOpen;
   fab.classList.toggle('arf-visible', show);
+  // «Ver mapa»: en la misma posición cuando no hay ruta activa
+  const vmf = document.getElementById('viewMapFab');
+  if (vmf) vmf.classList.toggle('vmf-visible', !show && currentTab === 'plan' && !dashOpen);
   if (show && destination) {
     const sub = document.getElementById('arfSub');
     if (sub) sub.textContent = '→ ' + (destination.name || 'Ver detalles').split(',')[0];
