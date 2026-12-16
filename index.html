@@ -26915,7 +26915,11 @@ window._hosRefreshAll = function () {
   let _baseTag = null, _waiting = null;
   const _reload = () => {
     const moving = () => typeof fmVehicleMoving !== 'undefined' && fmVehicleMoving;
-    const go = () => window._hosRefreshAll().then(() => location.reload());
+    const go = () => window._hosRefreshAll().then(() => {
+      // Marcar que la recarga es por una versión nueva, para avisar al abrir
+      try { localStorage.setItem('hos_update_pending', String(Date.now())); } catch (e) {}
+      location.reload();
+    });
     if (!moving()) { go(); return; }
     if (_waiting) return;
     _waiting = setInterval(() => { if (!moving()) { clearInterval(_waiting); go(); } }, 30000);
@@ -26942,6 +26946,18 @@ window._hosRefreshAll = function () {
     const _prevBuild = localStorage.getItem('hos_app_build');
     localStorage.setItem('hos_app_build', window.APP_BUILD);
     console.log('[HOS] App build:', window.APP_BUILD);
+    // Aviso cuando la app se recargó sola porque llegó una versión nueva
+    const _upd = Number(localStorage.getItem('hos_update_pending') || 0);
+    if (_upd) {
+      localStorage.removeItem('hos_update_pending');
+      if (Date.now() - _upd < 10 * 60 * 1000) {
+        setTimeout(() => {
+          if (typeof showToast === 'function') {
+            showToast('success', '🔄', 'App actualizada', 'Llegó una versión nueva de la app.', 8000);
+          }
+        }, 3000);
+      }
+    }
     if (_prevBuild && _prevBuild !== window.APP_BUILD) {
       setTimeout(() => {
         if (typeof showToast === 'function') {
@@ -37045,7 +37061,7 @@ body:not(.dark) #page-settings div[style*="color:var(--accent)"] { color:#047857
     'Toca Calcular para usar esta ruta de nuevo':'Tap Go to use this route again',
     'Selecciona tu origen primero':'Select your origin first',
     'Toca uno para agregar a tu ruta':'Tap one to add it to your route','Toca uno para navegar':'Tap one to navigate',
-    'App actualizada':'App updated',
+    'App actualizada':'App updated','Llegó una versión nueva de la app.':'A new version of the app arrived.',
     'No se pudo cargar':'Could not load','Ese formato de imagen no es compatible. Prueba con otra foto.':'That image format is not supported. Try another photo.',
     'No se pudo guardar':'Could not save','No hay espacio suficiente para guardar la foto.':'Not enough space to save the photo.',
     'Foto guardada':'Photo saved','Tu foto de perfil ha sido guardada.':'Your profile photo has been saved.',
