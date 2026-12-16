@@ -22138,16 +22138,23 @@ async function _poiFetchHere(type, lat, lon) {
   } finally { clearTimeout(tm); }
 }
 async function _poiFetch(type, lat, lon) {
-  // OpenStreetMap primero (gratis); HERE solo si OSM falla o no trae nada
+  // OpenStreetMap primero (gratis). Si no contesta en 8 s (servidor lento) o
+  // falla, se busca también en HERE (una sola vez) y se usa lo primero que
+  // llegue con resultados; así no se queda casi un minuto sin mostrar nada.
+  let done = false, hp = null;
+  const hereOnce = () => {
+    if (done) return Promise.reject(new Error('listo'));
+    if (!hp) hp = _poiFetchHere(type, lat, lon).then(els => els.length ? { elements: els } : Promise.reject(new Error('vacío')));
+    return hp;
+  };
+  const osm = overpassFetch(_buildPoiQuery(type, lat, lon), 30000)
+    .then(d => (d && d.elements && d.elements.length) ? d : Promise.reject(new Error('vacío')));
+  const here = Promise.race([new Promise(res => setTimeout(res, 8000)), osm.catch(() => {})]).then(hereOnce);
   try {
-    const d = await overpassFetch(_buildPoiQuery(type, lat, lon), 40000);
-    if (d && d.elements && d.elements.length) return d;
-  } catch (e) {}
-  try {
-    const els = await _poiFetchHere(type, lat, lon);
-    if (els.length) return { elements: els };
-  } catch (e) {}
-  return { elements: [] };
+    return await Promise.any([osm, here]);
+  } catch (e) {
+    return { elements: [] };
+  } finally { done = true; }
 }
 
 // Marca la tarjeta de servicio tocada (se agranda y se pone verde)
