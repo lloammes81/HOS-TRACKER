@@ -5925,17 +5925,6 @@ body:not(.dark) #scanReview .scan-filter-row { isolation:isolate; }
   min-width: 0;
 }
 #activeRouteFab.arf-visible { display: flex; }
-/* Botón «Ver mapa»: abre el mapa con tu ubicación aunque no haya destino */
-#viewMapFab {
-  position: fixed; bottom: calc(80px + env(safe-area-inset-bottom, 0px)); left: 50%;
-  transform: translateX(-50%); z-index: 99; display: none; align-items: center; gap: 8px;
-  padding: 12px 20px; border-radius: 999px; border: 1.5px solid rgba(59,130,246,.65);
-  background: rgba(10,16,30,.95); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
-  box-shadow: 0 4px 24px rgba(0,0,0,.6); color: #fff; font-size: 15px; font-weight: 800;
-  cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; white-space: nowrap;
-}
-#viewMapFab.vmf-visible { display: flex; }
-#viewMapFab:active { transform: translateX(-50%) scale(.96); }
 #activeRouteFab:active { transform: translateX(-50%) scale(.96); }
 @keyframes arfPulse {
   0%,100% { box-shadow: 0 4px 28px rgba(0,0,0,.7), 0 0 0 0 rgba(16,185,129,.4); border-color: rgba(16,185,129,.6); }
@@ -6763,6 +6752,7 @@ if (typeof AbortSignal !== 'undefined' && !AbortSignal.timeout) {
         <button type="button" class="mh-q" onclick="searchNearbyPOI('weighstation')"><span>⚖️</span>Básculas</button>
         <button type="button" class="mh-q" onclick="searchNearbyPOI('parking')"><span>🅿️</span>Parqueo</button>
         <button type="button" class="mh-q" onclick="openWeatherPanel()"><span>🌦️</span>Clima</button>
+        <button type="button" class="mh-q" id="mhViewMap" onclick="showHosDashboard()"><span>🗺️</span>Mapa</button>
         <button type="button" class="mh-q" id="mhPrefPlace" onclick="goPrefPlace()"><span id="mhPrefPlaceIco">🏠</span><b id="mhPrefPlaceLbl" style="font-weight:inherit">Casa</b></button>
         <!-- Últimos destinos: solo con la pantalla de lado (tableta horizontal) -->
         <div id="mhRecent"><div class="mh-lbl" id="mhRecentLbl">Últimos destinos</div><div id="mhRecentList" data-scroll></div></div>
@@ -6905,9 +6895,6 @@ if (typeof AbortSignal !== 'undefined' && !AbortSignal.timeout) {
 
 
     </div>
-
-    <!-- VER MAPA — abre el mapa con tu ubicación aunque no haya destino -->
-    <button id="viewMapFab" onclick="showHosDashboard()"><span style="font-size:20px;line-height:1">🗺️</span><span>Ver mapa</span></button>
 
     <!-- ACTIVE ROUTE RETURN FAB — solo aparece en esta página cuando hay rastreo activo -->
     <button id="activeRouteFab" onclick="showHosDashboard()">
@@ -23433,9 +23420,6 @@ function syncActiveRouteFab() {
   const dashOpen = document.getElementById('hosDashScreen')?.style.display !== 'none';
   const show = !!fmIsTracking && currentTab === 'plan' && !dashOpen;
   fab.classList.toggle('arf-visible', show);
-  // «Ver mapa»: en la misma posición cuando no hay ruta activa
-  const vmf = document.getElementById('viewMapFab');
-  if (vmf) vmf.classList.toggle('vmf-visible', !show && currentTab === 'plan' && !dashOpen);
   if (show && destination) {
     const sub = document.getElementById('arfSub');
     if (sub) sub.textContent = '→ ' + (destination.name || 'Ver detalles').split(',')[0];
@@ -35997,7 +35981,7 @@ body:not(.dark) .card, body:not(.dark) .tool-inline-card, body:not(.dark) .sett-
 (function(){
   const D = {
     'Manejo':'Drive','TURNO 14H':'SHIFT 14H','CICLO 70H':'CYCLE 70H',
-    'Básculas':'Scales','Parqueo':'Parking','Clima':'Weather','Casa':'Home','Oficina':'Office',
+    'Básculas':'Scales','Parqueo':'Parking','Clima':'Weather','Casa':'Home','Mapa':'Map','Oficina':'Office',
     'Nueva ruta':'New route','Historial':'History','🕐 Historial':'🕐 History',
     '📍 Locación Actual':'📍 Current Location','Calcular ➜':'Go ➜',
     'Ciclo 70 h · 8 días':'70 h cycle · 8 days',
@@ -36273,7 +36257,7 @@ body:not(.dark) .tab-bar .tab-btn, body:not(.dark) .tab-bar .tab-btn span{font-s
 .mh-head{display:flex;justify-content:space-between;align-items:center;font-family:'DM Sans',sans-serif;}
 .mh-blue{font-size:14px;font-weight:800;color:#2563eb;}
 .mh-green{font-size:13px;font-weight:800;color:#10b981;cursor:pointer;}
-#mhQuick{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:16px;}
+#mhQuick{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-top:16px;}
 .mh-q{background:#fff;border:none;border-radius:22px;padding:12px 4px 10px;display:flex;flex-direction:column;align-items:center;gap:4px;
   font:800 12px 'DM Sans',sans-serif;color:#0f172a;box-shadow:0 6px 20px rgba(0,0,0,.25);cursor:pointer;}
 .mh-q span{font-size:26px;line-height:1;}
