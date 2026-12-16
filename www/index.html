@@ -10742,10 +10742,183 @@ const _GmLayer = L.Layer.extend({
     r.addTo(this._map); r.bringToBack();
   }
 });
+// ── Mapa nativo de Google (solo en la app de Android) ───────────────────
+// En la app instalada, el mapa del tablero (#hosMiniMap) usa el mapa nativo
+// de Google (gratis para apps de teléfono). Se dibuja DEBAJO de la página
+// (la página se hace transparente en esa zona) y sigue el centro, zoom y giro
+// del mapa Leaflet, que sigue manejando los toques, la ruta y los íconos.
+// En la web, el iPhone o si algo falla, se usa el mapa estilo Google gratis.
+const _NGM_NIGHT = '[{"elementType":"geometry","stylers":[{"color":"#242f3e"}]},{"elementType":"labels.text.stroke","stylers":[{"color":"#242f3e"}]},{"elementType":"labels.text.fill","stylers":[{"color":"#d4dbe4"}]},{"featureType":"poi","elementType":"geometry","stylers":[{"color":"#283444"}]},{"featureType":"poi.park","elementType":"geometry","stylers":[{"color":"#263c3f"}]},{"featureType":"road","elementType":"geometry","stylers":[{"color":"#38414e"}]},{"featureType":"road","elementType":"geometry.stroke","stylers":[{"color":"#212a37"}]},{"featureType":"road","elementType":"labels.text.fill","stylers":[{"color":"#9ca5b3"}]},{"featureType":"road.highway","elementType":"geometry","stylers":[{"color":"#746855"}]},{"featureType":"road.highway","elementType":"geometry.stroke","stylers":[{"color":"#1f2835"}]},{"featureType":"road.highway","elementType":"labels.text.fill","stylers":[{"color":"#f3d19c"}]},{"featureType":"transit","elementType":"geometry","stylers":[{"color":"#2f3948"}]},{"featureType":"water","elementType":"geometry","stylers":[{"color":"#17263c"}]},{"featureType":"water","elementType":"labels.text.fill","stylers":[{"color":"#515c6d"}]}]';
+function _ngmPlugin() {
+  try {
+    const C = window.Capacitor;
+    if (!C || !C.isNativePlatform || !C.isNativePlatform() || C.getPlatform() !== 'android') return null;
+    if (C.isPluginAvailable && !C.isPluginAvailable('CapacitorGoogleMaps')) return null;
+    return (C.Plugins && C.Plugins.CapacitorGoogleMaps) || null;
+  } catch (e) { return null; }
+}
+let _ngmFocusHooked = false, _ngmSeq = 0;
+const _NativeGmLayer = L.Layer.extend({
+  initialize(mode, styleKey) { this._mode = mode; this._styleKey = styleKey; this._url = 'ngm'; },
+  onAdd(map) {
+    this._map = map;
+    const el = map.getContainer();
+    // Solo el mapa del tablero usa el mapa nativo; los demás, el estilo Google gratis
+    if (el.id !== 'hosMiniMap') { this._useFallback(); return; }
+    const P = this._P = _ngmPlugin();
+    if (!P) { this._useFallback(); return; }
+    if (!_ngmFocusHooked) {
+      _ngmFocusHooked = true;
+      // Los toques los maneja la página (Leaflet), no el mapa nativo
+      try { P.addListener('isMapInFocus', d => { try { P.dispatchMapEvent({ id: d.mapId, focus: false }); } catch (e) {} }); } catch (e) {}
+    }
+    this._id = 'hosgm' + (++_ngmSeq);
+    this._timer = setTimeout(() => this._useFallback(), 15000);
+    this._ready = P.addListener('onMapReady', d => {
+      if (!d || d.mapId !== this._id) return;
+      clearTimeout(this._timer);
+      if (this._fb) return;
+      this._loaded = true;
+      try { P.disableTouch({ id: this._id }); } catch (e) {}
+      this._sync(true); this._place(true);
+      this.fire('load');
+    });
+    const r = el.getBoundingClientRect(), c = map.getCenter();
+    const config = {
+      width: Math.round(r.width), height: Math.round(r.height), x: Math.round(r.x), y: Math.round(r.y),
+      devicePixelRatio: window.devicePixelRatio || 1, androidLiteMode: false,
+      center: { lat: c.lat, lng: c.lng }, zoom: Math.round(map.getZoom()),
+      disableDefaultUI: true, zoomControl: false, mapTypeControl: false, streetViewControl: false,
+      fullscreenControl: false, clickableIcons: false
+    };
+    if (this._mode === 'night') config.styles = _NGM_NIGHT;
+    this._created = Promise.resolve(P.create({ id: this._id, apiKey: '', config, element: {}, forceCreate: true }))
+      .then(() => { try { P.disableTouch({ id: this._id }); } catch (e) {} })
+      .catch(() => this._useFallback());
+    map.on('move zoom viewreset rotate', this._onMove, this);
+    map.on('zoomanim', this._onAnim, this);
+    map.on('resize', this._onResize, this);
+    this._poll = setInterval(() => this._place(false), 400);
+  },
+  onRemove(map) {
+    clearTimeout(this._timer); clearInterval(this._poll);
+    map.off('move zoom viewreset rotate', this._onMove, this);
+    map.off('zoomanim', this._onAnim, this);
+    map.off('resize', this._onResize, this);
+    this._setClear(false);
+    try { this._ready && this._ready.remove && this._ready.remove(); } catch (e) {}
+    const P = this._P, id = this._id;
+    if (P && id) Promise.resolve(this._created).then(() => { try { P.destroy({ id }); } catch (e) {} });
+    try { if (this._inner) map.removeLayer(this._inner); } catch (e) {}
+    this._inner = null; this._map = null; this._loaded = false;
+  },
+  bringToBack() { try { if (this._inner && this._inner.bringToBack) this._inner.bringToBack(); } catch (e) {} return this; },
+  _useFallback() {
+    if (this._fb || !this._map) return;
+    this._fb = true; clearTimeout(this._timer); clearInterval(this._poll);
+    this._setClear(false);
+    const P = this._P, id = this._id;
+    if (P && id) Promise.resolve(this._created).then(() => { try { P.destroy({ id }); } catch (e) {} });
+    this._id = null;
+    const g = this._inner = new _GmLayer(this._mode, this._styleKey);
+    g.once('load', () => this.fire('load'));
+    g.addTo(this._map);
+  },
+  // Cámara del mapa nativo = la del mapa Leaflet
+  _cam() {
+    const m = this._map, c = m.getCenter();
+    let b = (typeof m.getBearing === 'function') ? -m.getBearing() : 0;
+    b = ((b % 360) + 360) % 360;
+    return { coordinate: { lat: c.lat, lng: c.lng }, zoom: m.getZoom(), bearing: b, angle: 0 };
+  },
+  _sync(now) {
+    if (!this._loaded || this._fb || !this._map) return;
+    if (this._raf && !now) return;
+    const go = () => { this._raf = 0; try { this._P.setCamera({ id: this._id, config: Object.assign(this._cam(), { animate: false }) }); } catch (e) {} };
+    if (now) go(); else this._raf = requestAnimationFrame(go);
+  },
+  _onMove() { this._sync(false); },
+  _onAnim(e) {
+    if (!this._loaded || this._fb) return;
+    try {
+      const cam = this._cam();
+      cam.coordinate = { lat: e.center.lat, lng: e.center.lng }; cam.zoom = e.zoom; cam.animate = true;
+      this._P.setCamera({ id: this._id, config: cam });
+    } catch (err) {}
+  },
+  _onResize() { this._place(true); this._sync(true); },
+  // Ubicar el mapa nativo en el lugar del mapa de la página; si el mapa no
+  // se ve (otra pantalla abierta), esconderlo y devolver el fondo normal.
+  _place(force) {
+    if (!this._loaded || this._fb || !this._map) return;
+    const el = this._map.getContainer();
+    const r = el.getBoundingClientRect();
+    const vis = r.width > 0 && r.height > 0 && el.offsetParent !== null && getComputedStyle(el).visibility !== 'hidden';
+    const b = vis ? { x: r.x, y: r.y, width: r.width, height: r.height } : { x: 0, y: 0, width: 0, height: 0 };
+    const key = [b.x, b.y, b.width, b.height].map(v => Math.round(v)).join(',');
+    this._setClear(vis);
+    if (!force && key === this._lastKey) return;
+    this._lastKey = key;
+    try { this._P.onResize({ id: this._id, mapBounds: b }); } catch (e) {}
+  },
+  // Fondo transparente en el mapa y sus contenedores, y esconder lo que
+  // quedaba tapado detrás de la pantalla del mapa (la pantalla de inicio),
+  // para que se vea el mapa nativo que está debajo de la página. Un solo
+  // estado para todos: al cambiar de estilo, el mapa nuevo hereda lo hecho.
+  _setClear(on) {
+    const S = window._ngmClearState || (window._ngmClearState = { owner: null, saved: null });
+    const restore = () => {
+      (S.saved || []).forEach(([n, prop, v, pr]) => { try { if (v) n.style.setProperty(prop, v, pr); else n.style.removeProperty(prop); } catch (e) {} });
+      S.saved = null; S.owner = null; S.leaf = null; S.top = null;
+    };
+    if (on) {
+      const leaf = this._map && this._map.getContainer();
+      let tn = leaf; while (tn && tn.parentElement && tn.parentElement !== document.body) tn = tn.parentElement;
+      // Mismo lugar que antes: solo tomar el control. Si el mapa se movió
+      // a otra pantalla, devolver lo anterior y volver a aclarar.
+      if (S.saved && S.leaf === leaf && S.top === tn) {
+        S.owner = this;
+        // Si la página volvió a poner su fondo (p. ej. al reescribir el estilo
+        // de la pantalla), guardarlo como el nuevo original y aclararlo otra vez.
+        S.saved.forEach(e => {
+          const [n, prop] = e, want = prop === 'background' ? 'transparent' : 'hidden';
+          if (n.style.getPropertyPriority(prop) === 'important' && n.style.getPropertyValue(prop) === want) return;
+          e[2] = n.style.getPropertyValue(prop); e[3] = n.style.getPropertyPriority(prop);
+          n.style.setProperty(prop, want, 'important');
+        });
+        return;
+      }
+      if (S.saved) restore();
+      const saved = [], set = (n, prop, val) => {
+        saved.push([n, prop, n.style.getPropertyValue(prop), n.style.getPropertyPriority(prop)]);
+        n.style.setProperty(prop, val, 'important');
+      };
+      let n = this._map && this._map.getContainer(), top = null;
+      while (n && n.nodeType === 1) {
+        set(n, 'background', 'transparent');
+        if (n.parentElement === document.body) top = n;
+        n = n.parentElement;
+      }
+      if (top) {
+        const zTop = parseInt(getComputedStyle(top).zIndex, 10) || 0;
+        Array.from(document.body.children).forEach(c => {
+          if (c === top || /^(SCRIPT|STYLE|LINK)$/.test(c.tagName)) return;
+          const z = parseInt(getComputedStyle(c).zIndex, 10);
+          if (isNaN(z) || z < zTop) set(c, 'visibility', 'hidden');
+        });
+      }
+      S.saved = saved; S.owner = this; S.leaf = leaf; S.top = tn;
+    } else {
+      if (S.owner !== this || !S.saved) return;
+      restore();
+    }
+  }
+});
 function _mkTile(styleKey, noGL) {
   const s = MAP_STYLES[styleKey] || MAP_STYLES.dark;
   const hk = (typeof _hereKey === 'function') ? _hereKey() : '';
   const osmSt = _OSM_TILE[styleKey];
+  if (osmSt && !noGL && _ngmPlugin()) return new _NativeGmLayer(osmSt, styleKey);
   if (osmSt && !noGL && _gmCanGL()) return new _GmLayer(osmSt, styleKey);
   if (osmSt) {
     // Mapa de TomTom (día / noche). Si TomTom falla: de día calles de Esri,
