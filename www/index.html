@@ -10660,6 +10660,8 @@ const _TRAFFIC_OPTS = { maxZoom: 22, opacity: 0.82, pane: 'overlayPane' };
 function _addTrafficToMap(mapInst, layerRef) {
   if (!mapInst) return null;
   if (layerRef) { try { mapInst.removeLayer(layerRef); } catch {} }
+  // Capa de tráfico apagada a pedido del dueño (no la necesita y gasta en HERE)
+  return null;
   const hk = (typeof _hereKey === 'function') ? _hereKey() : '';
   if (!hk) return null;
   return L.tileLayer(`https://traffic.maps.hereapi.com/v3/flow/mc/{z}/{x}/{y}/png?apiKey=${encodeURIComponent(hk)}`, _TRAFFIC_OPTS).addTo(mapInst);
@@ -35490,8 +35492,9 @@ setInterval(function() {
       let hb = $('lfHereBadge');
       if (!hb) { hb = document.createElement('div'); hb.id = 'lfHereBadge'; hb.innerHTML = '<b>HERE</b><small>Mapa y ruta de camión</small>'; sheet.parentNode.appendChild(hb); }
       const _hk = !!(typeof _hereKey === 'function' && _hereKey()), _hr = hasRoute && localStorage.getItem('hos_route_src') === 'here';
-      hb.style.display = (_hk || _hr) ? 'flex' : 'none';
-      const _sm = hb.querySelector('small'); if (_sm) _sm.textContent = _hr ? 'Mapa y ruta de camión' : 'Mapa';
+      // Solo cuando la ruta la calculó HERE (de respaldo); el mapa ahora es de OpenStreetMap
+      hb.style.display = _hr ? 'flex' : 'none';
+      const _sm = hb.querySelector('small'); if (_sm) _sm.textContent = 'Ruta de camión';
     } catch(e){}
     const btns = $('lfBtns'); if (btns) btns.style.display = hasRoute ? 'flex' : 'none';
     ['.lf-bar','.lf-meta'].forEach(sel => { const e = sheet.querySelector(sel); if (e) e.style.display = hasRoute ? '' : 'none'; });
