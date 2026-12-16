@@ -20393,6 +20393,9 @@ async function _updateHosCityBar(lat, lon, force) {
   _hosCityBarLast = now; _hosCityBarPos = [lat, lon];
   const txt = document.getElementById('hosCityText');
   if (!txt) return;
+  // OpenStreetMap primero (gratis); HERE solo como respaldo si OSM no responde
+  const o = await _osmCityState(lat, lon);
+  if (o && (o.city || o.state)) { txt.textContent = [o.city, o.state].filter(Boolean).join(', '); return; }
   try {
     const ctrl = new AbortController();
     setTimeout(() => ctrl.abort(), 7000);
@@ -20402,9 +20405,7 @@ async function _updateHosCityBar(lat, lon, force) {
     const state = d.addresses?.[0]?.address?.countrySubdivision || '';
     if (city || state) { txt.textContent = [city, state].filter(Boolean).join(', '); return; }
   } catch(e) {}
-  const o = await _osmCityState(lat, lon);
-  if (o && (o.city || o.state)) txt.textContent = [o.city, o.state].filter(Boolean).join(', ');
-  else _hosCityBarLast = 0; // allow immediate retry on failure
+  _hosCityBarLast = 0; // allow immediate retry on failure
 }
 
 function updateDashRouteProgress(pct, remaining) {
@@ -34091,23 +34092,26 @@ setInterval(function() {
     if (now - geoTs < 30000 || moved < 0.5) return;   // máx. cada 30 s y solo si avanzó ½ milla
     geoTs = now; geoLat = lat; geoLon = lon;
     try {
-      // HERE con límite de 8 s; si falla (sin señal, demasiadas consultas),
-      // se usa el respaldo de OpenStreetMap en vez de dejar la raya "—"
-      let d = {};
-      try {
-        const ctrl = new AbortController(), tid = setTimeout(() => ctrl.abort(), 8000);
-        const r = await fetch(`here://reverseGeocode/${lat.toFixed(5)},${lon.toFixed(5)}.json?roadUse=true`, { signal: ctrl.signal });
-        clearTimeout(tid);
-        d = await r.json();
-      } catch (e) { d = {}; }
-      const a = (d.addresses && d.addresses[0] && d.addresses[0].address) || {};
-      let road = a.streetName || a.street || a.routeNumbers && a.routeNumbers[0] || '';
-      let city = a.municipality || a.municipalitySubdivision || a.countrySecondarySubdivision || '';
-      let st = a.countrySubdivisionCode || a.countrySubdivision || '';
-      // Respaldo gratis (OpenStreetMap) si HERE no responde con datos
-      if (!road && !city && typeof _osmCityState === 'function') {
+      // OpenStreetMap primero (gratis); HERE (límite de 8 s) solo como
+      // respaldo si OSM no responde con datos
+      const a = {};
+      let road = '', city = '', st = '';
+      if (typeof _osmCityState === 'function') {
         const o = await _osmCityState(lat, lon);
         if (o) { road = o.road; city = o.city; st = o.sa || o.state; a.routeNumbers = o.roads; a.countrySubdivisionCode = o.sa; }
+      }
+      if (!road && !city) {
+        let d = {};
+        try {
+          const ctrl = new AbortController(), tid = setTimeout(() => ctrl.abort(), 8000);
+          const r = await fetch(`here://reverseGeocode/${lat.toFixed(5)},${lon.toFixed(5)}.json?roadUse=true`, { signal: ctrl.signal });
+          clearTimeout(tid);
+          d = await r.json();
+        } catch (e) { d = {}; }
+        Object.assign(a, (d.addresses && d.addresses[0] && d.addresses[0].address) || {});
+        road = a.streetName || a.street || a.routeNumbers && a.routeNumbers[0] || '';
+        city = a.municipality || a.municipalitySubdivision || a.countrySecondarySubdivision || '';
+        st = a.countrySubdivisionCode || a.countrySubdivision || '';
       }
       // Ninguno respondió: dejar lo último que se mostró y reintentar
       if (!road && !city) { geoTs = 0; geoLat = null; return; }
