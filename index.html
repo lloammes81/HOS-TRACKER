@@ -10587,6 +10587,7 @@ let currentTab = 'plan';
 // Mapas: HERE (con la clave de Ajustes). Sin clave, o si los cuadros de HERE
 // fallan, se usan mapas libres de Esri solo como respaldo.
 const _TT_OPTS = { keepBuffer: 8, updateWhenZooming: false, updateWhenIdle: false };
+const TOMTOM_API_KEY = 'N5xmJcA6AMxr5FELvpHRiE4HOj9LqqVy';
 const _ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services';
 const _ESRI_DARK = `${_ESRI}/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}`;
 const _ESRI_STREET = `${_ESRI}/World_Street_Map/MapServer/tile/{z}/{y}/{x}`;
@@ -10615,14 +10616,22 @@ function _mkTile(styleKey) {
   const hk = (typeof _hereKey === 'function') ? _hereKey() : '';
   const osmSt = _OSM_TILE[styleKey];
   if (osmSt) {
-    // De día: mapa de calles de Esri (gratis, con escudos de autopistas).
-    // De noche: OpenStreetMap oscurecido.
-    const lyr = L.tileLayer(osmSt === 'night' ? 'https://tile.openstreetmap.org/{z}/{x}/{y}.png' : _ESRI_STREET,
-      { ...(s.opts || {}), maxZoom: 20, maxNativeZoom: 19, attribution: osmSt === 'night' ? '© OpenStreetMap' : '© Esri',
-        className: osmSt === 'night' ? 'osm-night-tiles' : '' });
+    // Mapa de TomTom (día / noche). Si TomTom falla: de día calles de Esri,
+    // de noche OpenStreetMap oscurecido; y si esos fallan, HERE.
+    const lyr = L.tileLayer(`https://api.tomtom.com/map/1/tile/basic/${osmSt === 'night' ? 'night' : 'main'}/{z}/{x}/{y}.png?key=${TOMTOM_API_KEY}&tileSize=256`,
+      { ...(s.opts || {}), maxZoom: 20, maxNativeZoom: 20, attribution: '© TomTom' });
     let errs = 0;
     lyr.on('tileerror', () => {
-      if (++errs !== 4) return;
+      ++errs;
+      if (errs === 4) {
+        try {
+          lyr.options.maxNativeZoom = 19;
+          if (osmSt === 'night') { try { lyr.getContainer().classList.add('osm-night-tiles'); } catch (e) {} }
+          lyr.setUrl(osmSt === 'night' ? 'https://tile.openstreetmap.org/{z}/{x}/{y}.png' : _ESRI_STREET);
+        } catch (e) {}
+        return;
+      }
+      if (errs !== 8) return;
       try {
         if (hk) {
           const st = _HERE_TILE_STYLE[styleKey] || 'logistics.night';
