@@ -12968,7 +12968,7 @@ function destPointMiles(lat, lon, headingDeg, miles) {
 
 async function checkStateBorderAhead(lat, lon, heading) {
   const now = Date.now();
-  if (now - lastBorderWarnCheck < 30000) return;
+  if (now - lastBorderWarnCheck < 120000) return;
   if (!currentStateCode) return;
   try {
     lastBorderWarnCheck = now; // stamp only on attempt (reset on error)
@@ -13191,9 +13191,16 @@ async function fetchRoadSpeedLimit(lat, lon) {
     `[highway~"^(motorway|motorway_link|trunk|trunk_link|primary|primary_link|` +
     `secondary|secondary_link|tertiary|tertiary_link|unclassified|residential)$"];` +
     `out tags geom 12;`;
+  // Ahorro de consultas HERE: máx. cada 30 s y solo si avanzó ½ milla;
+  // mientras tanto se reusa la última respuesta de HERE.
+  const _slc = window._hosSlHere;
+  const _slDue = !_slc || (now - _slc.ts >= 30000 && haversine(lat, lon, _slc.lat, _slc.lon) >= 0.5);
   const [ttRes, osmRes] = await Promise.allSettled([
-    _fetchT(`here://reverseGeocode/${lat.toFixed(5)},${lon.toFixed(5)}.json?returnSpeedLimit=true&roadUse=true`, {}, 6000)
-      .then(r => r.ok ? r.json() : null),
+    _slDue
+      ? _fetchT(`here://reverseGeocode/${lat.toFixed(5)},${lon.toFixed(5)}.json?returnSpeedLimit=true&roadUse=true`, {}, 6000)
+          .then(r => r.ok ? r.json() : null)
+          .then(j => { if (j) window._hosSlHere = { ts: now, lat, lon, data: j }; return j; })
+      : Promise.resolve(_slc.data),
     _fetchT('https://overpass-api.de/api/interpreter', {
       method: 'POST',
       body: 'data=' + encodeURIComponent(query)
@@ -20378,11 +20385,12 @@ async function _osmCityState(lat, lon) {
   } catch (e) { return null; }
 }
 
-let _hosCityBarLast = 0;
+let _hosCityBarLast = 0, _hosCityBarPos = null;
 async function _updateHosCityBar(lat, lon, force) {
   const now = Date.now();
-  if (!force && now - _hosCityBarLast < 15000) return; // throttle: 15s
-  _hosCityBarLast = now;
+  const _cbMoved = _hosCityBarPos ? haversine(lat, lon, _hosCityBarPos[0], _hosCityBarPos[1]) : Infinity;
+  if (!force && now - _hosCityBarLast < 120000 && _cbMoved < 1) return; // cada 2 min o al avanzar 1 milla
+  _hosCityBarLast = now; _hosCityBarPos = [lat, lon];
   const txt = document.getElementById('hosCityText');
   if (!txt) return;
   try {
@@ -34080,7 +34088,7 @@ setInterval(function() {
   async function geocode(lat, lon) {
     const now = Date.now();
     const moved = geoLat == null ? Infinity : haversine(lat, lon, geoLat, geoLon);
-    if (now - geoTs < 15000 && moved < 0.1) return;   // máx. cada 15 s o si se movió >0.1 mi
+    if (now - geoTs < 30000 || moved < 0.5) return;   // máx. cada 30 s y solo si avanzó ½ milla
     geoTs = now; geoLat = lat; geoLon = lon;
     try {
       // HERE con límite de 8 s; si falla (sin señal, demasiadas consultas),
@@ -34102,11 +34110,11 @@ setInterval(function() {
         if (o) { road = o.road; city = o.city; st = o.sa || o.state; a.routeNumbers = o.roads; a.countrySubdivisionCode = o.sa; }
       }
       // Ninguno respondió: dejar lo último que se mostró y reintentar
-      if (!road && !city) { geoTs = 0; return; }
+      if (!road && !city) { geoTs = 0; geoLat = null; return; }
       $('isRoad').textContent = road || (isEs() ? 'Vía sin nombre' : 'Unnamed road');
       $('isCity').textContent = [city, st].filter(Boolean).join(', ');
       $('isShield').innerHTML = roadIcon(road, a.routeNumbers || [], a.countrySubdivisionCode);
-    } catch (e) { geoTs = 0; }
+    } catch (e) { geoTs = 0; geoLat = null; }
   }
 
   // ── Brújula real: sensor magnético del teléfono (se mueve aunque el camión
