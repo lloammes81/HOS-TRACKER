@@ -20147,6 +20147,22 @@ let _hosWarn30mFired = false;
 let _hosWarnExpiredFired = false;
 
 // Centra el mini-mapa con el icono del camión en la zona inferior (≈25% desde abajo)
+// Ajustar el mapa del tablero a la ruta. Si el mapa todavía no tiene tamaño
+// (la pantalla se está abriendo o girando), esperar: con tamaño cero el
+// ajuste dejaba el mapa mostrando el mundo entero.
+function _hosFitRoute(tries) {
+  const m = hosMinimapInst;
+  if (!m || !hosMinimapRoute) return;
+  tries = tries || 0;
+  let sz = m.getSize();
+  if (sz.x < 100 || sz.y < 100) { m.invalidateSize(); sz = m.getSize(); }
+  if (sz.x < 100 || sz.y < 100) {
+    if (tries < 20) setTimeout(() => _hosFitRoute(tries + 1), 300);
+    return;
+  }
+  m.fitBounds(hosMinimapRoute.getBounds(), { padding: [30, 30], animate: false });
+}
+
 function _hosMinimapFollow(lat, lon) {
   if (!hosMinimapInst) return;
   // When maximized: preserve the user's zoom — only pan to keep truck centered
@@ -20161,6 +20177,8 @@ function _hosMinimapFollow(lat, lon) {
       ['touchstart', 'touchmove', 'pointerdown', 'wheel'].forEach(ev => c.addEventListener(ev, mark, { passive: true }));
     }
     if (m._animatingZoom || (m._hosUserTs && Date.now() - m._hosUserTs < 8000)) return;
+    // Si el mapa quedó mostrando el mundo entero, volver a acercarlo al camión
+    if (m.getZoom() < 4) { m.setView([lat, lon], m._hosSpdOut ? 10 : 14, { animate: false }); return; }
     // A más de 30 mph el mapa se aleja (zoom 10);
     // por debajo de 30 mph vuelve al zoom que tenía. Se cambia solo si la
     // velocidad se mantiene 3 s del mismo lado, para no saltar con el GPS.
@@ -20559,7 +20577,7 @@ function initHosMinimap() {
     if (hosMinimapRoute) { hosMinimapInst.removeLayer(hosMinimapRoute); hosMinimapRoute = null; }
     hosMinimapGlow  = L.polyline(coords, { color: '#020617', weight: 13, opacity: 0.38 }).addTo(hosMinimapInst);
     hosMinimapRoute = L.polyline(coords, { color: '#1e40af', weight: 6,  opacity: 1 }).addTo(hosMinimapInst);
-    hosMinimapInst.fitBounds(hosMinimapRoute.getBounds(), { padding: [30, 30], animate: false });
+    _hosFitRoute();
   }
 
   // Dibujar ruta existente
@@ -20617,7 +20635,7 @@ function initHosMinimap() {
     if (hosMinimapInst) {
       hosMinimapInst.invalidateSize();
       // Re-ajustar vista a la ruta completa después del render final
-      if (hosMinimapRoute) hosMinimapInst.fitBounds(hosMinimapRoute.getBounds(), { padding: [30, 30], animate: false });
+      if (hosMinimapRoute) _hosFitRoute();
     }
   }, 600);
 
