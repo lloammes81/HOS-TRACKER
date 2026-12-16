@@ -14328,6 +14328,16 @@ function syncMinimapOverlays() {
       '</div>' });
   }
   async function fetchChunk(c) {
+    // OpenStreetMap primero (gratis): lugares a 1.5 km de este tramo de ruta
+    try {
+      const pts = c.map(p => (+p[0]).toFixed(4) + ',' + (+p[1]).toFixed(4)).join(',');
+      const items = await _osmTruckItems('(around:1500,' + pts + ')', 25000);
+      return items.filter(it => !/^700-7900-0130/.test(it.categories[0].id)).map(it => ({ lat: it.position.lat, lon: it.position.lng, kind: kindOf(it),
+        name: ((it.chains && it.chains[0] && it.chains[0].name) || '') + ' ' + (it.title || ''),
+        title: it.title || 'Truck Stop', addr: (it.address && it.address.label) || '',
+        hours: ((it.openingHours && it.openingHours[0] && it.openingHours[0].text) || []).join(', ') }));
+    } catch (e) {}
+    // Respaldo: HERE
     const hk = (typeof _hereKey === 'function') ? _hereKey() : '';
     if (hk) {
       const url = 'https://browse.search.hereapi.com/v1/browse?at=' + c[0][0].toFixed(5) + ',' + c[0][1].toFixed(5) +
@@ -14343,7 +14353,11 @@ function syncMinimapOverlays() {
   }
   async function load(map, g, s) {
     const id = ++reqId;
-    const res = await Promise.allSettled(chunks(g).map(fetchChunk));
+    // De 2 en 2 para no saturar los servidores gratis de OpenStreetMap
+    const cs = chunks(g), res = new Array(cs.length);
+    let next = 0;
+    const worker = async () => { while (next < cs.length) { const i = next++; try { res[i] = { status: 'fulfilled', value: await fetchChunk(cs[i]) }; } catch (e) { res[i] = { status: 'rejected' }; } } };
+    await Promise.all([worker(), worker()]);
     if (id !== reqId || s !== sig()) return;
     const seen = [], markers = [], pois = [];
     res.forEach(r => { if (r.status !== 'fulfilled') return; r.value.forEach(p => {
@@ -14383,6 +14397,59 @@ function syncMinimapOverlays() {
     else if (!want && map.hasLayer(layer)) map.removeLayer(layer);
   }, 4000);
 })();
+
+// ── Lugares para camión desde OpenStreetMap (gratis) ─────────────────────
+// Devuelve los lugares con la misma forma que la búsqueda de HERE (title,
+// position, chains, categories, address, openingHours) para que el resto del
+// código no cambie. `area` es el filtro de Overpass: '(around:R,lat,lon)',
+// '(around:W,lat1,lon1,lat2,lon2,…)' o '(s,w,n,e)'. Lanza error si OSM no
+// responde, para que quien llama use HERE de respaldo.
+async function _osmTruckItems(area, timeoutMs) {
+  const q = '[out:json][timeout:25];(' +
+    'nwr["amenity"="truck_stop"]' + area + ';' +
+    'nwr["amenity"="fuel"]["hgv"~"yes|designated"]' + area + ';' +
+    'nwr["amenity"="fuel"]["fuel:HGV_diesel"="yes"]' + area + ';' +
+    'nwr["amenity"="fuel"]["brand"~"Pilot|Flying J|Love\'s|TravelCenters|TA Express|Petro Stopping|Sapp Bros|Ambest|Roady\'s|Kwik Trip",i]' + area + ';' +
+    'nwr["amenity"="parking"]["hgv"~"yes|designated"]' + area + ';' +
+    'nwr["highway"~"^(rest_area|services)$"]' + area + ';' +
+    'nwr["amenity"="weigh_station"]' + area + ';' +
+    'nwr["highway"="weigh_station"]' + area + ';' +
+    'nwr["shop"="truck_repair"]' + area + ';' +
+    ');out center;';
+  const mirrors = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+  let data = null, lastErr = null;
+  for (const url of mirrors) {
+    const ctrl = new AbortController(), tid = setTimeout(() => ctrl.abort(), timeoutMs || 20000);
+    try {
+      const r = await fetch(url, { method: 'POST', body: 'data=' + encodeURIComponent(q), signal: ctrl.signal });
+      if (!r.ok) throw new Error('OSM ' + r.status);
+      data = await r.json();
+      if (!data || !Array.isArray(data.elements)) throw new Error('OSM vacío');
+      break;
+    } catch (e) { lastErr = e; data = null; } finally { clearTimeout(tid); }
+  }
+  if (!data) throw lastErr || new Error('OSM sin respuesta');
+  return data.elements.map(el => {
+    const t = el.tags || {};
+    const lat = el.lat != null ? el.lat : el.center && el.center.lat;
+    const lng = el.lon != null ? el.lon : el.center && el.center.lon;
+    if (lat == null || lng == null) return null;
+    let cat;
+    if (t.amenity === 'weigh_station' || t.highway === 'weigh_station') cat = '400-4200-0048';
+    else if (t.highway === 'rest_area' || t.highway === 'services') cat = '400-4300-0199';
+    else if (t.amenity === 'parking') cat = '700-7900-0131';
+    else if (t.shop === 'truck_repair') cat = '700-7900-0130';
+    else cat = '700-7900-0132';
+    const brand = t.brand || t.operator || '';
+    const title = t.name || brand || (cat === '400-4200-0048' ? 'Weigh Station' : cat === '400-4300-0199' ? 'Rest Area' :
+      cat === '700-7900-0131' ? 'Truck Parking' : cat === '700-7900-0130' ? 'Truck Repair' : 'Truck Stop');
+    const street = [t['addr:housenumber'], t['addr:street']].filter(Boolean).join(' ');
+    const label = [street, t['addr:city'], t['addr:state']].filter(Boolean).join(', ');
+    return { id: 'osm' + el.type + el.id, title, position: { lat, lng },
+      chains: brand ? [{ name: brand }] : [], categories: [{ id: cat }],
+      address: { label }, openingHours: t.opening_hours ? [{ text: [t.opening_hours] }] : [] };
+  }).filter(Boolean);
+}
 
 // ── Al hacer zoom: todo lo de camiones alrededor (mapa grande, HERE) ─────
 // Truck stops, estacionamiento de camiones, áreas de descanso, básculas y
@@ -14435,8 +14502,15 @@ function syncMinimapOverlays() {
       '&in=bbox:' + [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()].map(v => v.toFixed(5)).join(',') +
       '&limit=100&lang=en&categories=' + CATS + '&apiKey=' + encodeURIComponent(hk);
     try {
-      const r = await fetch(url); if (!r.ok || id !== reqId) return;
-      const j = await r.json();
+      // OpenStreetMap primero (gratis); HERE solo si OSM no responde
+      let j;
+      try {
+        j = { items: await _osmTruckItems('(' + [b.getSouth(), b.getWest(), b.getNorth(), b.getEast()].map(v => v.toFixed(5)).join(',') + ')') };
+      } catch (e) {
+        const r = await fetch(url); if (!r.ok) return;
+        j = await r.json();
+      }
+      if (id !== reqId) return;
       lastC = [c0.lat, c0.lng]; lastZ = z0; lastMap = map;
       if (!layer || layerMap !== map) { if (layer) try { layer.remove(); } catch (e) {} layer = L.layerGroup(); layerMap = map; seen.clear(); }
       (j.items || []).forEach(it => {
@@ -14535,10 +14609,16 @@ function syncMinimapOverlays() {
     const hk = hereKey(); if (!hk) return;
     nearScalesAt = Date.now(); nearScalesPos = p;
     try {
-      const r = await fetch('https://browse.search.hereapi.com/v1/browse?at=' + p[0].toFixed(5) + ',' + p[1].toFixed(5) +
-        '&in=circle:' + p[0].toFixed(5) + ',' + p[1].toFixed(5) + ';r=16000&limit=50&lang=en&categories=400-4200-0048&apiKey=' + encodeURIComponent(hk));
-      if (!r.ok) return;
-      const j = await r.json();
+      // OpenStreetMap primero (gratis); HERE solo si OSM no responde
+      let j;
+      try {
+        j = { items: (await _osmTruckItems('(around:16000,' + p[0].toFixed(5) + ',' + p[1].toFixed(5) + ')')).filter(it => it.categories[0].id === '400-4200-0048') };
+      } catch (e) {
+        const r = await fetch('https://browse.search.hereapi.com/v1/browse?at=' + p[0].toFixed(5) + ',' + p[1].toFixed(5) +
+          '&in=circle:' + p[0].toFixed(5) + ',' + p[1].toFixed(5) + ';r=16000&limit=50&lang=en&categories=400-4200-0048&apiKey=' + encodeURIComponent(hk));
+        if (!r.ok) return;
+        j = await r.json();
+      }
       nearScales = (j.items || []).filter(it => it.position).map(it => ({ lat: it.position.lat, lon: it.position.lng,
         title: it.title || 'Báscula', hours: ((it.openingHours && it.openingHours[0] && it.openingHours[0].text) || []).join(', ') }));
     } catch (e) {}
@@ -14691,6 +14771,12 @@ function syncMinimapOverlays() {
     return null;
   }
   async function nearbyPlaces(p) {
+    // OpenStreetMap primero (gratis); HERE solo si OSM no responde
+    try {
+      const items = await _osmTruckItems('(around:80000,' + p[0].toFixed(5) + ',' + p[1].toFixed(5) + ')', 25000);
+      return items.map(it => ({ lat: it.position.lat, lon: it.position.lng, kind: kindOfItem(it),
+        title: it.title || '', addr: (it.address && it.address.label) || '' })).filter(x => x.kind);
+    } catch (e) {}
     const hk = hereKey(); if (!hk) return [];
     const r = await fetch('https://browse.search.hereapi.com/v1/browse?at=' + p[0].toFixed(5) + ',' + p[1].toFixed(5) +
       '&in=circle:' + p[0].toFixed(5) + ',' + p[1].toFixed(5) + ';r=80000&limit=100&lang=en' +
@@ -21735,11 +21821,16 @@ async function _poiFetchHere(type, lat, lon) {
   } finally { clearTimeout(tm); }
 }
 async function _poiFetch(type, lat, lon) {
+  // OpenStreetMap primero (gratis); HERE solo si OSM falla o no trae nada
+  try {
+    const d = await overpassFetch(_buildPoiQuery(type, lat, lon), 40000);
+    if (d && d.elements && d.elements.length) return d;
+  } catch (e) {}
   try {
     const els = await _poiFetchHere(type, lat, lon);
     if (els.length) return { elements: els };
   } catch (e) {}
-  return overpassFetch(_buildPoiQuery(type, lat, lon), 40000);
+  return { elements: [] };
 }
 
 // Marca la tarjeta de servicio tocada (se agranda y se pone verde)
