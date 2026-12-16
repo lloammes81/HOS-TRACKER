@@ -15485,8 +15485,96 @@ async function _fetchHereRoute(orig, dest) {
     return { coords, miles, steps, source: 'HERE-truck' };
   } catch (e) { clearTimeout(t); throw e; }
 }
+// ── Ruta de camión gratis: Valhalla (OpenStreetMap, servidor público FOSSGIS).
+// Perfil de camión con altura, ancho, largo, peso y ejes. Sin tráfico.
+function _decodePolyline6(str) {
+  const out = []; let i = 0, la = 0, lo = 0;
+  while (i < str.length) {
+    for (const k of [0, 1]) {
+      let res = 0, sh = 0, b;
+      do { b = str.charCodeAt(i++) - 63; res |= (b & 0x1f) << sh; sh += 5; } while (b >= 0x20);
+      const d = (res & 1) ? ~(res >> 1) : (res >> 1);
+      if (k === 0) la += d; else lo += d;
+    }
+    out.push([la / 1e6, lo / 1e6]);
+  }
+  return out;
+}
+function _valhallaManeuverToStep(m, coords, distBefore) {
+  const T = m.type | 0;
+  let type = 'continue', mod = '';
+  if (T >= 1 && T <= 3) { type = 'depart'; mod = T === 2 ? 'right' : T === 3 ? 'left' : ''; }
+  else if (T >= 4 && T <= 6) { type = 'arrive'; mod = T === 5 ? 'right' : T === 6 ? 'left' : ''; }
+  else if (T === 9) { type = 'turn'; mod = 'slight right'; }
+  else if (T === 10) { type = 'turn'; mod = 'right'; }
+  else if (T === 11) { type = 'turn'; mod = 'sharp right'; }
+  else if (T === 12 || T === 13) { type = 'turn'; mod = 'uturn'; }
+  else if (T === 14) { type = 'turn'; mod = 'sharp left'; }
+  else if (T === 15) { type = 'turn'; mod = 'left'; }
+  else if (T === 16) { type = 'turn'; mod = 'slight left'; }
+  else if (T >= 17 && T <= 19) { type = 'on ramp'; mod = T === 18 ? 'right' : T === 19 ? 'left' : 'straight'; }
+  else if (T === 20 || T === 21) { type = 'off ramp'; mod = T === 20 ? 'right' : 'left'; }
+  else if (T === 23 || T === 24) { type = 'fork'; mod = T === 23 ? 'right' : 'left'; }
+  else if (T === 26 || T === 27) type = 'roundabout';
+  else if (T === 37 || T === 38) { type = 'continue'; mod = T === 37 ? 'right' : 'left'; }
+  const names = m.street_names || m.begin_street_names || [];
+  const isRef = n => /^(I|US|SR|CR|[A-Z]{2})[\s-]?\d/.test(n);
+  const sg = m.sign || {};
+  const txts = a => (a || []).map(x => x.text).filter(Boolean);
+  const ref = names.find(isRef) || txts(sg.exit_branch_elements)[0] || '';
+  const name = names.find(n => !isRef(n)) || names[0] || txts(sg.exit_toward_elements)[0] || '';
+  const p = coords[Math.min(Math.max(m.begin_shape_index | 0, 0), coords.length - 1)] || [0, 0];
+  return {
+    maneuver: { type, modifier: mod, location: [p[1], p[0]] },
+    name, ref, distance: Math.round(distBefore), duration: m.time || 0,
+    instruction: m.instruction || '', exits: txts(sg.exit_number_elements)[0] || ''
+  };
+}
+async function _fetchValhallaRoute(orig, dest) {
+  const sp = _hosTruckSpec();
+  const body = {
+    locations: [{ lat: +orig.lat, lon: +orig.lon }, { lat: +dest.lat, lon: +dest.lon }],
+    costing: 'truck',
+    costing_options: { truck: {
+      height: +sp.h || 4.11, width: +sp.w || 2.6, length: +sp.len || 21.9,
+      weight: Math.round((+sp.kg || 36287) / 100) / 10, axle_count: sp.axles || 5
+    } },
+    units: 'miles', language: 'en-US'
+  };
+  const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 20000);
+  try {
+    const r = await fetch('https://valhalla1.openstreetmap.de/route?json=' + encodeURIComponent(JSON.stringify(body)), { signal: ctrl.signal });
+    if (!r.ok) throw new Error('valhalla-http-' + r.status);
+    const j = await r.json();
+    const legs = (j.trip && j.trip.legs) || [];
+    if (!legs.length) throw new Error('valhalla-no-route');
+    let coords = [], steps = [], base = 0;
+    for (const leg of legs) {
+      const c = _decodePolyline6(leg.shape || '');
+      let acc = base;
+      for (const m of (leg.maneuvers || [])) {
+        steps.push(_valhallaManeuverToStep(m, c, acc));
+        acc += (m.length || 0) * 1609.344;
+      }
+      base = acc;
+      coords = coords.concat(c);
+    }
+    if (coords.length < 2) throw new Error('valhalla-no-route');
+    window._routeTrafficSections = [];
+    window._routeTrafficCoordLen = coords.length;
+    const miles = Math.round((j.trip.summary && j.trip.summary.length) || base / 1609.344);
+    console.log(`✅ Route: Valhalla truck | ${miles} mi | ${coords.length} pts`);
+    return { coords, miles, steps, source: 'OSM-truck' };
+  } finally { clearTimeout(t); }
+}
 async function _fetchTruckRoute(orig, dest) {
-  // Ruta de camión: solo HERE (TomTom ya no se usa)
+  // Ruta de camión: OpenStreetMap (Valhalla) primero, gratis y sin tráfico.
+  // HERE solo de respaldo si Valhalla no responde.
+  try {
+    const r = await _fetchValhallaRoute(orig, dest);
+    try { localStorage.setItem('hos_route_src', 'osm'); } catch (x) {}
+    return r;
+  } catch (e) { console.warn('⚠️ Valhalla falló, usando HERE:', e && e.message); }
   const r = await _fetchHereRoute(orig, dest);
   try { localStorage.setItem('hos_route_src', 'here'); } catch (x) {}
   return r;
