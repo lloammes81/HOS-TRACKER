@@ -10745,6 +10745,32 @@ async function _hereSearchFetch(url, opts) {
   }
   if (kind === 'geocode') {
     const lim = Math.min(20, +u.searchParams.get('limit') || 5);
+    // OpenStreetMap primero (buscador Photon, gratis); HERE solo si Photon
+    // falla o no encuentra nada en EE.UU.
+    try {
+      const ctrl = new AbortController(), tid = setTimeout(() => ctrl.abort(), 6000);
+      if (signal) signal.addEventListener('abort', () => ctrl.abort());
+      let pj;
+      try {
+        const pr = await _hereNativeFetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(arg)}&limit=${Math.min(20, lim * 2)}&lang=en&bbox=-170,15,-60,72`, { signal: ctrl.signal });
+        if (!pr.ok) throw new Error('Photon ' + pr.status);
+        pj = await pr.json();
+      } finally { clearTimeout(tid); }
+      const out = (pj.features || []).filter(f => f.properties && f.properties.countrycode === 'US' && f.geometry).slice(0, lim).map(f => {
+        const p = f.properties, [lng, lat] = f.geometry.coordinates;
+        const sc = (typeof _stateAbbr !== 'undefined' && _stateAbbr[p.state]) || '';
+        const type = p.osm_key === 'place' ? 'locality' : p.osm_key === 'highway' ? 'street' : (p.name && p.osm_key !== 'building') ? 'place' : 'houseNumber';
+        const street = type === 'street' ? (p.name || p.street || '') : (p.street || '');
+        const line1 = [p.housenumber, street].filter(Boolean).join(' ');
+        const city = p.city || (type === 'locality' ? p.name : '') || p.district || '';
+        const label = [type === 'place' ? p.name : '', line1, city, [sc || p.state, p.postcode].filter(Boolean).join(' ')].filter(Boolean).join(', ');
+        return { id: 'osm' + (p.osm_type || '') + (p.osm_id || ''), type, position: { lat, lon: lng },
+          address: _hereTTAddr({ street, houseNumber: p.housenumber || '', city, district: p.district || '', county: p.county || '',
+            stateCode: sc, state: p.state || '', postalCode: p.postcode || '', countryCode: 'USA', countryName: 'United States', label }),
+          poi: type === 'place' ? { name: p.name } : undefined };
+      });
+      if (out.length) return J({ results: out });
+    } catch (e) { if (signal && signal.aborted) throw e; }
     const j = await get(`https://geocode.search.hereapi.com/v1/geocode?q=${encodeURIComponent(arg)}&in=countryCode:USA&lang=en-US&limit=${lim}`);
     return J({ results: (j.items || []).map(it => ({ id: it.id, type: it.resultType, position: { lat: it.position.lat, lon: it.position.lng },
       address: _hereTTAddr(it.address), poi: it.resultType === 'place' ? { name: it.title } : undefined })) });
