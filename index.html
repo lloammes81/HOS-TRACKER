@@ -10615,8 +10615,10 @@ function _mkTile(styleKey) {
   const hk = (typeof _hereKey === 'function') ? _hereKey() : '';
   const osmSt = _OSM_TILE[styleKey];
   if (osmSt) {
-    const lyr = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-      { ...(s.opts || {}), maxZoom: 20, maxNativeZoom: 19, attribution: '© OpenStreetMap',
+    // De día: mapa de calles de Esri (gratis, con escudos de autopistas).
+    // De noche: OpenStreetMap oscurecido.
+    const lyr = L.tileLayer(osmSt === 'night' ? 'https://tile.openstreetmap.org/{z}/{x}/{y}.png' : _ESRI_STREET,
+      { ...(s.opts || {}), maxZoom: 20, maxNativeZoom: 19, attribution: osmSt === 'night' ? '© OpenStreetMap' : '© Esri',
         className: osmSt === 'night' ? 'osm-night-tiles' : '' });
     let errs = 0;
     lyr.on('tileerror', () => {
