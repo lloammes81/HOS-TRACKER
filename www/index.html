@@ -10611,10 +10611,142 @@ const _OSM_TILE = { dark: 'night', midnight: 'night', streets: 'day', light: 'da
   st.textContent = '.osm-night-tiles{filter:invert(1) hue-rotate(180deg) brightness(.9) contrast(.9) saturate(.6);}';
   document.head.appendChild(st);
 })();
-function _mkTile(styleKey) {
+// ── Mapa estilo Google Maps (gratis) ────────────────────────────────────
+// Dibujo vectorial de OpenFreeMap (sin clave, sin cobro) con colores tipo
+// Google, de día y de noche. Se dibuja con MapLibre debajo del mapa Leaflet
+// y sigue su centro, zoom y giro. Si el teléfono no puede (sin WebGL) o el
+// servidor no responde, se usa el mapa de TomTom de antes.
+const _GM_PAL = {
+  day:   { bg:'#f1f3f4', water:'#aadaff', park:'#c3ecb2', wood:'#d4efc4', bld:'#e8e9ed', res:'#eceff1',
+           minor:'#ffffff', minorC:'#dadce0', sec:'#ffffff', secC:'#c6cacf', pri:'#ffffff', priC:'#b9bdc2',
+           mw:'#fcd462', mwC:'#e3a72f', txt:'#3c4043', halo:'#ffffff' },
+  night: { bg:'#242f3e', water:'#17263c', park:'#263c3f', wood:'#263c3f', bld:'#2c3646', res:'#283444',
+           minor:'#38414e', minorC:'#212a37', sec:'#4a5566', secC:'#212a37', pri:'#566174', priC:'#212a37',
+           mw:'#746855', mwC:'#1f2835', txt:'#d4dbe4', halo:'#242f3e' }
+};
+function _gmCanGL() {
+  try { const c = document.createElement('canvas'); return !!(c.getContext('webgl2') || c.getContext('webgl')); } catch (e) { return false; }
+}
+let _gmLibP = null;
+function _gmLoadLib() {
+  if (window.maplibregl) return Promise.resolve();
+  if (_gmLibP) return _gmLibP;
+  _gmLibP = new Promise((res, rej) => {
+    const css = document.createElement('link');
+    css.rel = 'stylesheet'; css.href = 'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css';
+    document.head.appendChild(css);
+    const s = document.createElement('script');
+    s.src = 'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js';
+    s.onload = () => window.maplibregl ? res() : rej(new Error('maplibre'));
+    s.onerror = () => { _gmLibP = null; rej(new Error('maplibre')); };
+    document.head.appendChild(s);
+  });
+  return _gmLibP;
+}
+let _gmBaseP = null;
+function _gmScaleW(w, f) {
+  if (typeof w === 'number') return w * f;
+  if (w && Array.isArray(w.stops)) return Object.assign({}, w, { stops: w.stops.map(([z, v]) => [z, v * f]) });
+  if (Array.isArray(w) && w[0] === 'interpolate') return w.map((v, i) => (i >= 4 && i % 2 === 0 && typeof v === 'number') ? v * f : v);
+  return w;
+}
+function _gmStyle(mode) {
+  if (!_gmBaseP) {
+    _gmBaseP = fetch('https://tiles.openfreemap.org/styles/liberty')
+      .then(r => { if (!r.ok) throw new Error('style'); return r.json(); })
+      .catch(e => { _gmBaseP = null; throw e; });
+  }
+  return _gmBaseP.then(base => {
+    const c = _GM_PAL[mode] || _GM_PAL.day;
+    const st = JSON.parse(JSON.stringify(base));
+    st.layers = st.layers.filter(l => l.id !== 'building-3d' && l.id !== 'natural_earth').map(l => {
+      const i = l.id, p = l.paint = l.paint || {};
+      if (i === 'background') p['background-color'] = c.bg;
+      else if (i === 'water') p['fill-color'] = c.water;
+      else if (i.startsWith('waterway') && l.type === 'line') p['line-color'] = c.water;
+      else if (['park', 'landcover_grass', 'landuse_pitch', 'landuse_cemetery'].includes(i)) { p['fill-color'] = c.park; p['fill-opacity'] = 1; }
+      else if (i === 'landcover_wood') { p['fill-color'] = c.wood; p['fill-opacity'] = 1; }
+      else if (['landuse_residential', 'landuse_hospital', 'landuse_school', 'aeroway_fill'].includes(i)) { p['fill-color'] = c.res; p['fill-opacity'] = 1; }
+      else if (i === 'building') { p['fill-color'] = c.bld; p['fill-outline-color'] = c.bld; }
+      else if (l.type === 'line' && /^(road|bridge|tunnel)_/.test(i) && !/rail|path/.test(i)) {
+        const cas = i.includes('casing');
+        p['line-color'] = i.includes('motorway') ? (cas ? c.mwC : c.mw)
+          : i.includes('trunk') ? (cas ? c.priC : c.pri)
+          : i.includes('secondary') ? (cas ? c.secC : c.sec)
+          : (cas ? c.minorC : c.minor);
+        if (p['line-width'] != null) p['line-width'] = _gmScaleW(p['line-width'], 1.1);
+        l.layout = Object.assign({}, l.layout, { 'line-cap': 'round', 'line-join': 'round' });
+      }
+      if (l.type === 'symbol' && l.layout && l.layout['text-field']) {
+        p['text-color'] = c.txt; p['text-halo-color'] = c.halo; p['text-halo-width'] = 2;
+      }
+      return l;
+    });
+    return st;
+  });
+}
+const _GmLayer = L.Layer.extend({
+  initialize(mode, styleKey) { this._mode = mode; this._styleKey = styleKey; this._url = 'gm'; },
+  onAdd(map) {
+    this._map = map;
+    const div = this._div = L.DomUtil.create('div', 'gm-base');
+    div.style.cssText = 'position:absolute;inset:0;z-index:0;pointer-events:none;';
+    map.getContainer().insertBefore(div, map.getContainer().firstChild);
+    this._timer = setTimeout(() => this._fallback(), 12000);
+    _gmLoadLib().then(() => _gmStyle(this._mode)).then(style => {
+      if (!this._div || this._raster) return;
+      const gl = this._gl = new maplibregl.Map({
+        container: div, style, interactive: false, attributionControl: false,
+        fadeDuration: 0, center: [0, 0], zoom: 1
+      });
+      gl.on('error', () => { if (!this._loaded) this._fallback(); });
+      gl.once('load', () => { this._loaded = true; clearTimeout(this._timer); this.fire('load'); });
+      this._sync();
+    }).catch(() => this._fallback());
+    map.on('move zoom viewreset rotate', this._sync, this);
+    map.on('zoomanim', this._anim, this);
+    map.on('resize', this._resize, this);
+  },
+  onRemove(map) {
+    clearTimeout(this._timer);
+    map.off('move zoom viewreset rotate', this._sync, this);
+    map.off('zoomanim', this._anim, this);
+    map.off('resize', this._resize, this);
+    try { if (this._gl) this._gl.remove(); } catch (e) {}
+    try { if (this._raster) map.removeLayer(this._raster); } catch (e) {}
+    if (this._div) this._div.remove();
+    this._gl = null; this._div = null; this._raster = null; this._map = null;
+  },
+  bringToBack() { try { if (this._raster) this._raster.bringToBack(); } catch (e) {} return this; },
+  _view() {
+    const m = this._map, c = m.getCenter();
+    return { center: [c.lng, c.lat], zoom: Math.max(0, m.getZoom() - 1), bearing: (typeof m.getBearing === 'function') ? -m.getBearing() : 0 };
+  },
+  _sync() { try { if (this._gl && this._map) this._gl.jumpTo(this._view()); } catch (e) {} },
+  _anim(e) {
+    try {
+      if (!this._gl) return;
+      const v = this._view();
+      this._gl.easeTo({ center: [e.center.lng, e.center.lat], zoom: Math.max(0, e.zoom - 1), bearing: v.bearing, duration: 250 });
+    } catch (err) {}
+  },
+  _resize() { try { if (this._gl) { this._gl.resize(); this._sync(); } } catch (e) {} },
+  _fallback() {
+    if (this._raster || !this._map) return;
+    clearTimeout(this._timer);
+    try { if (this._gl) this._gl.remove(); } catch (e) {}
+    this._gl = null;
+    if (this._div) { this._div.remove(); this._div = null; }
+    const r = this._raster = _mkTile(this._styleKey, true);
+    r.once('load', () => this.fire('load'));
+    r.addTo(this._map); r.bringToBack();
+  }
+});
+function _mkTile(styleKey, noGL) {
   const s = MAP_STYLES[styleKey] || MAP_STYLES.dark;
   const hk = (typeof _hereKey === 'function') ? _hereKey() : '';
   const osmSt = _OSM_TILE[styleKey];
+  if (osmSt && !noGL && _gmCanGL()) return new _GmLayer(osmSt, styleKey);
   if (osmSt) {
     // Mapa de TomTom (día / noche). Si TomTom falla: de día calles de Esri,
     // de noche OpenStreetMap oscurecido; y si esos fallan, HERE.
