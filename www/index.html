@@ -14524,12 +14524,7 @@ function syncMinimapOverlays() {
     return 'rest';
   }
   function kindIcon(k, title) {
-    const s = STY[k];
-    const esc = t => String(t).replace(/[&<>"]/g, ch => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[ch]));
-    return L.divIcon({ className: '', iconAnchor: [15, 15], popupAnchor: [0, -16], html:
-      '<div style="display:flex;flex-direction:column;align-items:center;gap:2px">' +
-      '<div style="width:30px;height:30px;background:' + s.bg + ';border-radius:50%;border:2.5px solid #fff;box-shadow:0 3px 10px rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;font-size:14px">' + s.ic + '</div>' +
-      '</div>' });
+    return L.divIcon({ className: '', iconAnchor: [17, 17], popupAnchor: [0, -28], html: _hosPoiPinHtml(k) });
   }
   async function fetchChunk(c) {
     // OpenStreetMap primero (gratis): lugares a 1.5 km de este tramo de ruta
@@ -14690,11 +14685,7 @@ async function _osmTruckItems(area, timeoutMs) {
       const nm = ((it.chains && it.chains[0] && it.chains[0].name) || '') + ' ' + (it.title || '');
       return L.divIcon({ className: '', html: _makeTruckPinHtml(nm.trim() || 'Truck Stop'), iconAnchor: [17, 17], popupAnchor: [0, -20] });
     }
-    const s = STY[kind];
-    return L.divIcon({ className: '', iconAnchor: [15, 15], popupAnchor: [0, -16], html:
-      '<div style="display:flex;flex-direction:column;align-items:center;gap:2px">' +
-      '<div style="width:30px;height:30px;background:' + s.bg + ';border-radius:50%;border:2.5px solid #fff;box-shadow:0 3px 10px rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;font-size:14px">' + s.ic + '</div>' +
-      '</div>' });
+    return L.divIcon({ className: '', iconAnchor: [17, 17], popupAnchor: [0, -28], html: _hosPoiPinHtml(kind) });
   }
   async function load(map) {
     const hk = (typeof _hereKey === 'function') ? _hereKey() : '';
@@ -16032,18 +16023,44 @@ function getTruckBrand(name) {
   return null;
 }
 
-// Shared truck-stop pin HTML: brand logo image → emoji fallback → generic truck
+// Íconos de camión en el mapa con forma de pin (gota): truck stops con su
+// logo, parqueos «P», áreas de descanso (mesa), básculas «W», talleres.
+// La punta del pin queda en el punto de anclaje (≈17,17) que ya usan los
+// marcadores, así que no hay que cambiar cada llamada.
+const _HOS_PIN_TABLE = '<svg width="20" height="16" viewBox="0 0 20 16" fill="#fff"><rect x="2" y="2" width="16" height="3" rx="1"/><rect x="0" y="8" width="20" height="2.5" rx="1"/><path d="M5 5 L2.5 16 H5 L7.2 5Z M15 5 L17.5 16 H15 L12.8 5Z"/></svg>';
+function _hosPinKind(t) {
+  t = String(t || '').toLowerCase();
+  if (/weigh|scale/.test(t)) return 'scale';
+  if (/park/.test(t)) return 'park';
+  if (/rest/.test(t)) return 'rest';
+  if (/repair|shop|taller/.test(t)) return 'repair';
+  if (/check/.test(t)) return 'check';
+  return 'stop';
+}
+function _hosPoiPinHtml(kind, name) {
+  const K = {
+    park:   ['#2b7bbf', '<b style="font:900 18px Arial,sans-serif;color:#fff;line-height:1">P</b>'],
+    rest:   ['#2b7bbf', _HOS_PIN_TABLE],
+    scale:  ['#3f9f6f', '<b style="font:900 17px Arial,sans-serif;color:#fff;line-height:1">W</b>'],
+    repair: ['#5b6578', '<span style="font-size:14px;line-height:1">🔧</span>'],
+    check:  ['#7c3aed', '<span style="font-size:14px;line-height:1">🛂</span>'],
+  };
+  let color, inner;
+  if (kind === 'stop') {
+    const brand = getTruckBrand(name || '');
+    const logo = _tsLogo(name || '');
+    color = '#e4572e';
+    inner = '<div style="width:25px;height:25px;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;overflow:hidden">' +
+      (logo ? `<img src="${logo}" style="width:21px;height:21px;object-fit:contain">` : `<span style="font-size:14px;line-height:1">${brand ? brand.logo : '🚛'}</span>`) + '</div>';
+  } else {
+    [color, inner] = K[kind] || K.park;
+  }
+  return `<div style="position:relative;width:34px;height:34px;cursor:pointer"><div style="position:absolute;left:-1px;top:-27px;width:36px;height:46px;filter:drop-shadow(0 2px 3px rgba(0,0,0,.45))">` +
+    `<svg width="36" height="46" viewBox="0 0 36 46" style="position:absolute;left:0;top:0;z-index:0"><path d="M18 44.5C18 44.5 2.5 29 2.5 17.5A15.5 15.5 0 0 1 33.5 17.5C33.5 29 18 44.5 18 44.5Z" fill="${color}" stroke="#fff" stroke-width="2.5"/></svg>` +
+    `<div style="position:absolute;left:0;top:0;z-index:1;width:36px;height:35px;display:flex;align-items:center;justify-content:center">${inner}</div></div></div>`;
+}
 function _makeTruckPinHtml(name) {
-  const brand = getTruckBrand(name || '');
-  const bg    = brand ? brand.color : '#1d4ed8';
-  const label = brand ? brand.short : (name || 'Truck Stop').split(',')[0].substring(0, 12);
-  const logo  = _tsLogo(name || '');
-  const inner = logo
-    ? `<img src="${logo}" style="width:32px;height:32px;object-fit:contain">`
-    : (brand ? brand.logo : '🚛');
-  return `<div style="display:flex;flex-direction:column;align-items:center;gap:2px">
-    <div style="width:34px;height:34px;display:flex;align-items:center;justify-content:center;font-size:24px;line-height:1;cursor:pointer;filter:drop-shadow(0 2px 3px rgba(0,0,0,.55))">${inner}</div>
-  </div>`;
+  return _hosPoiPinHtml('stop', name);
 }
 
 const MINI_POI_QUERIES = {
@@ -16206,10 +16223,7 @@ async function loadMiniMapPOIs() {
           // Build icon: truck stops use brand logo, others use type emoji
           const iconHtml = type === 'truck'
             ? _makeTruckPinHtml(name)
-            : `<div style="display:flex;flex-direction:column;align-items:center;gap:2px">
-                <div style="width:34px;height:34px;background:${cfg.bg};border-radius:50%;border:2.5px solid rgba(255,255,255,.95);box-shadow:0 3px 10px rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;font-size:15px;line-height:1;cursor:pointer">${type==='rest'?'😴':type==='weigh'?'⚖️':'🔍'}</div>
-                <div style="background:${cfg.bg};color:#fff;font-size:8px;font-weight:900;padding:2px 6px;border-radius:6px;white-space:nowrap;font-family:'DM Sans',sans-serif;box-shadow:0 2px 6px rgba(0,0,0,.4);max-width:72px;overflow:hidden;text-overflow:ellipsis;">${name.split(',')[0].substring(0,14)}</div>
-              </div>`;
+            : _hosPoiPinHtml(_hosPinKind(type));
 
           const icon = L.divIcon({
             className: '',
@@ -20596,12 +20610,12 @@ function loadMiniMapTruckStops(lat, lon) {
         // Icono: truck stops usan logo de marca, los demás usan emoji
         const _pinHtml = isTruck
           ? _makeTruckPinHtml(name)
-          : `<div style="width:30px;height:30px;border-radius:8px;background:${isWeigh?'#d97706':'#3b82f6'};border:2.5px solid rgba(255,255,255,0.95);box-shadow:0 3px 10px rgba(0,0,0,0.7);display:flex;align-items:center;justify-content:center;font-size:15px;">${isWeigh?'⚖️':'🅿'}</div>`;
+          : _hosPoiPinHtml(isWeigh ? 'scale' : isRest ? 'rest' : 'park');
         const poiIcon = L.divIcon({
           className: '',
           html: _pinHtml,
-          iconSize: isTruck ? [34, 50] : [30, 30],
-          iconAnchor: isTruck ? [17, 17] : [15, 15]
+          iconSize: [34, 34],
+          iconAnchor: [17, 17]
         });
 
         L.marker([node.lat, node.lon], { icon: poiIcon, zIndexOffset: 200 })
@@ -20742,10 +20756,7 @@ async function _loadHosMapRoutePOIs(force) {
           const short = name.split(',')[0].substring(0, 14);
           const _iHtml = type === 'truck'
             ? _makeTruckPinHtml(name)
-            : `<div style="display:flex;flex-direction:column;align-items:center;gap:2px">
-                <div style="width:34px;height:34px;background:${cfg.bg};border-radius:50%;border:2.5px solid rgba(255,255,255,.95);box-shadow:0 3px 10px rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;font-size:15px;line-height:1;">${cfg.emoji}</div>
-                <div style="background:${cfg.bg};color:#fff;font-size:8px;font-weight:900;padding:2px 6px;border-radius:6px;white-space:nowrap;font-family:'DM Sans',sans-serif;box-shadow:0 2px 6px rgba(0,0,0,.4);max-width:72px;overflow:hidden;text-overflow:ellipsis;">${short}</div>
-              </div>`;
+            : _hosPoiPinHtml(_hosPinKind(type));
           const icon = L.divIcon({
             className: '', html: _iHtml, iconAnchor: [16, 16], popupAnchor: [0, -20]
           });
@@ -22896,22 +22907,7 @@ out center qt 60;`,
 
     // Icon
     let iconHtml;
-    if (type === 'scale') {
-      iconHtml = `<div style="display:flex;flex-direction:column;align-items:center;gap:0">
-        <div style="width:40px;height:40px;background:#f59e0b;transform:rotate(45deg);border:3px solid #000;box-shadow:0 3px 12px rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;cursor:pointer">
-          <span style="transform:rotate(-45deg);font-size:18px">⚖️</span>
-        </div>
-        <div style="width:3px;height:8px;background:#555;margin-top:-2px"></div>
-        <div style="background:#000;color:#f59e0b;font-size:7px;font-weight:900;padding:2px 4px;border-radius:3px;white-space:nowrap">WEIGH ST.</div>
-      </div>`;
-    } else if (type === 'truck') {
-      iconHtml = _makeTruckPinHtml(name);
-    } else {
-      iconHtml = `<div style="display:flex;flex-direction:column;align-items:center;gap:2px">
-        <div style="width:34px;height:34px;background:${cfg.color};border-radius:50%;border:2.5px solid rgba(255,255,255,.95);box-shadow:0 3px 12px rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;font-size:15px;cursor:pointer">${cfg.emoji}</div>
-        <div style="background:${cfg.color};color:#fff;font-size:8px;font-weight:900;padding:2px 5px;border-radius:5px;white-space:nowrap;max-width:72px;overflow:hidden;text-overflow:ellipsis">${name.substring(0,11)}</div>
-      </div>`;
-    }
+    iconHtml = type === 'truck' ? _makeTruckPinHtml(name) : _hosPoiPinHtml(_hosPinKind(type));
 
     const icon = L.divIcon({ className:'', html: iconHtml, iconAnchor:[17,17], popupAnchor:[0,-20] });
     const marker = L.marker([elLat, elLon], { icon }).bindPopup(popupHtml, { maxWidth:250 });
@@ -22981,19 +22977,7 @@ async function _extendPOIAlongRoute(type) {
       const dist = Math.round(haversine(truckLat, truckLon, elLat, elLon));
       const name = el.tags?.name || el.tags?.['name:en'] || cfg.label;
       let iconHtml;
-      if (type === 'truck') {
-        const brand = getTruckBrand(name);
-        const bg  = brand ? brand.color : cfg.color;
-        iconHtml = `<div style="display:flex;flex-direction:column;align-items:center;gap:2px">
-          <div style="width:34px;height:34px;background:${bg};border-radius:50%;border:2.5px solid rgba(255,255,255,.95);box-shadow:0 3px 12px rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;font-size:15px">${brand ? brand.logo : '🚛'}</div>
-          <div style="background:${bg};color:#fff;font-size:8px;font-weight:900;padding:2px 5px;border-radius:5px;white-space:nowrap;max-width:72px;overflow:hidden;text-overflow:ellipsis">${brand ? brand.short : name.substring(0,11)}</div>
-        </div>`;
-      } else {
-        iconHtml = `<div style="display:flex;flex-direction:column;align-items:center;gap:2px">
-          <div style="width:34px;height:34px;background:${cfg.color};border-radius:50%;border:2.5px solid rgba(255,255,255,.95);box-shadow:0 3px 12px rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;font-size:15px">${cfg.emoji}</div>
-          <div style="background:${cfg.color};color:#fff;font-size:8px;font-weight:900;padding:2px 5px;border-radius:5px;white-space:nowrap;max-width:72px;overflow:hidden;text-overflow:ellipsis">${name.substring(0,11)}</div>
-        </div>`;
-      }
+      iconHtml = type === 'truck' ? _makeTruckPinHtml(name) : _hosPoiPinHtml(_hosPinKind(type));
       const icon = L.divIcon({ className:'', html:iconHtml, iconAnchor:[17,17], popupAnchor:[0,-20] });
       let popupHtml = `<div style="font-family:'DM Sans',sans-serif;min-width:170px;max-width:230px;padding:4px">
         <div style="font-weight:800;font-size:14px;margin-bottom:6px">${name}</div>
