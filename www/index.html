@@ -10600,9 +10600,41 @@ const MAP_STYLES = {
 };
 // Mapas de HERE (estilo «logistics», pensado para camiones).
 const _HERE_TILE_STYLE = { dark:'logistics.night', midnight:'logistics.night', streets:'logistics.day', light:'logistics.day', satellite:'satellite.day', terrain:'explore.satellite.day' };
+// Dibujo del mapa gratis de OpenStreetMap. De noche se oscurece con un filtro
+// (OSM no tiene mapa oscuro gratis). HERE queda de respaldo si los cuadros de
+// OSM fallan. El satélite sigue con Esri/HERE (OSM no tiene satélite).
+const _OSM_TILE = { dark: 'night', midnight: 'night', streets: 'day', light: 'day' };
+(function () {
+  const st = document.createElement('style');
+  st.textContent = '.osm-night-tiles{filter:invert(1) hue-rotate(180deg) brightness(.9) contrast(.9) saturate(.6);}';
+  document.head.appendChild(st);
+})();
 function _mkTile(styleKey) {
   const s = MAP_STYLES[styleKey] || MAP_STYLES.dark;
   const hk = (typeof _hereKey === 'function') ? _hereKey() : '';
+  const osmSt = _OSM_TILE[styleKey];
+  if (osmSt) {
+    const lyr = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+      { ...(s.opts || {}), maxZoom: 20, maxNativeZoom: 19, attribution: '© OpenStreetMap',
+        className: osmSt === 'night' ? 'osm-night-tiles' : '' });
+    let errs = 0;
+    lyr.on('tileerror', () => {
+      if (++errs !== 4) return;
+      try {
+        if (hk) {
+          const st = _HERE_TILE_STYLE[styleKey] || 'logistics.night';
+          lyr.options.maxNativeZoom = 20;
+          try { lyr.getContainer().classList.remove('osm-night-tiles'); } catch (e) {}
+          lyr.setUrl(`https://maps.hereapi.com/v3/base/mc/{z}/{x}/{y}/png8?style=${st}&size=256&lang=en&apiKey=${encodeURIComponent(hk)}`);
+        } else {
+          lyr.options.maxNativeZoom = (s.opts && s.opts.maxNativeZoom) || 19;
+          try { lyr.getContainer().classList.remove('osm-night-tiles'); } catch (e) {}
+          lyr.setUrl(s.url);
+        }
+      } catch (e) {}
+    });
+    return lyr;
+  }
   if (hk) {
     const st = _HERE_TILE_STYLE[styleKey] || 'logistics.night';
     const fmt = st === 'satellite.day' ? 'jpeg' : 'png8';
