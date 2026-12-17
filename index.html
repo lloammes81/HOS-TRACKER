@@ -36076,6 +36076,7 @@ setInterval(function() {
     } catch(e){} }, 700);
     updateTop(); updateExtras();
     clearInterval(topTick); topTick = setInterval(() => { updateTop(); updateExtras(); }, 1000);
+    scr.style.visibility = '';   // ya está el mapa grande: mostrar la pantalla
   }
   function leaveLfMap(){
     // El mapa se destruye al cerrar el tablero: soltar referencias
@@ -36084,7 +36085,11 @@ setInterval(function() {
   }
   if (typeof showHosDashboard === 'function') {
     const _origShow = showHosDashboard;
-    window.showHosDashboard = function(){ const r = _origShow.apply(this, arguments); setTimeout(enterLf, 450); return r; };
+    window.showHosDashboard = function(){
+      // No mostrar el tablero viejo mientras se arma el mapa grande
+      const scr = $('hosDashScreen');
+      if (scr) { scr.style.visibility = 'hidden'; setTimeout(() => { scr.style.visibility = ''; }, 3000); }
+      const r = _origShow.apply(this, arguments); setTimeout(enterLf, 450); return r; };
   }
   if (typeof backToMainFromDash === 'function') {
     const _origBack = backToMainFromDash;
