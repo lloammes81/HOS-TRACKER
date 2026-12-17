@@ -22363,7 +22363,7 @@ async function _poiFetch(type, lat, lon) {
   };
   const osm = overpassFetch(_buildPoiQuery(type, lat, lon), 30000)
     .then(d => (d && d.elements && d.elements.length) ? d : Promise.reject(new Error('vacío')));
-  const here = Promise.race([new Promise(res => setTimeout(res, 8000)), osm.catch(() => {})]).then(hereOnce);
+  const here = Promise.race([new Promise(res => setTimeout(res, 4000)), osm.catch(() => {})]).then(hereOnce);
   try {
     return await Promise.any([osm, here]);
   } catch (e) {
@@ -25859,7 +25859,8 @@ function _poiSearchLoader(label, hint) {
 const _POI_CACHE_TTL = 4 * 60 * 60 * 1000;
 
 function _poiCacheKey(type, lat, lon) {
-  return `poi_v1_${type}_${(lat * 2).toFixed(0)}_${(lon * 2).toFixed(0)}`;
+  // Celdas de ~3 mi (la búsqueda ahora es de 20 mi a la redonda)
+  return `poi_v2_${type}_${(lat * 20).toFixed(0)}_${(lon * 20).toFixed(0)}`;
 }
 function _poiCacheGet(type, lat, lon) {
   try {
@@ -25874,10 +25875,10 @@ function _poiCacheSet(type, lat, lon, elements) {
 }
 
 function _buildPoiQuery(type, lat, lon) {
-  const r = 160934;
-  // Filtros por nombre/marca (regex) son muy pesados para Overpass en 100 mi y
-  // hacían que la consulta venciera (sin resultados). Se limitan a 25 mi.
-  const rn = 40234;
+  // Solo se muestran resultados a 20 mi: buscar más lejos (antes 100 mi)
+  // solo hacía la consulta mucho más lenta.
+  const r = 32187;
+  const rn = 32187;
   if (type === 'truck') return `[out:json][timeout:60];
 (
   node["amenity"="truck_stop"](around:${r},${lat},${lon});
@@ -26127,8 +26128,13 @@ async function searchNearbyPOI(type) {
 
   let lat, lon;
   try {
-    const pos = await getGPSPosition(4000, 10000);
-    lat = pos.coords.latitude; lon = pos.coords.longitude;
+    // Usar la última ubicación del GPS si es reciente (< 2 min): no esperar un fix nuevo
+    const lf = window.lastFixFm;
+    if (lf && lf.lat && lf.ts && Date.now() - lf.ts < 120000) { lat = lf.lat; lon = lf.lon; }
+    else {
+      const pos = await getGPSPosition(60000, 6000);
+      lat = pos.coords.latitude; lon = pos.coords.longitude;
+    }
   } catch {
     const fix = window.lastFixFm;
     if (fix && fix.lat) { lat = fix.lat; lon = fix.lon; }
