@@ -34079,6 +34079,7 @@ function hosSelectStatus(status) {
   if (status === 'sleeper' || status === 'off' || status === 'rest') {
     _startRestCountdown();
   } else {
+    if (_restCountdownStart) _restCancelNotif();
     _stopRestCountdown();
   }
 }
@@ -34090,13 +34091,82 @@ let _restAccruedMs      = 0;     // ms of valid rest accumulated before any inte
 let _restInterrupted    = false; // true if vehicle moved before completing 10h
 const REST_10H_SECS = 10 * 3600;
 
-function _startRestCountdown() {
+function _startRestCountdown(startMs) {
   if (_restCountdownInt) return;
-  _restCountdownStart = Date.now();
+  _restCountdownStart = startMs || Date.now();
   _restAccruedMs      = 0;
   _restInterrupted    = false;
+  // Guardar el inicio para que el reloj siga aunque la app se cierre o se actualice
+  try { localStorage.setItem('hos_rest10_start', String(_restCountdownStart)); } catch (e) {}
+  _restScheduleNotif();
   _restCountdownInt   = setInterval(_tickRestCountdown, 1000);
   _tickRestCountdown();
+}
+
+// Notificación del sistema al terminar las 10 h (llega aunque la app esté cerrada)
+const _REST_NOTIF_ID = 7060;
+function _restScheduleNotif() {
+  try {
+    const left = _restCountdownStart + REST_10H_SECS * 1000 - Date.now();
+    if (left > 0 && window.scheduleLocalHOSAlert) {
+      window.scheduleLocalHOSAlert(left, '⏰ Descanso de 10 h terminado',
+        'Completaste tus 10 horas de descanso. Ya puedes volver a manejar.', _REST_NOTIF_ID).catch(() => {});
+    }
+  } catch (e) {}
+}
+function _restCancelNotif() {
+  try { if (window.cancelLocalHOSAlert) window.cancelLocalHOSAlert(_REST_NOTIF_ID).catch(() => {}); } catch (e) {}
+}
+
+// Reloj del descanso en la ventana del velocímetro
+function _restSpeedoUI(left, elapsed, color) {
+  const box = document.getElementById('idleSpeedo');
+  if (!box) return;
+  if (left == null) { box.classList.remove('rest-on'); return; }
+  box.classList.add('rest-on');
+  const h = Math.floor(left / 3600), m = Math.floor((left % 3600) / 60), s = Math.floor(left % 60);
+  const t = document.getElementById('isRestT');
+  if (t) { t.textContent = `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`; t.style.color = color; }
+  const arc = document.getElementById('isRestArc');
+  if (arc) { arc.setAttribute('stroke-dasharray', `${(Math.min(1, elapsed / REST_10H_SECS) * 552.92).toFixed(1)} 552.92`); arc.setAttribute('stroke', color); }
+  const end = document.getElementById('isRestEnd');
+  if (end && _restCountdownStart) {
+    const d = new Date(_restCountdownStart + REST_10H_SECS * 1000);
+    end.textContent = 'Termina a las ' + d.toLocaleTimeString('es-US', { hour: 'numeric', minute: '2-digit' });
+  }
+}
+
+// Alarma al terminar el descanso: suena ~20 s o hasta que se toque la pantalla
+function _restAlarm() {
+  try { if (navigator.vibrate) navigator.vibrate([600, 300, 600, 300, 600, 300, 600]); } catch (e) {}
+  let n = 0, stop = false;
+  const off = () => { stop = true; document.removeEventListener('pointerdown', off, true); };
+  document.addEventListener('pointerdown', off, true);
+  const ring = () => {
+    if (stop || n++ >= 16) { off(); return; }
+    try {
+      const ctx = (typeof _getNotifAudioCtx === 'function') ? _getNotifAudioCtx() : null;
+      if (ctx) [0, 0.18, 0.36].forEach((t, i) => {
+        const o = ctx.createOscillator(), g = ctx.createGain();
+        o.type = 'square'; o.frequency.value = i === 2 ? 1175 : 880;
+        o.connect(g); g.connect(ctx.destination);
+        g.gain.setValueAtTime(0, ctx.currentTime + t);
+        g.gain.linearRampToValueAtTime(0.25, ctx.currentTime + t + 0.01);
+        g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + t + 0.15);
+        o.start(ctx.currentTime + t); o.stop(ctx.currentTime + t + 0.2);
+      });
+    } catch (e) {}
+    setTimeout(ring, 1250);
+  };
+  ring();
+  // Sin notificaciones nativas (web): notificación del navegador si hay permiso
+  try {
+    if (!window.scheduleLocalHOSAlert && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+      const title = '⏰ Descanso de 10 h terminado', body = 'Completaste tus 10 horas de descanso. Ya puedes volver a manejar.';
+      if (window._swReg && window._swReg.active) window._swReg.active.postMessage({ type: 'HOS_ALERT', title, body, tag: 'hos-rest10', icon: './icon-192.png' });
+      else new Notification(title, { body, icon: './icon-192.png', tag: 'hos-rest10' });
+    }
+  } catch (e) {}
 }
 
 function _stopRestCountdown() {
@@ -34104,6 +34174,8 @@ function _stopRestCountdown() {
   _restCountdownStart = null;
   _restAccruedMs      = 0;
   _restInterrupted    = false;
+  try { localStorage.removeItem('hos_rest10_start'); } catch (e) {}
+  _restSpeedoUI(null);
   // Restore normal ring display
   const timeEl = document.getElementById('dashHosTime');
   if (timeEl) { timeEl.textContent = '11H'; timeEl.style.fontSize = '64px'; timeEl.style.color = '#ffffff'; }
@@ -34120,6 +34192,7 @@ function _interruptRest() {
   if (!_restCountdownStart) return;
   // Discard accrued rest — count that stopped time as on-shift instead
   _restInterrupted = true;
+  _restCancelNotif();
   if (_restCountdownInt) { clearInterval(_restCountdownInt); _restCountdownInt = null; }
   _restCountdownStart = null;
   _restAccruedMs = 0;
@@ -34161,10 +34234,13 @@ function _tickRestCountdown() {
   const pct = Math.min(1, elapsed / REST_10H_SECS);
   if (arc) { arc.setAttribute('stroke-dasharray', `${(pct * C).toFixed(1)} ${C}`); arc.setAttribute('stroke', color); }
   if (track) track.setAttribute('stroke', 'rgba(255,255,255,0.15)');
+  _restSpeedoUI(left, elapsed, color);
 
   if (left <= 0) {
     // ── Rest complete — reset ALL clocks ──
     _stopRestCountdown();
+    // Alarma + aviso solo si se terminó hace poco (no al abrir la app horas después)
+    if (elapsed < REST_10H_SECS + 15 * 60) _restAlarm();
     // Reset shift
     if (typeof hosShiftStartTime !== 'undefined') {
       hosShiftStartTime = null;
@@ -34188,6 +34264,14 @@ function _tickRestCountdown() {
     if (typeof setDashStatus === 'function') setDashStatus('off');
   }
 }
+
+// Al abrir la app: seguir el descanso que estaba corriendo
+(function _restoreRest() {
+  try {
+    const st = Number(localStorage.getItem('hos_rest10_start') || 0);
+    if (st > 0) setTimeout(() => { if (!_restCountdownStart) _startRestCountdown(st); }, 1500);
+  } catch (e) {}
+})();
 
 // ── Hook into autoUpdateDashStatus: show modal after 20 min stopped ──
 window._statusModalTriggered = false;
@@ -34342,6 +34426,17 @@ setInterval(function() {
   #isGauge svg{position:absolute;inset:0;width:100%;height:100%;}
   #isArc{transition:stroke-dashoffset .6s ease,stroke .3s;}
   #isGaugeTxt{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;}
+  /* Reloj del descanso de 10 h: reemplaza al velocímetro mientras se descansa */
+  #isRestClock{display:none;position:absolute;inset:0;}
+  #isRestClock svg{position:absolute;inset:0;width:100%;height:100%;}
+  #isRestClock .rt{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;}
+  #isRestClock .rl{font-size:15px;font-weight:800;letter-spacing:1.5px;color:#a5b4fc;}
+  #isRestT{font-size:clamp(44px,13vw,68px);font-weight:800;line-height:1.05;font-variant-numeric:tabular-nums;color:#818cf8;margin-top:4px;}
+  #isRestEnd{font-size:15px;font-weight:700;color:#94a3b8;margin-top:6px;}
+  #idleSpeedo.rest-on #isRestClock{display:block;}
+  #idleSpeedo.rest-on #isGauge > svg, #idleSpeedo.rest-on #isGaugeTxt, #idleSpeedo.rest-on #isHdg{visibility:hidden;}
+  body:not(.dark) #isRestClock svg circle:first-child{stroke:#e2e8f0;}
+  body:not(.dark) #isRestEnd{color:#64748b;}
   #isSpeed{font-size:clamp(72px,21vw,104px);font-weight:700;line-height:.9;letter-spacing:-3px;font-variant-numeric:tabular-nums;}
   #isUnit{font-size:12px;font-weight:700;letter-spacing:5px;color:#8b95a7;margin-top:4px;}
   #isState{margin-top:8px;font-size:11px;font-weight:800;letter-spacing:1.5px;padding:4px 10px;border-radius:999px;white-space:nowrap;}
@@ -34486,6 +34581,15 @@ setInterval(function() {
     </svg>
     <div id="isHdg">--</div>
     <div id="isGaugeTxt"><div id="isSpeed">0</div><div id="isUnit">MPH</div><div id="isState"></div><div id="isOverTag">SLOW DOWN</div></div>
+    <!-- Reloj del descanso de 10 h (en lugar del velocímetro, con Sleeper Berth) -->
+    <div id="isRestClock" aria-label="Descanso 10 h">
+      <svg viewBox="0 0 200 200" aria-hidden="true">
+        <circle cx="100" cy="100" r="88" fill="none" stroke="#1c2537" stroke-width="10"/>
+        <circle id="isRestArc" cx="100" cy="100" r="88" fill="none" stroke="#818cf8" stroke-width="10" stroke-linecap="round"
+                stroke-dasharray="0 552.92" transform="rotate(-90 100 100)"/>
+      </svg>
+      <div class="rt"><div class="rl">😴 DESCANSO 10 H</div><div id="isRestT">10:00:00</div><div id="isRestEnd"></div></div>
+    </div>
   </div>
   <div id="isPanel">
   <div id="isNav"><span id="isNavA">⬆️</span><div class="nt"><div id="isNavD"></div><div id="isNavI"></div></div></div>
