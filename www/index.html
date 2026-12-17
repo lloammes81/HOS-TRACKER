@@ -14866,6 +14866,9 @@ async function _osmTruckItems(area, timeoutMs) {
   // Ahorro de búsquedas HERE: solo se vuelve a buscar si el mapa se movió
   // 5 millas o más desde la última búsqueda, o si se alejó el zoom 2+ niveles.
   let lastC = null, lastZ = 0, lastMap = null;
+  // Búsqueda en curso: mientras el mapa sigue al camión no se lanza otra
+  // (antes cada movimiento cancelaba la anterior y los íconos nunca salían)
+  let pendC = null, pendMap = null;
   const seen = new Map();
   const esc = t => String(t).replace(/[&<>"]/g, ch => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[ch]));
   function kindOf(it) {
@@ -14888,6 +14891,8 @@ async function _osmTruckItems(area, timeoutMs) {
     if (!hk || map.getZoom() < MIN_ZOOM) return;
     const c0 = map.getCenter(), z0 = map.getZoom();
     if (lastC && lastMap === map && z0 > lastZ - 2 && haversine(lastC[0], lastC[1], c0.lat, c0.lng) < 5) return;
+    if (pendC && pendMap === map && haversine(pendC[0], pendC[1], c0.lat, c0.lng) < 5) return;
+    pendC = [c0.lat, c0.lng]; pendMap = map;
     const b = map.getBounds(), id = ++reqId;
     const url = 'https://browse.search.hereapi.com/v1/browse?at=' + map.getCenter().lat.toFixed(5) + ',' + map.getCenter().lng.toFixed(5) +
       '&in=bbox:' + [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()].map(v => v.toFixed(5)).join(',') +
@@ -14898,10 +14903,11 @@ async function _osmTruckItems(area, timeoutMs) {
       try {
         j = { items: await _osmTruckItems('(' + [b.getSouth(), b.getWest(), b.getNorth(), b.getEast()].map(v => v.toFixed(5)).join(',') + ')') };
       } catch (e) {
-        const r = await fetch(url); if (!r.ok) return;
+        const r = await fetch(url); if (!r.ok) { if (id === reqId) pendC = null; return; }
         j = await r.json();
       }
-      if (id !== reqId) return;
+      if (id === reqId) pendC = null;
+      // Los resultados siguen siendo válidos aunque el mapa se haya movido: ponerlos igual
       lastC = [c0.lat, c0.lng]; lastZ = z0; lastMap = map;
       if (!layer || layerMap !== map) { if (layer) try { layer.remove(); } catch (e) {} layer = L.layerGroup(); layerMap = map; seen.clear(); }
       (j.items || []).forEach(it => {
@@ -14918,7 +14924,7 @@ async function _osmTruckItems(area, timeoutMs) {
       // Límite de memoria: quitar los más viejos
       while (seen.size > 400) { const k = seen.keys().next().value; layer.removeLayer(seen.get(k)); seen.delete(k); }
       if (map.getZoom() >= MIN_ZOOM && !map.hasLayer(layer)) layer.addTo(map);
-    } catch (e) {}
+    } catch (e) { if (id === reqId) pendC = null; }
   }
   function onMove(map) {
     if (layer && layerMap === map) {
