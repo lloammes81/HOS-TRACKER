@@ -34567,6 +34567,19 @@ setInterval(function() {
   /* Tablets: velocímetro más grande */
   @media (min-width: 700px) and (min-height: 1000px){ #isLoc,#isGauge,#isBottom{zoom:1.35;} }
   @media (min-width: 1000px) and (orientation: landscape){ #isLoc,#isGauge,#isBottom{zoom:1;} }
+  /* Tablet acostada con ruta: pantalla dividida (velocímetro a la izquierda, mapa con la ruta a la derecha) */
+  #idleSpeedo > #isMapPane{display:none;position:absolute;top:0;right:0;bottom:0;width:50vw;z-index:2;cursor:default;
+    border-left:1px solid rgba(255,255,255,.10);background:#0b1324;}
+  #idleSpeedo.split > #isMapPane{display:block;}
+  #idleSpeedo.split{padding-right:calc(50vw + 16px);}
+  #idleSpeedo.split > #isAlert{max-width:calc(50vw - 32px);}
+  #isMap{position:absolute;inset:0;}
+  #isMapCenter{position:absolute;right:14px;bottom:calc(env(safe-area-inset-bottom) + 18px);z-index:1000;width:52px;height:52px;border-radius:50%;
+    border:none;background:#fff;color:#0f172a;font-size:24px;box-shadow:0 6px 18px rgba(15,23,42,.3);display:none;align-items:center;justify-content:center;cursor:pointer;}
+  #isMapPane.free #isMapCenter{display:flex;}
+  .is-truck-ic{width:30px !important;height:30px !important;margin:-15px 0 0 -15px !important;border-radius:50%;background:#10b981;border:3px solid #fff;
+    box-shadow:0 0 0 4px rgba(16,185,129,.3),0 3px 10px rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;font-size:15px;line-height:1;}
+  .is-dest-ic{font-size:28px;line-height:1;width:30px !important;height:30px !important;margin:-28px 0 0 -6px !important;filter:drop-shadow(0 2px 3px rgba(0,0,0,.5));}
 </style>
 <div id="idleSpeedo" role="dialog" aria-label="Speedometer">
   <div id="isAlert" role="alert" aria-live="assertive"><div class="ic"></div><div><div class="tt"></div><div class="mm"></div></div><div class="bar"></div></div>
@@ -34633,6 +34646,7 @@ setInterval(function() {
     <div id="isNotifCol"><div id="isNotifs"></div></div>
   </div>
   <div id="isHint">TOCA PARA VOLVER</div>
+  <div id="isMapPane"><div id="isMap"></div><button type="button" id="isMapCenter" aria-label="Centrar en el camión">🎯</button></div>
 </div>
 <script>
 (function () {
@@ -35324,6 +35338,8 @@ setInterval(function() {
   }
 
   function activity(ev) {
+    // Pantalla dividida: tocar el mapa lo mueve, no cierra el velocímetro
+    if (el.classList.contains('show') && ev && ev.target && ev.target.closest && ev.target.closest('#isMapPane')) { arm(); return; }
     if (el.classList.contains('show')) {
       // El toque que cierra el velocímetro no debe "atravesar" a la app
       if (ev && ev.cancelable) { ev.preventDefault(); ev.stopPropagation(); }
@@ -35357,6 +35373,107 @@ setInterval(function() {
   document.addEventListener('visibilitychange', () => { if (document.hidden) hide(); else keepAwake(); arm(); });
   keepAwake();
   arm();
+})();
+</script>
+<script>
+/* ══ Tablet acostada con ruta: pantalla dividida ══
+   Mientras el velocímetro está en pantalla, con un destino puesto y la tablet
+   de lado, la mitad derecha muestra el mapa con la ruta y el camión. Mapa
+   propio (no toca el mapa grande ni la navegación). Al girar a vertical o
+   sin ruta, el velocímetro vuelve a ocupar toda la pantalla. */
+(function(){
+  const el = document.getElementById('idleSpeedo');
+  const pane = document.getElementById('isMapPane');
+  if (!el || !pane || !window.matchMedia) return;
+  const mq = window.matchMedia('(orientation: landscape) and (min-width: 900px) and (min-height: 500px)');
+  let map = null, tile = null, tileStyle = null, glow = null, line = null, drawnGeo = null, truck = null, flag = null, drawnDest = null;
+  let unsub = null, freeUntil = 0, freeTimer = null, lastFix = null, fitted = false;
+
+  function ensureMap() {
+    if (map || typeof L === 'undefined') return;
+    map = L.map('isMap', { zoomControl: false, attributionControl: false, doubleClickZoom: true, scrollWheelZoom: true }).setView([39.5, -98.35], 5);
+    map.on('dragstart', goFree);
+    L.control.scale({ maxWidth: 100, imperial: true, metric: false, position: 'bottomleft' }).addTo(map);
+  }
+  function setTile() {
+    const st = (typeof currentMapStyle !== 'undefined') ? currentMapStyle : 'dark';
+    if (tile && tileStyle === st) return;
+    try {
+      if (tile) map.removeLayer(tile);
+      tile = (typeof _mkTile === 'function') ? _mkTile(st, true) : L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 });
+      tile.addTo(map); tileStyle = st;
+    } catch (e) {}
+  }
+  function drawRoute() {
+    const geo = (typeof roadGeometry !== 'undefined') ? roadGeometry : null;
+    if (geo !== drawnGeo) {
+      if (glow) { map.removeLayer(glow); glow = null; }
+      if (line) { map.removeLayer(line); line = null; }
+      if (Array.isArray(geo) && geo.length > 1) {
+        glow = L.polyline(geo, { color: '#020617', weight: 13, opacity: .38, interactive: false }).addTo(map);
+        line = L.polyline(geo, { color: '#2563eb', weight: 7, opacity: 1, interactive: false }).addTo(map);
+      }
+      drawnGeo = geo; fitted = false;
+    }
+    const d = (typeof destination !== 'undefined') ? destination : null;
+    const dk = d && d.lat != null ? d.lat + ',' + (d.lon != null ? d.lon : d.lng) : null;
+    if (dk !== drawnDest) {
+      if (flag) { map.removeLayer(flag); flag = null; }
+      if (dk) flag = L.marker([d.lat, d.lon != null ? d.lon : d.lng], { interactive: false, icon: L.divIcon({ className: 'is-dest-ic', html: '🏁' }) }).addTo(map);
+      drawnDest = dk;
+    }
+  }
+  function follow(force) {
+    if (!map) return;
+    if (!force && Date.now() < freeUntil) return;
+    if (lastFix) {
+      const z = map.getZoom() < 11 ? 13 : map.getZoom();
+      map.setView([lastFix.lat, lastFix.lon], z, { animate: !force });
+    } else if (line && !fitted) {
+      try { map.fitBounds(line.getBounds(), { padding: [30, 30] }); fitted = true; } catch (e) {}
+    }
+  }
+  function onFix(f) {
+    if (!f || f.lat == null || !map) return;
+    lastFix = f;
+    const ll = [f.lat, f.lon];
+    if (!truck) truck = L.marker(ll, { interactive: false, zIndexOffset: 1000, icon: L.divIcon({ className: 'is-truck-ic', html: '🚛' }) }).addTo(map);
+    else truck.setLatLng(ll);
+    follow(false);
+  }
+  function goFree() {
+    freeUntil = Date.now() + 20000; pane.classList.add('free');
+    clearTimeout(freeTimer);
+    freeTimer = setTimeout(() => { pane.classList.remove('free'); follow(false); }, 20500);
+  }
+  document.getElementById('isMapCenter').addEventListener('click', () => {
+    freeUntil = 0; clearTimeout(freeTimer); pane.classList.remove('free'); follow(true);
+  });
+
+  function start() {
+    ensureMap(); if (!map) return;
+    setTile(); drawRoute();
+    setTimeout(() => { try { map.invalidateSize(); follow(true); } catch (e) {} }, 60);
+    if (window.HOSGps && !unsub) {
+      unsub = window.HOSGps.onFix(onFix);
+      try { const f = window.HOSGps.lastFix(); if (f) onFix(f); } catch (e) {}
+    }
+  }
+  function stop() {
+    if (unsub) { unsub(); unsub = null; }
+  }
+  function sync() {
+    const on = el.classList.contains('show') && el.classList.contains('has-route') && mq.matches;
+    if (on !== el.classList.contains('split')) {
+      el.classList.toggle('split', on);
+      if (on) start(); else stop();
+    } else if (on && map) { setTile(); drawRoute(); }
+  }
+  new MutationObserver(sync).observe(el, { attributes: true, attributeFilter: ['class'] });
+  try { mq.addEventListener('change', sync); } catch (e) { mq.addListener(sync); }
+  window.addEventListener('resize', () => { if (map && el.classList.contains('split')) { try { map.invalidateSize(); } catch (e) {} } });
+  // La ruta puede cambiar mientras el velocímetro está abierto (recalcular)
+  setInterval(() => { if (map && el.classList.contains('split')) { try { drawRoute(); follow(false); } catch (e) {} } }, 10000);
 })();
 </script>
 <script>
