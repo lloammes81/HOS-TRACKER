@@ -37609,8 +37609,12 @@ body.dark #page-plan.active::before{
 }
 @media (min-width: 1000px) and (orientation: landscape) {
   .page > .container { zoom: var(--app-fit, 1); }
+  /* el alto mínimo de la pantalla descuenta la barra de abajo agrandada (sin espacio para deslizar) */
+  .App > .page.active { min-height: calc(100vh - var(--tab-h) - 76px * (var(--app-fit-bar, 1) - 1)); }
 }
 /* Teléfonos angostos: la tarjeta de horas ya no se sale por la derecha */
+/* Pantalla principal: se encoge lo justo para que todo quepa sin deslizar */
+#page-plan > .container { zoom: var(--plan-fit, var(--app-fit, 1)) !important; }
 #chSide { grid-template-columns: minmax(0, 1fr); }
 #chDate { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
@@ -37650,9 +37654,39 @@ body:not(.dark) .pref-place-chip.active { color: #047857 !important; }
     r.setProperty('--app-fit', f);
     r.setProperty('--app-fit-bar', fb);
   }
-  fit();
-  window.addEventListener('resize', fit);
-  window.addEventListener('orientationchange', function(){ setTimeout(fit, 250); });
+  /* Pantalla principal sin deslizar: mide lo que ocupa y lo encoge hasta que
+     quepa arriba de la barra de abajo (nunca menos de 0.72 para que se lea). */
+  var _pfBusy = false;
+  function fitPlan(){
+    if (_pfBusy) return;
+    var c = document.querySelector('#page-plan > .container');
+    var bar = document.querySelector('.tab-bar');
+    if (!c || !bar) return;
+    var rc = c.getBoundingClientRect();
+    if (!rc.height) return;                       /* la pantalla principal no está a la vista */
+    var base = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--app-fit')) || 1;
+    var cur = parseFloat(getComputedStyle(c).zoom) || 1;
+    var barTop = bar.getBoundingClientRect().top;
+    var avail = (barTop > 0 ? barTop : window.innerHeight) - 10;
+    var natural = rc.height / cur;                /* alto sin encoger */
+    var f = Math.min(base, avail / natural);
+    f = Math.max(0.72, Math.floor(f * 100) / 100);
+    if (Math.abs(f - cur) < 0.01) return;
+    _pfBusy = true;
+    document.documentElement.style.setProperty('--plan-fit', f);
+    requestAnimationFrame(function(){ _pfBusy = false; });
+  }
+  function fitAll(){ fit(); fitPlan(); }
+  fitAll();
+  window.addEventListener('resize', fitAll);
+  window.addEventListener('load', fitPlan);
+  document.addEventListener('DOMContentLoaded', fitPlan);
+  try {
+    var _ro = new ResizeObserver(function(){ fitPlan(); });
+    var _startRO = function(){ var c = document.querySelector('#page-plan > .container'); if (c) _ro.observe(c); };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', _startRO); else _startRO();
+  } catch (e) {}
+  window.addEventListener('orientationchange', function(){ setTimeout(fitAll, 250); });
 })();
 </script>
 </body>
