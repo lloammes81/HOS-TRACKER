@@ -12789,8 +12789,8 @@ function updateSpeedometer(mph) {
     _dashNumEl.textContent = Math.round(mph);
     _dashNumEl.style.color = '';  // controlled by .over CSS class
   }
-  if (_dashLimEl && typeof currentTruckSpeedLimit !== 'undefined' && currentTruckSpeedLimit) {
-    _dashLimEl.textContent = currentTruckSpeedLimit;
+  if (_dashLimEl && typeof currentTruckSpeedLimit !== 'undefined') {
+    _dashLimEl.textContent = currentTruckSpeedLimit || '--';
   }
   if (_dashLimSign) _dashLimSign.classList.toggle('over', !!over);
   const _dashSpdoEl = document.getElementById('dashSpeedoWrap');
@@ -13501,12 +13501,10 @@ async function detectStateAndUpdateLimit(lat, lon) {
 
   // 1) Instant offline lookup — no network needed
   const offlineCode = _coordToStateCode(lat, lon);
-  if (offlineCode && offlineCode !== currentStateCode) {
-    const limits = STATE_SPEED_LIMITS[offlineCode];
-    if (limits && speedLimitActive) {
-      currentStateCode = offlineCode;
-      updateMapSpeedSign(limits.truck, limits.car, offlineCode, offlineCode);
-    }
+  // (No se pone el máximo de interestatal del estado como límite de la vía:
+  // el límite lo da fetchRoadSpeedLimit con los datos de la vía.)
+  if (offlineCode && offlineCode !== currentStateCode && STATE_SPEED_LIMITS[offlineCode]) {
+    currentStateCode = offlineCode;
   }
 
   // 2) Then try API-based geocode for precise state name (async, no blocking)
@@ -13517,10 +13515,6 @@ async function detectStateAndUpdateLimit(lat, lon) {
   if (code !== _prevCode) {
     currentStateCode = code;
     lastBorderWarnState = ''; // reset border warning for next state
-    if (speedLimitActive) {
-      const limits = STATE_SPEED_LIMITS[code];
-      if (limits) updateMapSpeedSign(limits.truck, limits.car, code, stateRaw);
-    }
     // Bienvenida solo al cruzar a otro estado (no al abrir la app en el mismo estado)
     let _lastWelcome = '';
     try { _lastWelcome = localStorage.getItem('hos_last_state') || ''; } catch(e) {}
@@ -13566,11 +13560,7 @@ async function fetchRoadSpeedLimit(lat, lon) {
   // If state not yet detected, get it offline immediately before Overpass call
   if (!currentStateCode) {
     const offCode = _coordToStateCode(lat, lon);
-    if (offCode) {
-      currentStateCode = offCode;
-      const lim = STATE_SPEED_LIMITS[offCode];
-      if (lim) updateMapSpeedSign(lim.truck, lim.car, offCode, offCode);
-    }
+    if (offCode) currentStateCode = offCode;
   }
 
   const isMetric = ['ON', 'BC', 'AB', 'QC', 'MX'].includes(currentStateCode);
@@ -13684,32 +13674,26 @@ async function fetchRoadSpeedLimit(lat, lon) {
   let _stCode = currentStateCode;
   try { const _oc = _coordToStateCode(lat, lon); if (_oc && STATE_SPEED_LIMITS[_oc]) _stCode = _oc; } catch (e) {}
   const stateLimits = STATE_SPEED_LIMITS[_stCode];
-  let truckMph;
+  // Máximo para camiones solo en los estados que tienen un límite APARTE para
+  // camiones (AR, CA, ID, IN, MI, MT, OR, WA, MX, ON, BC, AB). En los demás el
+  // camión lleva el límite publicado de la vía: antes se recortaba al máximo de
+  // la tabla y salía mal donde la vía marca más (TX 80/85, UT/WY/OK 80,
+  // KY/NH 70).
+  const truckCap = (stateLimits && stateLimits.truck < stateLimits.car) ? stateLimits.truck : null;
+  let truckMph = null;
   if (valid(hgvMph)) {
-    // Límite específico para camiones marcado en la vía (nunca más que el
-    // máximo para camiones del estado)
-    truckMph = stateLimits?.truck ? Math.min(hgvMph, stateLimits.truck) : hgvMph;
+    // Límite para camiones marcado en la vía: se usa tal cual (p. ej. Oregón
+    // 65 para camiones en tramos de la I-84, aunque el máximo general es 55)
+    truckMph = hgvMph;
   } else {
     const posted = valid(osmMph) ? osmMph : (valid(ttMph) ? ttMph : null);
     if (posted) {
       // Camiones: nunca más que el límite publicado ni que el máximo
       // para camiones del estado (p. ej. CA 55 aunque la vía marque 70)
-      truckMph = stateLimits?.truck ? Math.min(posted, stateLimits.truck) : posted;
-    } else {
-      // Sin límite publicado — derivar por tipo de vía
-      const topType = els[0]?.tags?.highway || '';
-      if (!topType || ['motorway','motorway_link','trunk','trunk_link'].includes(topType)) {
-        truckMph = stateLimits?.truck;                       // Interestatal / autopista
-      } else if (['primary','primary_link'].includes(topType)) {
-        truckMph = Math.min(stateLimits?.truck || 65, 55);   // Arterial
-      } else if (['secondary','secondary_link'].includes(topType)) {
-        truckMph = 45;                                       // Colectora suburbana
-      } else if (['tertiary','tertiary_link'].includes(topType)) {
-        truckMph = 35;                                       // Arterial urbana
-      } else {
-        truckMph = 25;                                       // Residencial
-      }
+      truckMph = truckCap ? Math.min(posted, truckCap) : posted;
     }
+    // Sin límite publicado: no se inventa un número (antes salía el máximo
+    // del estado o 55/45/35/25 según el tipo de vía). El letrero muestra "--".
   }
 
   // Reglas del estado fuera de la interestatal / autopista
@@ -13719,21 +13703,17 @@ async function fetchRoadSpeedLimit(lat, lon) {
     truckMph = Math.min(truckMph, _nf);
   }
 
-  if (truckMph) {
-    if (truckMph !== currentTruckSpeedLimit) {
-      updateMapSpeedSign(truckMph, stateLimits?.car || truckMph, _stCode, _stCode);
-    }
-  } else if (!currentStateCode) {
-    lastRoadSpeedCheck = 0;
+  if (truckMph !== currentTruckSpeedLimit) {
+    updateMapSpeedSign(truckMph, stateLimits?.car || truckMph, _stCode, _stCode);
   }
 }
 
 function updateMapSpeedSign(truckMph, carMph, code, stateName) {
   currentTruckSpeedLimit = Number(truckMph) || null;
   const _dl = document.getElementById('dashLimitNum');
-  if (_dl && currentTruckSpeedLimit) _dl.textContent = currentTruckSpeedLimit;
+  if (_dl) _dl.textContent = currentTruckSpeedLimit || '--';
   const _sl = document.getElementById('speedoLimitNum');
-  if (_sl && currentTruckSpeedLimit) _sl.textContent = currentTruckSpeedLimit;
+  if (_sl) _sl.textContent = currentTruckSpeedLimit || '--';
   _scheduleLimitChangeAlert();
 }
 
