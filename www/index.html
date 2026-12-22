@@ -35117,6 +35117,16 @@ setInterval(function() {
     try { list = (typeof _notifList !== 'undefined' && Array.isArray(_notifList)) ? _notifList : []; } catch (e) {}
     try { unread = (typeof _notifUnread !== 'undefined') ? _notifUnread : 0; } catch (e) {}
     const ago = ts => { try { return typeof _notifTimeAgo === 'function' ? _notifTimeAgo(ts) : ''; } catch (e) { return ''; } };
+    // La tarjeta se limpia sola: cada alerta se ve 10 s y luego se quita
+    // (el historial de la campanita no se toca).
+    const NOTIF_SHOW_MS = 10000, now = Date.now();
+    list = list.filter(n => n && n.ts && now - n.ts < NOTIF_SHOW_MS);
+    unread = list.length;
+    clearTimeout(renderNotifs._t);
+    if (list.length) {
+      const next = Math.min(...list.map(n => n.ts + NOTIF_SHOW_MS)) - now;
+      renderNotifs._t = setTimeout(() => { try { renderNotifs(); } catch (e) {} }, Math.max(50, next + 50));
+    }
     let h = `<div class="hd"><span>${isEs() ? 'ALERTAS' : 'ALERTS'}</span>${unread > 0 ? `<span class="bd">${unread > 9 ? '9+' : unread}</span>` : ''}</div>`;
     const route = routeNotices();
     if (route) {
