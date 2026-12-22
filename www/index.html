@@ -37597,5 +37597,63 @@ body.dark #page-plan.active::before{
   } catch(e){}
 })();
 </script>
+<style id="autoAjustePantalla">
+/* ══ Auto-ajuste a la pantalla del dispositivo ══
+   --app-fit lo calcula el script de abajo según el ancho/alto real de la pantalla:
+   teléfono = 1 (sin cambios), tablet y computadora = todo más grande para llenar la pantalla. */
+@media (min-width: 700px) and (min-height: 600px) {
+  .page > .container { zoom: var(--app-fit, 1.2); }
+  .tab-bar { zoom: var(--app-fit-bar, 1); }
+  /* la barra de abajo crece: dejar el mismo espacio extra al final de cada pantalla */
+  .App { padding-bottom: calc(var(--tab-h) + 76px * (var(--app-fit-bar, 1) - 1)); }
+}
+@media (min-width: 1000px) and (orientation: landscape) {
+  .page > .container { zoom: var(--app-fit, 1); }
+}
+/* Teléfonos angostos: la tarjeta de horas ya no se sale por la derecha */
+#chSide { grid-template-columns: minmax(0, 1fr); }
+#chDate { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+/* ══ Mejor contraste (textos que se leían poco) ══ */
+#mhCalcBtn, body:not(.dark) #mhCalcBtn { background: #047857 !important; }
+body.dark .mh-lbl { color: #94a3b8 !important; }
+body.dark #mhCycleFree.mh-blue { color: #60a5fa !important; }
+body.dark .hero-kpi-lbl { color: rgba(203,213,225,.9) !important; }
+body.dark .comm-page-sub { color: rgba(255,255,255,.72) !important; }
+body.dark .pref-place-chip.active { color: #34d399 !important; }
+body:not(.dark) .ch-n2 { color: #0f766e !important; }
+body:not(.dark) #page-settings [style*="color:#94a3b8"] { color: #64748b !important; }
+/* Herramientas (tema claro): colores más firmes para que el texto blanco se lea */
+body:not(.dark) #page-tools .tool-page-btn:nth-of-type(1) { --t3a:#e11d48; --t3b:#9f1239; --t3edge:#881337; }
+body:not(.dark) #page-tools .tool-page-btn:nth-of-type(2) { --t3a:#2563eb; --t3b:#1e40af; --t3edge:#1e3a8a; }
+body:not(.dark) #page-tools .tool-page-btn:nth-of-type(3) { --t3a:#ea580c; --t3b:#c2410c; --t3edge:#9a3412; }
+body:not(.dark) #page-tools .tpb-sub { color: #fff !important; }
+body:not(.dark) .tab-bar .tab-btn.active, body:not(.dark) .tab-bar .tab-btn.active span { color: #065f46 !important; }
+body:not(.dark) .sett-section-title { color: #475569 !important; }
+body:not(.dark) .pref-place-chip.active { color: #047857 !important; }
+</style>
+<script>
+/* Calcula cuánto agrandar la app según la pantalla (y al girar el dispositivo) */
+(function(){
+  function fit(){
+    var w = window.innerWidth, h = window.innerHeight, f = 1, fb = 1;
+    if (w >= 1000 && w > h) {            /* tablet de lado / computadora: 2 columnas de 1040 px */
+      f = Math.min((w - 60) / 1040, h / 560, 1.6);
+      fb = Math.min(w / 1100, 1.4);
+    } else if (w >= 700 && h >= 600) {   /* tablet de pie: una columna de 520 px */
+      f = Math.min((w - 40) / 520, 1.6);
+      fb = Math.min(w / 700, 1.4);
+    }
+    f = Math.max(1, Math.round(f * 100) / 100);
+    fb = Math.max(1, Math.round(fb * 100) / 100);
+    var r = document.documentElement.style;
+    r.setProperty('--app-fit', f);
+    r.setProperty('--app-fit-bar', fb);
+  }
+  fit();
+  window.addEventListener('resize', fit);
+  window.addEventListener('orientationchange', function(){ setTimeout(fit, 250); });
+})();
+</script>
 </body>
 </html>
