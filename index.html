@@ -37915,5 +37915,292 @@ body:not(.dark) .pref-place-chip.active { color: #047857 !important; }
   window.addEventListener('orientationchange', function(){ setTimeout(fitAll, 250); });
 })();
 </script>
+<!-- ══════════════════════════════════════════════════════════
+     Conexión con el panel de administración
+     Manda a Firebase: usuario (sin PIN), consultas de soporte, errores y
+     conteo de uso. Lee: avisos, funciones apagadas, mantenimiento,
+     notificaciones y bloqueo. Todo es "mejor esfuerzo": si Firebase no
+     responde, la app sigue igual que antes.
+══════════════════════════════════════════════════════════ -->
+<style id="panelBridgeStyle">
+#pbBanner{position:fixed;left:10px;right:10px;top:calc(env(safe-area-inset-top,0px) + 8px);z-index:9500;display:none;align-items:flex-start;gap:10px;padding:11px 12px;border-radius:12px;font:600 13px/1.35 'DM Sans',sans-serif;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+#pbBanner.info{background:#1e3a8a;color:#dbeafe}#pbBanner.warn{background:#92400e;color:#fef3c7}#pbBanner.bad{background:#991b1b;color:#fee2e2}
+#pbBanner span{flex:1}
+#pbBanner button{background:rgba(255,255,255,.15);border:0;color:inherit;width:26px;height:26px;border-radius:50%;font-size:15px;flex:none}
+#pbWall{position:fixed;inset:0;z-index:99990;background:#0b1220;color:#e5e7eb;display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:32px;font-family:'DM Sans',sans-serif}
+#pbWall .ic{font-size:54px;margin-bottom:14px}#pbWall h2{font-size:22px;margin-bottom:8px}#pbWall p{color:#9ca3af;font-size:15px;max-width:340px}
+#pbWall a{margin-top:20px;color:#60a5fa;font-weight:700}
+#pbNotif{position:fixed;left:12px;right:12px;top:calc(env(safe-area-inset-top,0px) + 10px);z-index:9600;display:none;background:var(--surface,#111827);color:var(--text,#f9fafb);border:1px solid var(--border,#374151);border-radius:16px;padding:14px;box-shadow:0 12px 32px rgba(0,0,0,.45);font-family:'DM Sans',sans-serif}
+#pbNotif b{display:block;font-size:15px;margin-bottom:3px}#pbNotif p{font-size:13px;color:var(--muted,#9ca3af);white-space:pre-wrap}
+#pbNotif button{margin-top:10px;width:100%;border:0;border-radius:10px;padding:10px;background:#2563eb;color:#fff;font-weight:700}
+.pb-off{display:none!important}
+#pbSupport{background:var(--surface2);border:1.5px solid rgba(124,58,237,.3);border-radius:14px;padding:14px;margin-bottom:14px}
+#pbSupport .t{font-size:13px;font-weight:800;color:var(--text);margin-bottom:8px}
+#pbSupport input,#pbSupport textarea{width:100%;box-sizing:border-box;background:var(--surface);border:1px solid var(--border);border-radius:10px;color:var(--text);padding:10px;font:14px 'DM Sans',sans-serif;margin-bottom:8px}
+#pbSupport textarea{min-height:80px;resize:vertical}
+#pbSupport .send{width:100%;border:0;border-radius:10px;padding:11px;background:#7c3aed;color:#fff;font-weight:800;font-size:14px}
+#pbSupport .tk{border-top:1px solid var(--border);margin-top:12px;padding-top:10px}
+#pbSupport .tk .h{display:flex;justify-content:space-between;gap:8px;font-size:13px;font-weight:700;color:var(--text)}
+#pbSupport .tk .st{font-size:11px;font-weight:700;color:var(--muted)}
+#pbSupport .m{font-size:13px;padding:8px 10px;border-radius:10px;margin-top:6px;white-space:pre-wrap;background:var(--surface);color:var(--text)}
+#pbSupport .m.a{background:rgba(124,58,237,.18)}
+#pbSupport .m small{display:block;font-size:10px;color:var(--muted);margin-top:3px}
+#pbSupport .rp{display:flex;gap:6px;margin-top:8px}
+#pbSupport .rp input{margin:0}
+#pbSupport .rp button{border:0;border-radius:10px;padding:0 12px;background:#7c3aed;color:#fff;font-weight:700}
+</style>
+<div id="pbBanner" role="status"><span id="pbBannerTx"></span><button type="button" id="pbBannerX" aria-label="Cerrar aviso">×</button></div>
+<div id="pbWall"><div class="ic" id="pbWallIc"></div><h2 id="pbWallT"></h2><p id="pbWallP"></p><a href="mailto:soporte@hostrack.app" id="pbWallA">Escribir a soporte</a></div>
+<div id="pbNotif" role="alert"><b id="pbNotifT"></b><p id="pbNotifB"></p><button type="button" id="pbNotifOk">Entendido</button></div>
+<script type="module">
+import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getDatabase, ref, set, update, push, onValue, query, limitToLast, increment, serverTimestamp }
+  from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+
+const APP_VERSION = '6.0';
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const LS = { get(k, d){ try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch(e){ return d; } },
+             set(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} } };
+
+let db = null;
+try {
+  const app = getApps().length ? getApp() : initializeApp({
+    apiKey: "AIzaSyBZbNe3zPyeRHFX9P3Dkww-BA844O_IOfQ",
+    authDomain: "hos-tracker-chat.firebaseapp.com",
+    databaseURL: "https://hos-tracker-chat-default-rtdb.firebaseio.com",
+    projectId: "hos-tracker-chat",
+    storageBucket: "hos-tracker-chat.firebasestorage.app",
+    messagingSenderId: "390077980024",
+    appId: "1:390077980024:web:65d312be4c52809de43c8d"
+  });
+  db = getDatabase(app);
+  const auth = getAuth(app);
+  signInAnonymously(auth).catch(()=>{});
+  // Espera la sesión anónima (o 6 s) antes de escribir, para que las reglas "auth != null" la dejen pasar.
+  const ready = new Promise(res => { const u = onAuthStateChanged(auth, x => { if (x) { u(); res(); } }); setTimeout(res, 6000); });
+  ready.then(start).catch(()=>{});
+} catch (e) { /* sin Firebase: la app sigue igual */ }
+
+/* ── Identidad del teléfono ── */
+let DEVICE = localStorage.getItem('hos_device_id');
+if (!DEVICE) { DEVICE = 'dev_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); try { localStorage.setItem('hos_device_id', DEVICE); } catch(e){} }
+const PREV_SEEN = +(localStorage.getItem('hos_last_open') || 0);
+try { localStorage.setItem('hos_last_open', String(Date.now())); } catch(e){}
+function platform(){
+  const p = window.Capacitor?.getPlatform?.();
+  if (p === 'android') return 'Android';
+  if (p === 'ios') return 'iPhone';
+  if (/iPhone|iPad/.test(navigator.userAgent)) return 'iPhone';
+  if (/Android/.test(navigator.userAgent)) return 'Android';
+  return 'Web';
+}
+function model(){ const m = navigator.userAgent.match(/Android [\d.]+; ([^;)]+)/); return m ? m[1].trim().slice(0, 40) : (/iPhone/.test(navigator.userAgent) ? 'iPhone' : ''); }
+function profile(){ try { return JSON.parse(localStorage.getItem('hos_user') || 'null') || {}; } catch(e){ return {}; } }
+const safe = p => { try { return Promise.resolve(p).catch(()=>{}); } catch(e){ return Promise.resolve(); } };
+
+/* ── 1. Usuario ── */
+function syncUser(){
+  if (!db) return;
+  const p = profile(), u = {
+    name: String(p.name || 'Sin perfil').slice(0, 60),
+    company: String(p.company || '').slice(0, 80),
+    state: String(p.state || '').slice(0, 4),
+    truckType: String(p.truckType || '').slice(0, 30),
+    platform: platform(), model: model(), appVersion: APP_VERSION,
+    lastSeen: serverTimestamp()
+  };
+  if (p.id) u.profileId = String(p.id).slice(0, 64);
+  if (!localStorage.getItem('hos_device_registered')) {
+    u.createdAt = p.createdAt || Date.now();
+    try { localStorage.setItem('hos_device_registered', '1'); } catch(e){}
+  }
+  safe(update(ref(db, 'users/' + DEVICE), u));
+}
+['registerUser', 'loginUser', 'logoutUser'].forEach(fn => {
+  const orig = window[fn];
+  if (typeof orig !== 'function') return;
+  window[fn] = function(){ const r = orig.apply(this, arguments); setTimeout(syncUser, 300); return r; };
+});
+
+/* ── 2. Avisos, funciones, mantenimiento y bloqueo ── */
+const FEATURE_SEL = {
+  scanner: '#mhScanner, [onclick*="openScannerSheet"]',
+  diesel: '#fuelWidget, [onclick*="showServiceOnMap(\'diesel\'"]',
+  communityReports: '#reportSideBtn',
+  fleetLink: '#fleetLinkFab'
+};
+let disabled = new Set(), blocked = false, maint = null;
+function applyFeatures(){
+  document.querySelectorAll('.pb-off').forEach(el => el.classList.remove('pb-off'));
+  disabled.forEach(f => document.querySelectorAll(FEATURE_SEL[f]).forEach(el => el.classList.add('pb-off')));
+}
+document.addEventListener('click', e => {
+  for (const f of disabled) {
+    if (e.target.closest && e.target.closest(FEATURE_SEL[f])) {
+      e.preventDefault(); e.stopPropagation();
+      if (typeof showToast === 'function') showToast('info', '⏸️', 'No disponible', 'Esta función está pausada por un momento.', 3500);
+      return;
+    }
+  }
+}, true);
+function wall(){
+  const w = $('pbWall');
+  if (blocked) { $('pbWallIc').textContent = '🔒'; $('pbWallT').textContent = 'Cuenta suspendida'; $('pbWallP').textContent = 'Tu acceso a la app está pausado. Si crees que es un error, escríbenos.'; $('pbWallA').style.display = ''; w.style.display = 'flex'; }
+  else if (maint) { $('pbWallIc').textContent = '🛠️'; $('pbWallT').textContent = 'En mantenimiento'; $('pbWallP').textContent = maint; $('pbWallA').style.display = 'none'; w.style.display = 'flex'; }
+  else w.style.display = 'none';
+}
+function banner(a){
+  const b = $('pbBanner');
+  if (!a || !a.active || !a.text || LS.get('pb_ann_closed', '') === a.text) { b.style.display = 'none'; return; }
+  b.className = ['info','warn','bad'].includes(a.level) ? a.level : 'info';
+  $('pbBannerTx').textContent = a.text; b.style.display = 'flex';
+  $('pbBannerX').onclick = () => { LS.set('pb_ann_closed', a.text); b.style.display = 'none'; };
+}
+
+/* ── 3. Notificaciones ── */
+let nQueue = [];
+function showNextNotif(){
+  const box = $('pbNotif');
+  if (box.style.display === 'block' || !nQueue.length) return;
+  const n = nQueue.shift();
+  $('pbNotifT').textContent = n.title || ''; $('pbNotifB').textContent = n.body || ''; box.style.display = 'block';
+  $('pbNotifOk').onclick = () => { box.style.display = 'none'; setTimeout(showNextNotif, 300); };
+  try { navigator.vibrate && navigator.vibrate([60, 40, 60]); } catch(e){}
+}
+function onNotifs(all){
+  const seen = new Set(LS.get('pb_notif_seen', [])), p = profile(), now = Date.now();
+  Object.entries(all || {}).sort((a, b) => (a[1].ts || 0) - (b[1].ts || 0)).forEach(([id, n]) => {
+    if (seen.has(id) || !n || now - (n.ts || 0) > 7 * 86400000) return;
+    const ok = n.audience === 'all' || (n.audience === 'state' && p.state && p.state === n.target)
+      || (n.audience === 'user' && n.userId === DEVICE) || (n.audience === 'inactive' && PREV_SEEN && (n.ts - PREV_SEEN) > 7 * 86400000);
+    if (!ok) return;
+    seen.add(id); nQueue.push(n);
+    safe(set(ref(db, `notifications/${id}/seenBy/${DEVICE}`), true));
+  });
+  LS.set('pb_notif_seen', [...seen].slice(-200));
+  showNextNotif();
+}
+
+/* ── 4. Soporte dentro de la app ── */
+function myTickets(){ return LS.get('pb_tickets', []); }
+const tkData = {};
+function renderSupport(){
+  const box = $('pbSupport'); if (!box) return;
+  const list = myTickets().map(id => [id, tkData[id]]).filter(x => x[1]).sort((a, b) => (b[1].updatedAt || b[1].ts) - (a[1].updatedAt || a[1].ts));
+  $('pbTk').innerHTML = list.map(([id, t]) => {
+    const msgs = [{ from:'user', text:t.message, ts:t.ts }, ...Object.values(t.replies || {}).sort((a, b) => a.ts - b.ts)];
+    return `<div class="tk"><div class="h"><span>${esc(t.subject || 'Consulta')}</span><span class="st">${t.status === 'closed' ? 'Resuelta' : t.lastFrom === 'admin' ? 'Te respondimos' : 'Enviada'}</span></div>
+      ${msgs.map(m => `<div class="m ${m.from === 'admin' ? 'a' : ''}">${esc(m.text)}<small>${m.from === 'admin' ? 'Soporte' : 'Tú'} · ${new Date(m.ts).toLocaleString()}</small></div>`).join('')}
+      <div class="rp"><input placeholder="Responder…" maxlength="1000" data-rp="${esc(id)}"><button type="button" data-rpb="${esc(id)}">Enviar</button></div></div>`;
+  }).join('');
+}
+function watchTicket(id){
+  onValue(ref(db, 'support/' + id), s => {
+    const t = s.val(); if (!t) return;
+    const prev = tkData[id]; tkData[id] = t; renderSupport();
+    if (prev && t.lastFrom === 'admin' && (t.updatedAt || 0) > (prev.updatedAt || 0) && typeof showToast === 'function')
+      showToast('info', '💬', 'Soporte te respondió', 'Abre Soporte para ver la respuesta.', 6000);
+  }, () => {});
+}
+function mountSupport(){
+  const sheet = $('supportSheet'); if (!sheet || $('pbSupport')) return;
+  const scroll = sheet.children[2]; if (!scroll) return;
+  const div = document.createElement('div'); div.id = 'pbSupport';
+  div.innerHTML = `<div class="t">✉️ Escríbenos aquí</div>
+    <input id="pbSubj" maxlength="80" placeholder="Asunto (ej.: no carga el clima)">
+    <textarea id="pbMsg" maxlength="1500" placeholder="Cuéntanos qué pasa o qué necesitas"></textarea>
+    <input id="pbContact" maxlength="80" placeholder="Tu WhatsApp o correo (opcional)">
+    <button type="button" class="send" id="pbSend">Enviar a soporte</button><div id="pbTk"></div>`;
+  scroll.insertBefore(div, scroll.children[1] || null);
+  $('pbContact').value = LS.get('pb_contact', '');
+  $('pbSend').onclick = async () => {
+    const msg = $('pbMsg').value.trim(); if (!msg) { $('pbMsg').focus(); return; }
+    const p = profile(), contact = $('pbContact').value.trim(); LS.set('pb_contact', contact);
+    const t = { userId: DEVICE, name: String(p.name || 'Sin perfil').slice(0, 60), subject: $('pbSubj').value.trim().slice(0, 80), message: msg.slice(0, 1500),
+      contact: contact.slice(0, 80), platform: platform(), appVersion: APP_VERSION, ts: Date.now(), updatedAt: Date.now(), status: 'open', lastFrom: 'user' };
+    $('pbSend').disabled = true;
+    try {
+      const r = push(ref(db, 'support')); await set(r, t);
+      LS.set('pb_tickets', [...myTickets(), r.key].slice(-20)); watchTicket(r.key);
+      $('pbMsg').value = ''; $('pbSubj').value = '';
+      if (typeof showToast === 'function') showToast('success', '✅', 'Enviado', 'Te respondemos aquí mismo, en Soporte.', 4000);
+    } catch (e) {
+      if (typeof showToast === 'function') showToast('danger', '⚠️', 'No se pudo enviar', 'Revisa tu conexión o usa WhatsApp o correo.', 5000);
+    }
+    $('pbSend').disabled = false;
+  };
+  div.addEventListener('click', async e => {
+    const id = e.target.dataset && e.target.dataset.rpb; if (!id) return;
+    const inp = div.querySelector(`[data-rp="${CSS.escape(id)}"]`), text = inp.value.trim(); if (!text) return;
+    const now = Date.now(); inp.value = '';
+    safe(push(ref(db, `support/${id}/replies`), { from: 'user', text: text.slice(0, 1000), ts: now }));
+    safe(update(ref(db, 'support/' + id), { lastFrom: 'user', updatedAt: now, status: 'open' }));
+  });
+  renderSupport();
+}
+
+/* ── 5. Errores (máximo 5 por sesión, sin repetir) ── */
+let errSent = 0; const errSeen = new Set();
+function screenName(){
+  const d = document.querySelector('dialog[open]'); if (d && d.id) return d.id;
+  const o = [...document.querySelectorAll('[id$="Overlay"]')].find(el => el.offsetParent !== null || getComputedStyle(el).display === 'flex');
+  return o ? o.id : 'Inicio';
+}
+function reportError(msg, stack){
+  if (!db || errSent >= 5) return;
+  msg = String(msg || '').slice(0, 300);
+  if (!msg || msg === 'Script error.' || errSeen.has(msg)) return;
+  errSeen.add(msg); errSent++;
+  safe(push(ref(db, 'errors'), { msg, stack: String(stack || '').slice(0, 1500), screen: screenName(), platform: platform(), model: model(), appVersion: APP_VERSION, userId: DEVICE, ts: Date.now() }));
+}
+window.addEventListener('error', e => reportError(e.message, e.error && e.error.stack ? e.error.stack : (e.filename ? e.filename + ':' + e.lineno : '')));
+window.addEventListener('unhandledrejection', e => { const r = e.reason; reportError(r && r.message ? r.message : String(r), r && r.stack); });
+
+/* ── 6. Uso de funciones (se junta y se manda cada minuto) ── */
+const USAGE_SEL = {
+  route: '#mhCalcBtn, [onclick*="calculateRoute"]',
+  weather: '[onclick*="openWeatherPanel"]',
+  scanner: '#mhScanner, [onclick*="openScannerSheet"]',
+  diesel: '#fuelWidget, [onclick*="showServiceOnMap(\'diesel\'"]',
+  reports: '#reportSideBtn',
+  speedo: '[onclick*="showSpeedometer"]',
+  fleet: '#fleetLinkFab',
+  support: '[onclick*="openSupportSheet"]'
+};
+let usage = {};
+document.addEventListener('click', e => {
+  if (!e.target.closest) return;
+  for (const [f, sel] of Object.entries(USAGE_SEL)) if (e.target.closest(sel)) { usage[f] = (usage[f] || 0) + 1; break; }
+}, true);
+function flushUsage(){
+  if (!db || !Object.keys(usage).length) return;
+  const day = new Date().toISOString().slice(0, 10), upd = {};
+  for (const [f, n] of Object.entries(usage)) upd[f] = increment(n);
+  usage = {};
+  safe(update(ref(db, 'usage/' + day), upd));
+}
+
+/* ── Arranque ── */
+function start(){
+  if (!db) return;
+  syncUser();
+  setInterval(() => { if (document.visibilityState === 'visible') syncUser(); }, 5 * 60000);
+  setInterval(flushUsage, 60000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushUsage(); });
+  onValue(ref(db, `users/${DEVICE}/blocked`), s => { blocked = s.val() === true; wall(); }, () => {});
+  onValue(ref(db, 'config/app'), s => {
+    const c = s.val() || {};
+    banner(c.announcement);
+    maint = c.maintenance && c.maintenance.active ? (c.maintenance.message || 'Volvemos en unos minutos.') : null;
+    disabled = new Set(Object.entries(c.features || {}).filter(([k, v]) => v === false && FEATURE_SEL[k]).map(([k]) => k));
+    applyFeatures(); wall();
+  }, () => {});
+  onValue(query(ref(db, 'notifications'), limitToLast(20)), s => onNotifs(s.val()), () => {});
+  mountSupport();
+  myTickets().forEach(watchTicket);
+}
+</script>
 </body>
 </html>
