@@ -1,0 +1,37 @@
+name: Programa de escritorio (HOS Tracker Admin)
+
+on:
+  push:
+    branches: [main]
+    paths: ['escritorio/**', '.github/workflows/escritorio.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Copiar el panel dentro del programa
+        shell: bash
+        run: cp admin/index.html escritorio/index.html
+      - name: Armar el instalador
+        working-directory: escritorio
+        shell: bash
+        run: |
+          npm install --no-audit --no-fund
+          npx electron-builder --win nsis --x64 --publish never
+      - name: Publicar en Releases
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VER=$(node -p "require('./escritorio/package.json').version")
+          TAG="admin-v$VER"
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "HOS Tracker Admin $VER" --notes "Instalador del panel de administración para Windows. La pantalla se actualiza sola al abrir el programa." --latest
+          gh release upload "$TAG" "escritorio/dist/HOS-Tracker-Admin-Setup.exe" --clobber
