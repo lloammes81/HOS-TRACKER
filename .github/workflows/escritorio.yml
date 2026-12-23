@@ -4,6 +4,11 @@ on:
   push:
     branches: [main]
     paths: ['escritorio/**', '.github/workflows/escritorio.yml']
+  # El auto-merge empuja a main con GITHUB_TOKEN y eso no dispara `push`;
+  # por eso también corre al terminar el auto-merge (igual que deploy.yml).
+  workflow_run:
+    workflows: ["Auto-merge claude branch to main"]
+    types: [completed]
   workflow_dispatch:
 
 permissions:
@@ -12,21 +17,38 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: ¿Ya existe el instalador de esta versión?
+        id: check
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VER=$(node -p "require('./escritorio/package.json').version")
+          if gh release view "admin-v$VER" --json assets --jq '.assets[].name' 2>/dev/null | grep -q HOS-Tracker-Admin-Setup.exe; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"; echo "La versión $VER ya está publicada."
+          fi
       - uses: actions/setup-node@v4
+        if: steps.check.outputs.skip != 'true'
         with:
           node-version: 22
       - name: Copiar el panel dentro del programa
+        if: steps.check.outputs.skip != 'true'
         shell: bash
         run: cp admin/index.html escritorio/index.html
       - name: Armar el instalador
+        if: steps.check.outputs.skip != 'true'
         working-directory: escritorio
         shell: bash
         run: |
           npm install --no-audit --no-fund
           npx electron-builder --win nsis --x64 --publish never
       - name: Publicar en Releases
+        if: steps.check.outputs.skip != 'true'
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
