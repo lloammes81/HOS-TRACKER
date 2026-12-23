@@ -20381,20 +20381,11 @@ function showHosDashboard() {
       const _dLeftSecs = window._hosTracker
         ? Math.max(0, Math.floor(window._hosTracker.driveLeft() * 3600))
         : 0;
-      // Segundos de la regresiva ACTIVA, para que el dashboard se vea vivo y sea
-      // un conteo real:
-      //  • Manejando → segundos del tiempo de MANEJO (baja al rodar).
-      //  • Parado pero EN TURNO → segundos de la ventana de 14h (corre en tiempo
-      //    real aunque estés detenido) → tic-tac continuo 59→00.
-      //  • Sin turno → queda quieto (no hay reloj corriendo, es correcto).
-      const _moving = (typeof fmVehicleMoving !== 'undefined' && fmVehicleMoving);
-      let _activeSecs = _dLeftSecs;
-      if (!_moving && typeof hosShiftStartTime !== 'undefined' && hosShiftStartTime) {
-        _activeSecs = Math.max(0, Math.floor(14 * 3600 - (Date.now() - hosShiftStartTime) / 1000));
-      }
-      const _ss = _activeSecs % 60;
-      _sc.textContent = String(_ss).padStart(2, '0');
-      _sc.style.color = _ss <= 5 ? '#ef4444' : _ss <= 15 ? '#f97316' : 'rgba(255,255,255,0.75)';
+      // Los segundos pertenecen al reloj de MANEJO (11h) y SOLO avanzan cuando el
+      // vehículo se mueve — igual que el anillo de 11h y el de 70h (ciclo).
+      // Detenido se congelan a propósito: el tiempo de manejo no corre parado.
+      _sc.textContent = String(_dLeftSecs % 60).padStart(2, '0');
+      _sc.style.color = _dLeftSecs < 3600 ? (_dLeftSecs < 1800 ? '#ef4444' : '#f59e0b') : 'rgba(255,255,255,0.75)';
     }
     const dMax = Math.min(
       Math.max(0.1, parseFloat(document.getElementById('dailyHoursInput')?.value) || 11),
@@ -26991,7 +26982,7 @@ window._hosRefreshAll = function (onProgress) {
   // ── Versión de la app: visible para diagnóstico ─────────────────────────
   // Debe coincidir con CACHE_VERSION de sw.js. Al detectar cambio de versión
   // tras una recarga, avisa al conductor para confirmar que el update llegó.
-  window.APP_BUILD = 'v62-rings';
+  window.APP_BUILD = 'v52-rings';
   try {
     const _prevBuild = localStorage.getItem('hos_app_build');
     localStorage.setItem('hos_app_build', window.APP_BUILD);
