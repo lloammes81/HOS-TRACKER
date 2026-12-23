@@ -377,7 +377,7 @@ tbody tr:hover td{background:var(--surface-2)}
   <div class="main">
     <div class="topbar">
       <div class="crumbs"><span>Console</span><span data-i="chev"></span><b id="crumb">Resumen</b></div>
-      <div class="search-box"><span data-i="search"></span><input class="input" id="gSearch" placeholder="Buscar usuarios…"><kbd>/</kbd></div>
+      <div class="search-box"><span data-i="search"></span><input class="input" id="gSearch" placeholder="Buscar usuarios o código…"><kbd>/</kbd></div>
       <span class="conn demo-flag hidden" id="demoFlag">Datos de ejemplo</span>
       <span class="conn" id="conn"><i></i><span>Conectando…</span></span>
       <button class="btn btn-ghost btn-icon bell" id="bellBtn" title="Consultas sin responder"><span data-i="bell"></span><span class="dot hidden" id="bellDot"></span></button>
@@ -766,7 +766,7 @@ function drawDonut(users){
 const PAGE = 10;
 function filteredUsers(){
   const q = $("#qUsers").value.trim().toLowerCase(), pl = $("#uPlat").value, f = st.userFilter, now = Date.now();
-  return usersArr().filter(u => (!q || [u.name,u.company,u.state,u.truckType].join(" ").toLowerCase().includes(q))
+  return usersArr().filter(u => (!q || [u.name,u.company,u.state,u.truckType,u.regCode].join(" ").toLowerCase().includes(q))
     && (!pl || u.platform===pl)
     && (!f || (f==="active" && now-(u.lastSeen||0)<7*DAY) || (f==="new" && now-(u.createdAt||0)<7*DAY) || (f==="blocked" && u.blocked)))
     .sort((a,b)=>(b.lastSeen||0)-(a.lastSeen||0));
@@ -777,7 +777,7 @@ function renderUsers(){
   const slice = list.slice(st.userPage*PAGE, st.userPage*PAGE+PAGE), now = Date.now();
   $("#nAll").textContent = nf(Object.keys(data.users).length);
   $("#tUsers").innerHTML = slice.map(u=>`<tr class="click" data-u="${esc(u.id)}">
-    <td><div class="cell-user">${avatar(u.name)}<div><b>${esc(u.name)}</b><span>${esc(u.truckType||"")}</span></div></div></td>
+    <td><div class="cell-user">${avatar(u.name)}<div><b>${esc(u.name)}</b><span>${u.regCode?'<code style="font:11px ui-monospace,monospace">'+esc(u.regCode)+'</code> · ':''}${esc(u.truckType||"")}</span></div></div></td>
     <td class="t2">${esc(u.company||"—")}</td><td class="t2">${esc(u.state||"—")}</td><td class="t2">${esc(u.platform||"—")}</td>
     <td class="t2">${fmtDate(u.createdAt)}</td><td class="t2">${ago(u.lastSeen)}</td>
     <td>${u.blocked?'<span class="badge bad">Bloqueado</span>': now-(u.lastSeen||0)<7*DAY ? '<span class="badge ok">Activo</span>' : '<span class="badge">Inactivo</span>'}</td></tr>`).join("")
@@ -792,8 +792,8 @@ $("#pgPrev").onclick = () => { st.userPage--; renderUsers(); };
 $("#pgNext").onclick = () => { st.userPage++; renderUsers(); };
 $("#tUsers").onclick = e => { const r = e.target.closest("[data-u]"); if(r) openUser(r.dataset.u); };
 $("#csvBtn").onclick = () => {
-  const rows = [["Nombre","Empresa","Estado","Camión","Dispositivo","Registrado","Último uso","Bloqueado"]];
-  filteredUsers().forEach(u=>rows.push([u.name,u.company,u.state,u.truckType,u.platform,u.createdAt?new Date(u.createdAt).toISOString().slice(0,10):"",u.lastSeen?new Date(u.lastSeen).toISOString().slice(0,16).replace("T"," "):"",u.blocked?"sí":"no"]));
+  const rows = [["Código","Nombre","Empresa","Estado","Camión","Dispositivo","Registrado","Último uso","Bloqueado"]];
+  filteredUsers().forEach(u=>rows.push([u.regCode||"",u.name,u.company,u.state,u.truckType,u.platform,u.createdAt?new Date(u.createdAt).toISOString().slice(0,10):"",u.lastSeen?new Date(u.lastSeen).toISOString().slice(0,16).replace("T"," "):"",u.blocked?"sí":"no"]));
   const csv = rows.map(r=>r.map(c=>'"'+String(c??"").replace(/"/g,'""')+'"').join(",")).join("\n");
   const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["\ufeff"+csv],{type:"text/csv"})); a.download = "usuarios-hos-tracker.csv"; a.click();
   toast("Lista descargada","download");
@@ -810,6 +810,7 @@ function openUser(id){
       <div style="display:flex;gap:14px;align-items:center">${avatar(u.name,"lg")}<div><div style="font-size:17px;font-weight:600">${esc(u.name)}</div>
         <div style="margin-top:4px">${u.blocked?'<span class="badge bad">Bloqueado</span>':'<span class="badge ok">Activo</span>'}</div></div></div>
       <dl class="dl">
+        <dt>Código</dt><dd style="font:600 13px ui-monospace,monospace;letter-spacing:1px">${esc(u.regCode||"—")}</dd>
         <dt>Empresa</dt><dd>${esc(u.company||"—")}</dd><dt>Estado</dt><dd>${esc(u.state||"—")}</dd>
         <dt>Camión</dt><dd>${esc(u.truckType||"—")}</dd><dt>Dispositivo</dt><dd>${esc(u.platform||"—")}${u.appVersion?" · app "+esc(u.appVersion):""}</dd>
         <dt>Registrado</dt><dd>${fmtDate(u.createdAt)}</dd><dt>Último uso</dt><dd>${ago(u.lastSeen)}</dd>
@@ -853,7 +854,7 @@ function renderSupport(){
   const t = data.support[st.selTicket];
   if(!t){ $("#conv").innerHTML = `<div class="empty" style="margin:auto">${icon("msg")}<div>Elige una consulta para verla</div></div>`; return; }
   const keep = $("#replyText")?.value || "";
-  $("#conv").innerHTML = `<div class="ch">${avatar(t.name)}<div style="flex:1;min-width:0"><h3>${esc(t.subject||"Consulta")}</h3><p>${esc(t.name||"Usuario")}${t.contact?" · "+esc(t.contact):""}${t.platform?" · "+esc(t.platform):""}${t.appVersion?" · app "+esc(t.appVersion):""}</p></div>
+  $("#conv").innerHTML = `<div class="ch">${avatar(t.name)}<div style="flex:1;min-width:0"><h3>${esc(t.subject||"Consulta")}</h3><p>${esc(t.name||"Usuario")}${(t.regCode||(data.users[t.userId]||{}).regCode)?" · "+esc(t.regCode||data.users[t.userId].regCode):""}${t.contact?" · "+esc(t.contact):""}${t.platform?" · "+esc(t.platform):""}${t.appVersion?" · app "+esc(t.appVersion):""}</p></div>
       ${t.status==="closed"?'<span class="badge">Resuelta</span>':'<span class="badge warn">Abierta</span>'}
       <button class="btn btn-sm" id="closeT">${icon(t.status==="closed"?"refresh":"check")}${t.status==="closed"?"Reabrir":"Marcar resuelta"}</button></div>
     <div class="msgs" id="msgs">${msgsOf(t).map(m=>`<div class="msg ${m.from==="admin"?"me":""}">${m.from==="admin"?"":avatar(t.name)}<div><div class="bub">${esc(m.text)}</div><div class="meta">${m.from==="admin"?"Tú":esc(t.name||"Usuario")} · ${ago(m.ts)}</div></div></div>`).join("")}</div>
@@ -1197,7 +1198,8 @@ $("#demoBtn").onclick = () => {
   for(let i=0;i<248;i++){
     const age = Math.pow(rnd(),1.6)*120*DAY, r = rnd();
     data.users["u"+i] = { name:`${pick(FN)} ${pick(LN)}`, company:pick(CO), state:pick(STATES), truckType:pick(TT),
-      platform: r<.68?"Android":r<.94?"iPhone":"Web", createdAt: now-age, lastSeen: now - Math.min(age, Math.pow(rnd(),2.2)*30*DAY), blocked: rnd()<.015, appVersion: rnd()<.8?"6.0":"5.9" };
+      platform: r<.68?"Android":r<.94?"iPhone":"Web", createdAt: now-age, lastSeen: now - Math.min(age, Math.pow(rnd(),2.2)*30*DAY), blocked: rnd()<.015, appVersion: rnd()<.8?"6.0":"5.9",
+      regCode: "HT-"+Array.from({length:6},()=>"ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[Math.floor(rnd()*32)]).join("") };
   }
   const U = k => data.users[k].name;
   data.support = {

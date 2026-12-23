@@ -38001,8 +38001,44 @@ function profile(){ try { return JSON.parse(localStorage.getItem('hos_user') || 
 const safe = p => { try { return Promise.resolve(p).catch(()=>{}); } catch(e){ return Promise.resolve(); } };
 
 /* ── 1. Usuario ── */
+/* Código de registro propio de cada usuario (ej. HT-7K4M2Q): se crea una sola vez
+   al tener perfil, se guarda en el perfil local, se muestra en "Mi Perfil" y se
+   envía al panel para buscar al usuario cuando pide soporte. */
+function ensureRegCode(){
+  try {
+    if (typeof currentUser === 'undefined' || !currentUser || !currentUser.id) return '';
+    if (!currentUser.regCode) {
+      const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', r = new Uint32Array(6);
+      crypto.getRandomValues(r);
+      currentUser.regCode = 'HT-' + Array.from(r, n => abc[n % abc.length]).join('');
+      if (typeof persistCurrentUserToProfiles === 'function') persistCurrentUserToProfiles();
+      else localStorage.setItem('hos_user', JSON.stringify(currentUser));
+    }
+    return currentUser.regCode;
+  } catch(e){ return ''; }
+}
+function showRegCode(){
+  const code = ensureRegCode(), cdl = document.getElementById('pvCdl');
+  if (!cdl) return;
+  let box = document.getElementById('pvRegCodeBox');
+  if (!code) { if (box) box.remove(); return; }
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'pvRegCodeBox';
+    box.style.cssText = 'background:#0f172a;border-radius:12px;padding:12px;text-align:center;grid-column:1/-1';
+    box.innerHTML = '<div id="pvRegCode" style="color:#fbbf24;font-size:15px;font-weight:800;letter-spacing:1.5px;user-select:all"></div>'
+      + '<div style="color:#64748b;font-size:11px;margin-top:2px">Código de registro · dáselo a soporte si necesitas ayuda</div>';
+    cdl.parentElement.after(box);
+  }
+  box.querySelector('#pvRegCode').textContent = code;
+}
+if (typeof window.showProfileView === 'function') {
+  const origSPV = window.showProfileView;
+  window.showProfileView = function(){ const r = origSPV.apply(this, arguments); try { showRegCode(); } catch(e){} return r; };
+}
 function syncUser(){
   if (!db) return;
+  const code = ensureRegCode();
   const p = profile(), u = {
     name: String(p.name || 'Sin perfil').slice(0, 60),
     company: String(p.company || '').slice(0, 80),
@@ -38012,6 +38048,7 @@ function syncUser(){
     lastSeen: serverTimestamp()
   };
   if (p.id) u.profileId = String(p.id).slice(0, 64);
+  u.regCode = code || '';
   if (!localStorage.getItem('hos_device_registered')) {
     u.createdAt = p.createdAt || Date.now();
     try { localStorage.setItem('hos_device_registered', '1'); } catch(e){}
@@ -38119,7 +38156,7 @@ function mountSupport(){
     const msg = $('pbMsg').value.trim(); if (!msg) { $('pbMsg').focus(); return; }
     const p = profile(), contact = $('pbContact').value.trim(); LS.set('pb_contact', contact);
     const t = { userId: DEVICE, name: String(p.name || 'Sin perfil').slice(0, 60), subject: $('pbSubj').value.trim().slice(0, 80), message: msg.slice(0, 1500),
-      contact: contact.slice(0, 80), platform: platform(), appVersion: APP_VERSION, ts: Date.now(), updatedAt: Date.now(), status: 'open', lastFrom: 'user' };
+      contact: contact.slice(0, 80), regCode: ensureRegCode(), platform: platform(), appVersion: APP_VERSION, ts: Date.now(), updatedAt: Date.now(), status: 'open', lastFrom: 'user' };
     $('pbSend').disabled = true;
     try {
       const r = push(ref(db, 'support')); await set(r, t);
