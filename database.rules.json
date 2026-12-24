@@ -92,9 +92,18 @@
           ".validate": "newData.isBoolean()"
         },
         "$field": {
-          ".write": "auth != null && $field !== 'blocked'"
+          ".write": "auth != null && $field !== 'blocked' && $field !== 'plan'"
+        },
+        "plan": {
+          ".read": true,
+          ".write": "auth != null && (root.child('admins/' + auth.uid).val() === true || (root.child('staff/' + auth.uid + '/active').val() === true && root.child('staff/' + auth.uid + '/perms/planes').val() === true))"
         }
-      }
+      },
+      ".indexOn": [
+        "createdAt",
+        "lastSeen",
+        "plan/tier"
+      ]
     },
     "support": {
       ".read": "auth != null && (root.child('admins/' + auth.uid).val() === true || (root.child('staff/' + auth.uid + '/active').val() === true && root.child('staff/' + auth.uid + '/perms/soporte').val() === true))",
@@ -139,7 +148,10 @@
     },
     "config": {
       ".read": true,
-      ".write": "auth != null && (root.child('admins/' + auth.uid).val() === true || (root.child('staff/' + auth.uid + '/active').val() === true && root.child('staff/' + auth.uid + '/perms/ajustes').val() === true))"
+      ".write": "auth != null && (root.child('admins/' + auth.uid).val() === true || (root.child('staff/' + auth.uid + '/active').val() === true && root.child('staff/' + auth.uid + '/perms/ajustes').val() === true))",
+      "plans": {
+        ".write": "auth != null && (root.child('admins/' + auth.uid).val() === true || (root.child('staff/' + auth.uid + '/active').val() === true && root.child('staff/' + auth.uid + '/perms/planes').val() === true))"
+      }
     },
     "staff": {
       ".read": "auth != null && root.child('admins/' + auth.uid).val() === true",
@@ -189,6 +201,15 @@
         "$other": {
           ".validate": false
         }
+      }
+    },
+    "ops": {
+      ".read": "auth != null && (root.child('admins/' + auth.uid).val() === true || (root.child('staff/' + auth.uid + '/active').val() === true && root.child('staff/' + auth.uid + '/perms/ajustes').val() === true))",
+      ".write": "auth != null && (root.child('admins/' + auth.uid).val() === true || (root.child('staff/' + auth.uid + '/active').val() === true && root.child('staff/' + auth.uid + '/perms/ajustes').val() === true))",
+      "alerts": {
+        ".indexOn": [
+          "ts"
+        ]
       }
     }
   }

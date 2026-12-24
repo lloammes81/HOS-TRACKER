@@ -1,0 +1,31 @@
+name: Robot del panel (resumen y alertas)
+
+on:
+  schedule:
+    - cron: "7 * * * *"   # cada hora, al minuto 7
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: robot-panel
+  cancel-in-progress: false
+
+jobs:
+  robot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install --quiet google-auth requests
+      - name: Revisar y avisar
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          MAIL_USER: ${{ secrets.MAIL_USER }}
+          MAIL_PASS: ${{ secrets.MAIL_PASS }}
+          STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
+        run: python .github/robot/robot.py

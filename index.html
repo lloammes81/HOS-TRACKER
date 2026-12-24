@@ -38118,6 +38118,43 @@ document.addEventListener('click', e => {
     }
   }
 }, true);
+/* Plan Pro: las funciones que el panel marca como Pro piden pago a quien no es Pro (el clima nunca). */
+let plans = {}, myPlan = null;
+const iAmPro = () => !!myPlan && myPlan.tier === 'pro' && (!myPlan.until || myPlan.until > Date.now());
+function proSheet(){
+  let el = document.getElementById('pbPro');
+  if (!el) {
+    el = document.createElement('div'); el.id = 'pbPro';
+    el.style.cssText = 'position:fixed;inset:0;z-index:9700;display:flex;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.55);font-family:"DM Sans",sans-serif';
+    el.innerHTML = '<div style="width:100%;max-width:480px;background:var(--surface,#111827);color:var(--text,#f9fafb);border-radius:20px 20px 0 0;padding:22px 20px calc(env(safe-area-inset-bottom,0px) + 20px);text-align:center">'
+      + '<div style="font-size:34px">🔒</div><b id="pbProT" style="display:block;font-size:18px;margin:6px 0 4px"></b>'
+      + '<p id="pbProP" style="font-size:14px;color:var(--muted,#9ca3af);margin:0 0 14px"></p>'
+      + '<div id="pbProPrice" style="font-size:26px;font-weight:800;margin-bottom:14px"></div>'
+      + '<button type="button" id="pbProGo" style="width:100%;border:0;border-radius:12px;padding:13px;background:#f59e0b;color:#111;font-weight:800;font-size:15px">Hazte Pro</button>'
+      + '<button type="button" id="pbProX" style="width:100%;border:0;background:none;color:var(--muted,#9ca3af);padding:12px;font-size:14px">Ahora no</button>'
+      + '<p style="font-size:11px;color:var(--muted,#9ca3af);margin:4px 0 0">Después de pagar, Pro se activa solo en menos de una hora.</p></div>';
+    document.body.appendChild(el);
+    el.addEventListener('click', e => { if (e.target === el || e.target.id === 'pbProX') el.style.display = 'none'; });
+    el.querySelector('#pbProGo').onclick = () => {
+      if (!/^https:\/\/(buy|checkout)\.stripe\.com\//.test(plans.link || '')) return;
+      const u = new URL(plans.link); u.searchParams.set('client_reference_id', DEVICE);
+      window.open(u.toString(), '_blank');
+      el.style.display = 'none';
+    };
+  }
+  el.querySelector('#pbProT').textContent = 'Función ' + (plans.name || 'Pro');
+  el.querySelector('#pbProP').textContent = plans.pitch || 'Esta función es parte del plan Pro.';
+  el.querySelector('#pbProPrice').textContent = plans.price ? ('$' + Number(plans.price).toFixed(2) + (plans.period === 'único' ? '' : ' / ' + plans.period)) : '';
+  el.style.display = 'flex';
+}
+document.addEventListener('click', e => {
+  if (!plans.active || !plans.link || iAmPro() || !e.target.closest) return;
+  for (const f of Object.keys(plans.features || {})) {
+    if (plans.features[f] && FEATURE_SEL[f] && e.target.closest(FEATURE_SEL[f])) {
+      e.preventDefault(); e.stopPropagation(); proSheet(); return;
+    }
+  }
+}, true);
 function wall(){
   const w = $('pbWall');
   if (blocked) { $('pbWallIc').textContent = '🔒'; $('pbWallT').textContent = 'Cuenta suspendida'; $('pbWallP').textContent = 'Tu acceso a la app está pausado. Si crees que es un error, escríbenos.'; $('pbWallA').style.display = ''; w.style.display = 'flex'; }
@@ -38273,6 +38310,11 @@ function start(){
     applyFeatures(); wall();
   }, () => {});
   onValue(query(ref(db, 'notifications'), limitToLast(20)), s => onNotifs(s.val()), () => {});
+  onValue(ref(db, 'config/plans'), s => { plans = s.val() || {}; }, () => {});
+  onValue(ref(db, `users/${DEVICE}/plan`), s => {
+    const prev = iAmPro(); myPlan = s.val();
+    if (!prev && iAmPro() && typeof showToast === 'function') showToast('success', '⭐', 'Ya eres Pro', 'Gracias. Tus funciones Pro están activas.', 5000);
+  }, () => {});
   mountSupport();
   myTickets().forEach(watchTicket);
 }
