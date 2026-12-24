@@ -38712,11 +38712,19 @@ function settingsFields(){
   if (tn) { add(tn.previousElementSibling && tn.previousElementSibling.classList.contains('profile-select-label') ? tn.previousElementSibling : null); add(tn); }
   if (row) { add(row.previousElementSibling && row.previousElementSibling.classList.contains('profile-select-label') ? row.previousElementSibling : null); add(row); }
   if (pi) add(pi.parentElement && pi.parentElement !== (row && row.parentElement) ? pi.parentElement : pi);
+  // Medidas del camión y clave HERE: también se quitan (pedido del dueño).
+  const lbl = el => el && el.previousElementSibling && el.previousElementSibling.classList.contains('profile-select-label') ? el.previousElementSibling : null;
+  const hi = $('truckHeightFtInput'), grid = hi && hi.parentElement && hi.parentElement.parentElement, hk = $('hereKeyInput');
+  if (grid && grid.classList && !grid.classList.contains('profile-card')) { add(lbl(grid)); add(grid); }
+  if (hk) { add(lbl(hk)); add(hk); }
   return out;
 }
 function syncSettings(acc){
   const reg = !!(acc && acc.driver && acc.driver.address);
   settingsFields().forEach(el => { el.style.display = reg ? 'none' : ''; });
+  // Como ya no se pueden ver ni corregir, se borran: la ruta usa las medidas típicas
+  // del tipo de camión y la app usa su propia clave HERE.
+  if (reg) { try { localStorage.removeItem('hos_truck_custom'); localStorage.removeItem('hos_here_key'); } catch(e){} }
   if (!reg || acc.driver.addressLat == null) return;
   try {
     const d = acc.driver, cur = JSON.parse(localStorage.getItem('hos_pref_place') || 'null') || {};
