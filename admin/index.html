@@ -106,7 +106,7 @@ textarea.input{height:auto;padding:9px 11px;resize:vertical}
 .lg-sec{display:flex;align-items:center;gap:8px;margin-top:18px;padding-top:16px;border-top:1px solid rgba(255,255,255,.07);font-size:12px;color:#64748b}
 .lg-sec svg{width:14px;height:14px;color:#34d399;flex:none}
 .lg-rt{margin-bottom:18px}.lg-rt h2{font-size:17px;font-weight:600;color:#fff;letter-spacing:-.01em}.lg-rt p{margin-top:6px;font-size:13px;line-height:1.5;color:#94a3b8}
-#resetForm.hidden,#loginForm.hidden{display:none}
+#resetForm.hidden,#loginForm.hidden,#newPassForm.hidden,#npFields.hidden{display:none}
 .lg-foot{position:relative;margin-top:26px;font-size:12px;color:#475569;text-align:center}
 .divider{display:flex;align-items:center;gap:12px;color:var(--text-3);font-size:12px;margin:20px 0}
 .divider::before,.divider::after{content:"";flex:1;height:1px;background:var(--border)}
@@ -358,6 +358,18 @@ tbody tr:hover td{background:var(--surface-2)}
       <button class="lg-btn" id="loginBtn" type="submit"><span class="lg-spin"></span><span id="loginTxt">Iniciar sesión</span></button>
       <div class="lg-msg" id="loginErr" role="alert"></div>
     </form>
+    <form id="newPassForm" class="hidden" novalidate>
+      <div class="lg-rt"><h2 id="npTitle">Verificando tu cuenta…</h2><p id="npSub">Estamos comprobando el código de tu correo.</p></div>
+      <div id="npFields" class="hidden">
+        <div class="field"><label for="np1">Nueva contraseña</label>
+          <div class="lg-in" data-i="lock"><input class="input" id="np1" type="password" autocomplete="new-password" placeholder="Mínimo 8 caracteres"></div></div>
+        <div class="field"><label for="np2">Confirmar contraseña</label>
+          <div class="lg-in" data-i="lock"><input class="input" id="np2" type="password" autocomplete="new-password" placeholder="Repite la contraseña"></div></div>
+        <button class="lg-btn" id="npBtn" type="submit"><span class="lg-spin"></span><span id="npTxt">Cambiar contraseña</span></button>
+      </div>
+      <div class="lg-msg" id="npMsg" role="alert"></div>
+      <div style="text-align:center;margin-top:6px"><button type="button" class="lg-link" id="npBack">← Ir a iniciar sesión</button></div>
+    </form>
     <form id="resetForm" class="hidden" novalidate>
       <div class="lg-rt"><h2>Recuperar contraseña</h2><p>Escribe el correo de tu cuenta de administrador. Te enviaremos un enlace temporal para crear una contraseña nueva.</p></div>
       <div class="field"><label for="resetEmail">Correo electrónico</label>
@@ -601,7 +613,7 @@ tbody tr:hover td{background:var(--surface-2)}
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged, sendPasswordResetEmail }
+import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged, sendPasswordResetEmail, verifyPasswordResetCode, confirmPasswordReset }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getDatabase, ref, onValue, remove, update, push, set }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
@@ -1226,6 +1238,40 @@ const showReset = on => {
   if (on) { $("#resetEmail").value = $("#email").value.trim(); $("#resetEmail").focus(); } else $("#email").focus();
 };
 $("#forgotBtn").onclick = () => showReset(true);
+/* Enlace del correo: verifica el código y deja poner una contraseña nueva aquí mismo */
+(async () => {
+  const q = new URLSearchParams(location.search), code = q.get("oobCode");
+  if (q.get("mode") !== "resetPassword" || !code) return;
+  history.replaceState(null, "", location.pathname);
+  $("#loginForm").classList.add("hidden"); $("#newPassForm").classList.remove("hidden");
+  const msg = (t, ok) => { $("#npMsg").textContent = t; $("#npMsg").classList.toggle("ok", !!ok); };
+  let email = "";
+  try { email = await verifyPasswordResetCode(auth, code); }
+  catch (err) {
+    $("#npTitle").textContent = "El código ya no es válido";
+    $("#npSub").textContent = "El enlace venció o ya se usó. Pide uno nuevo con «¿Olvidaste tu contraseña?».";
+    return;
+  }
+  $("#npTitle").textContent = "Cuenta verificada";
+  $("#npSub").textContent = "Crea una contraseña nueva para " + email + ".";
+  $("#npFields").classList.remove("hidden"); $("#np1").focus();
+  $("#newPassForm").onsubmit = async e => {
+    e.preventDefault();
+    const a = $("#np1").value, b = $("#np2").value;
+    if (a.length < 8) return msg("La contraseña debe tener al menos 8 caracteres.");
+    if (a !== b) return msg("Las dos contraseñas no coinciden.");
+    $("#npBtn").disabled = true; $("#npBtn").classList.add("busy"); $("#npTxt").textContent = "Guardando…";
+    try {
+      await confirmPasswordReset(auth, code, a);
+      $("#npFields").classList.add("hidden");
+      $("#npTitle").textContent = "Contraseña cambiada"; $("#npSub").textContent = "Ya puedes entrar con tu nueva contraseña.";
+      $("#email").value = email; msg("");
+    } catch (err) {
+      msg(err.code === "auth/weak-password" ? "Esa contraseña es muy débil. Usa una más larga." : (LOGIN_ERR[err.code] || "No se pudo cambiar (" + err.code + ")"));
+    } finally { $("#npBtn").disabled = false; $("#npBtn").classList.remove("busy"); $("#npTxt").textContent = "Cambiar contraseña"; }
+  };
+})();
+$("#npBack").onclick = () => { $("#newPassForm").classList.add("hidden"); $("#loginForm").classList.remove("hidden"); $("#pass").focus(); };
 $("#backBtn").onclick = () => showReset(false);
 $("#resetForm").onsubmit = async e => {
   e.preventDefault();
