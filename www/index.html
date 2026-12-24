@@ -38331,6 +38331,11 @@ function start(){
      sigue con la última cuenta validada. El bloqueo desde el panel lo hace
      la "Conexión con el panel" (users/{teléfono}/blocked).
 ══════════════════════════════════════════════════════════ -->
+<style id="safeTopPages">
+/* Rutas, Ajustes, Herramientas y Comunidad: empezar debajo de la barra de estado
+   del iPhone (hora y batería). Antes solo "Planear ruta" dejaba ese espacio. */
+.page:not(#page-plan) > .container { padding-top: calc(var(--sat, 0px) + 8px); }
+</style>
 <style id="regFirstStyle">
 #regFirst{position:fixed;inset:0;z-index:99980;background:#0a0f1e;display:none;align-items:center;justify-content:center;padding:24px 20px;overflow-y:auto;-webkit-overflow-scrolling:touch;font-family:'DM Sans',sans-serif;color:#f0f4ff}
 #regFirst .rf-box{max-width:380px;width:100%;padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -38883,6 +38888,31 @@ if (typeof window.acceptTerms === 'function') {
 // Al abrir: sin cuenta validada (y con los términos ya aceptados) sale la ventana.
 if ((needsReg() || needsDriver()) && localStorage.getItem('hos_tc_accepted')) setTimeout(open, 900);
 renderCard();
+
+// Arreglos para cuentas hechas con versiones anteriores del registro:
+// - sin código de registro propio: se le crea ahora;
+// - DOT guardado cuando la búsqueda en línea fallaba: se vuelve a confirmar en silencio.
+(async function fixOldAccount(){
+  const acc = getAcc(); if (!acc || !acc.uid) return;
+  const dev = localStorage.getItem('hos_device_id');
+  const save = patch => {
+    try { localStorage.setItem(LS_ACC, JSON.stringify(acc)); } catch(e){}
+    if (db && dev) { try { update(ref(db, 'users/' + dev + '/account'), patch).catch(()=>{}); } catch(e){} }
+    renderCard();
+  };
+  if (!acc.regCode) { acc.regCode = newRegCode(); save({ regCode: acc.regCode }); }
+  const d = acc.driver;
+  if (d && d.dot && !d.dotConfirmed && navigator.onLine) {
+    try {
+      const c = await dotLookup(d.dot);
+      if (c) {
+        d.dotConfirmed = true; d.dotActive = String(c.status_code || '').toUpperCase() === 'A';
+        d.companyAddress = [c.phy_street, c.phy_city, [c.phy_state, c.phy_zip].filter(Boolean).join(' ')].filter(Boolean).join(', ').slice(0, 160);
+        save({ driver: d });
+      }
+    } catch(e){}
+  }
+})();
 
 // Con cuenta: revisar con internet que siga activa. Si la sesión se perdió, la
 // cuenta fue borrada o está desactivada, se pide entrar o registrarse de nuevo.
