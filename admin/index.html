@@ -817,6 +817,15 @@ function setConn(color, text){ $("#conn").innerHTML = `<i style="background:${co
 const HOS = { driving:["Manejando","ok"], on_duty:["En servicio","warn"], onduty:["En servicio","warn"], off_duty:["Fuera de servicio",""], off:["Fuera de servicio",""], sleeper:["Litera","info"] };
 const REPORT_TYPES = { police:"Policía", scale:"Báscula", accident:"Accidente", hazard:"Peligro", traffic:"Tráfico", construction:"Obra" };
 
+// Nombre y correo/teléfono de la ventana de registro de la app (users/{id}/account).
+// Si el perfil local no tiene nombre ("Sin perfil"), se usa el del registro.
+function withAccount(users){
+  for(const u of Object.values(users||{})){
+    const a = u && u.account; if(!a) continue;
+    if(a.name && (!u.name || u.name==="Sin perfil")) u.name = a.name;
+    u.contact = a.contact || "";
+  }
+}
 const usersArr = () => Object.entries(data.users).map(([id,u])=>({id,...u}));
 const ticketsArr = () => Object.entries(data.support).map(([id,t])=>({id,...t}));
 function allDrivers(){
@@ -917,7 +926,7 @@ function drawDonut(users){
 const PAGE = 10;
 function filteredUsers(){
   const q = $("#qUsers").value.trim().toLowerCase(), pl = $("#uPlat").value, f = st.userFilter, now = Date.now();
-  return usersArr().filter(u => (!q || [u.name,u.company,u.state,u.truckType,u.regCode].join(" ").toLowerCase().includes(q))
+  return usersArr().filter(u => (!q || [u.name,u.company,u.state,u.truckType,u.regCode,u.contact].join(" ").toLowerCase().includes(q))
     && (!pl || u.platform===pl)
     && (!f || (f==="active" && now-(u.lastSeen||0)<7*DAY) || (f==="new" && now-(u.createdAt||0)<7*DAY) || (f==="blocked" && u.blocked)))
     .sort((a,b)=>(b.lastSeen||0)-(a.lastSeen||0));
@@ -928,7 +937,7 @@ function renderUsers(){
   const slice = list.slice(st.userPage*PAGE, st.userPage*PAGE+PAGE), now = Date.now();
   $("#nAll").textContent = nf(Object.keys(data.users).length);
   $("#tUsers").innerHTML = slice.map(u=>`<tr class="click" data-u="${esc(u.id)}">
-    <td><div class="cell-user">${avatar(u.name)}<div><b>${esc(u.name)}</b><span>${u.regCode?'<code style="font:11px ui-monospace,monospace">'+esc(u.regCode)+'</code> · ':''}${esc(u.truckType||"")}</span></div>${isPro(u)?'<span class="badge info" style="margin-left:6px">Pro</span>':''}</div></td>
+    <td><div class="cell-user">${avatar(u.name)}<div><b>${esc(u.name)}</b><span>${u.regCode?'<code style="font:11px ui-monospace,monospace">'+esc(u.regCode)+'</code> · ':''}${esc(u.contact||u.truckType||"")}</span></div>${isPro(u)?'<span class="badge info" style="margin-left:6px">Pro</span>':''}</div></td>
     <td class="t2">${esc(u.company||"—")}</td><td class="t2">${esc(u.state||"—")}</td><td class="t2">${esc(u.platform||"—")}</td>
     <td class="t2">${fmtDate(u.createdAt)}</td><td class="t2">${ago(u.lastSeen)}</td>
     <td>${u.blocked?'<span class="badge bad">Bloqueado</span>': now-(u.lastSeen||0)<7*DAY ? '<span class="badge ok">Activo</span>' : '<span class="badge">Inactivo</span>'}</td></tr>`).join("")
@@ -943,8 +952,8 @@ $("#pgPrev").onclick = () => { st.userPage--; renderUsers(); };
 $("#pgNext").onclick = () => { st.userPage++; renderUsers(); };
 $("#tUsers").onclick = e => { const r = e.target.closest("[data-u]"); if(r) openUser(r.dataset.u); };
 $("#csvBtn").onclick = () => {
-  const rows = [["Código","Nombre","Empresa","Estado","Camión","Dispositivo","Registrado","Último uso","Bloqueado"]];
-  filteredUsers().forEach(u=>rows.push([u.regCode||"",u.name,u.company,u.state,u.truckType,u.platform,u.createdAt?new Date(u.createdAt).toISOString().slice(0,10):"",u.lastSeen?new Date(u.lastSeen).toISOString().slice(0,16).replace("T"," "):"",u.blocked?"sí":"no"]));
+  const rows = [["Código","Nombre","Correo o teléfono","Empresa","Estado","Camión","Dispositivo","Registrado","Último uso","Bloqueado"]];
+  filteredUsers().forEach(u=>rows.push([u.regCode||"",u.name,u.contact||"",u.company,u.state,u.truckType,u.platform,u.createdAt?new Date(u.createdAt).toISOString().slice(0,10):"",u.lastSeen?new Date(u.lastSeen).toISOString().slice(0,16).replace("T"," "):"",u.blocked?"sí":"no"]));
   const csv = rows.map(r=>r.map(c=>'"'+String(c??"").replace(/"/g,'""')+'"').join(",")).join("\n");
   const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["\ufeff"+csv],{type:"text/csv"})); a.download = "usuarios-hos-tracker.csv"; a.click();
   toast("Lista descargada","download");
@@ -963,6 +972,7 @@ function openUser(id){
       <dl class="dl">
         <dt>Código</dt><dd style="font:600 13px ui-monospace,monospace;letter-spacing:1px">${esc(u.regCode||"—")}</dd>
         <dt>Plan</dt><dd>${isPro(u)?`<span class="badge info">Pro</span> <span class="t3">${u.plan?.until?"vence "+fmtDate(u.plan.until):"sin vencimiento"}${u.plan?.source?" · "+esc(PLAN_SRC[u.plan.source]||u.plan.source):""}</span>`:"Gratis"}</dd>
+        <dt>${u.account?.method==="phone"?"Teléfono":"Correo"}</dt><dd>${u.account?.contact?esc(u.account.contact)+' <span class="badge ok">Validado</span>':'<span class="t3">Sin cuenta validada</span>'}</dd>
         <dt>Empresa</dt><dd>${esc(u.company||"—")}</dd><dt>Estado</dt><dd>${esc(u.state||"—")}</dd>
         <dt>Camión</dt><dd>${esc(u.truckType||"—")}</dd><dt>Dispositivo</dt><dd>${esc(u.platform||"—")}${u.appVersion?" · app "+esc(u.appVersion):""}</dd>
         <dt>Registrado</dt><dd>${fmtDate(u.createdAt)}</dd><dt>Último uso</dt><dd>${ago(u.lastSeen)}</dd>
@@ -1332,7 +1342,7 @@ function listen(){
   for(const [k,p] of Object.entries(paths)){
     if(need[k] && !can(need[k])) continue;
     const r = k==="activity" ? query(ref(db,p), orderByChild("ts"), limitToLast(1000)) : k==="alerts" ? query(ref(db,p), orderByChild("ts"), limitToLast(200)) : ref(db,p);
-    unsubs.push(onValue(r, snap => { data[k] = snap.val() || {}; if(!failed) setConn("var(--ok)","En vivo"); render(); },
+    unsubs.push(onValue(r, snap => { data[k] = snap.val() || {}; if(k==="users") withAccount(data.users); if(!failed) setConn("var(--ok)","En vivo"); render(); },
       err => { failed = true; setConn("var(--bad)", err.code==="PERMISSION_DENIED" ? "Sin permiso" : "Sin conexión"); }));
   }
   fetch(DB_URL+"/.json?shallow=true").then(r=>{ if(r.status===404){ failed = true; setConn("var(--bad)","Base de datos no creada"); } }).catch(()=>{});
