@@ -8279,7 +8279,7 @@ window.addEventListener('unhandledrejection', function(ev){ window._hosLogErr(ev
         <p style="font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.8px;color:var(--text);margin:0 0 6px">4. HOS Calculations</p>
         <p style="margin:0 0 14px">HOS calculations follow standard FMCSA 70h/8-day rules. Exemptions (short haul, adverse conditions, oilfield) are not automatically applied. Always verify with your carrier's ELD system.</p>
         <p style="font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.8px;color:var(--text);margin:0 0 6px">5. Account, Data &amp; Privacy</p>
-        <p style="margin:0 0 14px">To use Truck Precision you need a registered, verified account. We store the name and the email address or phone number you register with, and use them to verify and manage your account. The app also sends to our servers (Google Firebase): your profile (name, address, company and its USDOT number, state, truck type, truck number), your phone model and app version, the support requests you send, error reports, a log of account actions (sign-up, sign-in, profile changes) and counts of which features are used. Your GPS location is processed on your device and is only sent when you post a community report (the location of the report) or join a fleet (shared with that fleet). The USDOT number is checked against the public FMCSA company registry. To delete your account and data, contact support.</p>
+        <p style="margin:0 0 14px">To use Truck Precision you need a registered, verified account. We store the name and the email address or phone number you register with, and use them to verify and manage your account. The app also sends to our servers (Google Firebase): your profile (name, address, company and, if you add it, its USDOT number, state, truck type, truck number), your phone model and app version, the support requests you send, error reports, a log of account actions (sign-up, sign-in, profile changes) and counts of which features are used. Your GPS location is processed on your device and is only sent when you post a community report (the location of the report) or join a fleet (shared with that fleet). The USDOT number is checked against the public FMCSA company registry. To delete your account and data, contact support.</p>
         <p style="font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.8px;color:var(--text);margin:0 0 6px">6. Third-Party Services</p>
         <p style="margin:0 0 14px">This app uses OpenStreetMap, OSRM, and Nominatim (open-source mapping). Bridge and restriction data may be incomplete. Never rely solely on this app for bridge clearance decisions.</p>
         <p style="font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.8px;color:var(--text);margin:0 0 6px">7. Changes</p>
@@ -38375,6 +38375,11 @@ function start(){
 #rfDriverCard dl{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;margin:0;font-size:13px}
 #rfDriverCard dt{color:#64748b;font-weight:700}
 #rfDriverCard dd{margin:0;font-weight:700;color:#f1f5f9;text-align:right;word-break:break-all}
+#rfDriverCard .pct{margin-bottom:10px}
+#rfDriverCard .pt{display:flex;justify-content:space-between;gap:8px;font-size:12px;font-weight:800;color:#fbbf24;margin-bottom:5px}
+#rfDriverCard .pt span:last-child{color:#94a3b8;font-weight:600}
+#rfDriverCard .pb{height:7px;border-radius:99px;background:rgba(148,163,184,.25);overflow:hidden}
+#rfDriverCard .pb i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#f59e0b,#10b981)}
 #rfDriverCard button{margin-top:12px;width:100%;border:1px solid #334155;background:transparent;color:#93c5fd;border-radius:10px;padding:9px;font:700 13px 'DM Sans',sans-serif}
 </style>
 <div id="regFirst" role="dialog" aria-modal="true" aria-labelledby="rfTitle">
@@ -38432,12 +38437,12 @@ function start(){
       <label for="rfAddr">Dirección <span class="rf-req">*</span></label>
       <input id="rfAddr" type="text" autocomplete="off" placeholder="Escribe tu dirección y elígela de la lista">
       <div class="rf-sugg" id="rfAddrSugg"></div>
-      <label for="rfDot">Número DOT de la compañía <span class="rf-req">*</span></label>
+      <label for="rfDot">Número DOT de la compañía <span style="color:#64748b;font-weight:600">(opcional)</span></label>
       <div class="rf-row"><input id="rfDot" type="text" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="Ej: 1234567"><button type="button" id="rfDotBtn">Buscar</button></div>
       <div class="rf-dot" id="rfDotInfo"></div>
-      <div id="rfCompanyBox" style="display:none">
+      <div id="rfCompanyBox">
         <label for="rfCompany">Nombre de la compañía <span class="rf-req">*</span></label>
-        <input id="rfCompany" type="text" maxlength="80" placeholder="Como aparece en tus papeles">
+        <input id="rfCompany" type="text" maxlength="80" placeholder="Se llena solo con el DOT, o escríbelo">
       </div>
       <div class="rf-2">
         <div><label for="rfTruckNum">Número de camión <span class="rf-req">*</span></label>
@@ -38467,7 +38472,7 @@ const LS_ACC = 'hos_account';
 // Todo teléfono necesita una cuenta validada para usar la app.
 const getAcc = () => { try { return JSON.parse(localStorage.getItem(LS_ACC) || 'null'); } catch(e){ return null; } };
 const needsReg = () => !getAcc();
-const needsDriver = () => { const a = getAcc(); return !!a && (!a.driver || !a.driver.address || !a.driver.dot); };
+const needsDriver = () => { const a = getAcc(); return !!a && (!a.driver || !a.driver.address); };
 
 let auth = null, db = null;
 try {
@@ -38597,7 +38602,7 @@ function addrSearch(){
 let dotPick = null;
 async function dotSearch(){
   const dot = $('rfDot').value.replace(/\D/g, ''), info = $('rfDotInfo');
-  dotPick = null; $('rfCompanyBox').style.display = 'none';
+  dotPick = null;
   if (dot.length < 3) { info.style.display = 'none'; return err('Escribe el número DOT de tu compañía.'); }
   err(''); info.style.display = 'block'; info.innerHTML = 'Buscando en el registro del DOT…';
   const btn = $('rfDotBtn'); btn.disabled = true;
@@ -38611,11 +38616,11 @@ async function dotSearch(){
     if (!c) { info.innerHTML = '<span class="bad">No encontramos el DOT ' + escH(dot) + '.</span> Revisa el número.'; return; }
     const active = String(c.status_code || '').toUpperCase() === 'A';
     dotPick = { dot, company: c.legal_name || c.dba_name || '', dba: c.dba_name || '', address: [c.phy_street, c.phy_city, [c.phy_state, c.phy_zip].filter(Boolean).join(' ')].filter(Boolean).join(', '), active, confirmed: true };
+    if (dotPick.company) $('rfCompany').value = dotPick.company;
     info.innerHTML = '<b>' + escH(dotPick.company) + '</b>' + (dotPick.dba && dotPick.dba !== dotPick.company ? escH(dotPick.dba) + '<br>' : '')
       + escH(dotPick.address) + '<br>' + (active ? '<span class="ok">✓ Confirmada en el registro del DOT · activa</span>' : '<span class="bad">⚠ Aparece en el DOT como inactiva</span>');
   } catch(e){
     info.innerHTML = '<span class="bad">No se pudo confirmar el DOT ahora.</span> Toca "Buscar" otra vez, o escribe el nombre de la compañía abajo (quedará sin confirmar).';
-    $('rfCompanyBox').style.display = 'block';
   } finally { btn.disabled = false; }
 }
 
@@ -38627,14 +38632,13 @@ function openDriver(editing){
   let dp = {}; try { dp = JSON.parse(localStorage.getItem('hos_driver_profile') || '{}') || {}; } catch(e){}
   let cu = {}; try { cu = JSON.parse(localStorage.getItem('hos_user') || 'null') || {}; } catch(e){}
   $('rfDName').value   = d.name || acc.name || dp.name || cu.name || '';
-  $('rfCompany').value = d.dotConfirmed ? '' : (d.company || '');
+  $('rfCompany').value = d.company || cu.company || '';
   $('rfDot').value = d.dot || '';
   addrPick = d.address ? { name: d.address, lat: d.addressLat, lon: d.addressLon, state: d.state } : null;
   $('rfAddr').value = d.address || '';
   dotPick = d.dot && d.dotConfirmed ? { dot: d.dot, company: d.company, address: d.companyAddress || '', active: d.dotActive !== false, confirmed: true } : null;
   $('rfDotInfo').style.display = dotPick ? 'block' : 'none';
   if (dotPick) $('rfDotInfo').innerHTML = '<b>' + escH(dotPick.company) + '</b>' + escH(dotPick.address) + '<br><span class="ok">✓ Confirmada en el registro del DOT</span>';
-  $('rfCompanyBox').style.display = d.dot && !d.dotConfirmed ? 'block' : 'none';
   $('rfTruckNum').value = d.truckNumber || localStorage.getItem('hos_truck_number') || '';
   $('rfState').value   = d.state || dp.state || cu.state || '';
   $('rfTruckType').value = d.truckType || dp.truckType || '';
@@ -38647,22 +38651,22 @@ function openDriver(editing){
 function saveDriver(){
   const dotNum = $('rfDot').value.replace(/\D/g, '');
   if (dotPick && dotPick.dot !== dotNum) dotPick = null;      // cambió el número después de buscar
-  const manualCo = $('rfCompanyBox').style.display !== 'none' ? $('rfCompany').value.trim().slice(0, 80) : '';
+  const manualCo = $('rfCompany').value.trim().slice(0, 80);
   const d = {
     name: $('rfDName').value.trim().slice(0, 60),
     address: addrPick ? addrPick.name.slice(0, 160) : '',
     dot: dotNum,
-    company: (dotPick ? dotPick.company : manualCo).slice(0, 80),
+    company: (manualCo || (dotPick ? dotPick.company : '')).slice(0, 80),
     truckNumber: $('rfTruckNum').value.trim().slice(0, 20),
     state: $('rfState').value,
     truckType: $('rfTruckType').value
   };
   if (addrPick && addrPick.lat != null) { d.addressLat = addrPick.lat; d.addressLon = addrPick.lon; }
+  if (dotPick && d.company !== dotPick.company) dotPick = null;   // cambió el nombre a mano: ya no es el confirmado
   if (dotPick) { d.dotConfirmed = true; d.dotActive = !!dotPick.active; d.companyAddress = (dotPick.address || '').slice(0, 160); }
   else d.dotConfirmed = false;
   if (!d.address && $('rfAddr').value.trim()) return err('Elige tu dirección de la lista que aparece al escribirla.');
-  if (d.dot && !d.company) return err('Toca "Buscar" para confirmar tu número DOT.');
-  const miss = [['name','tu nombre completo'],['address','la dirección'],['dot','el número DOT'],['company','la compañía'],['truckNumber','el número de camión'],['state','el estado'],['truckType','el tipo de camión']].filter(([k]) => !d[k]);
+  const miss = [['name','tu nombre completo'],['address','la dirección'],['company','la compañía'],['truckNumber','el número de camión'],['state','el estado'],['truckType','el tipo de camión']].filter(([k]) => !d[k]);
   if (miss.length) return err('Falta ' + miss.map(m => m[1]).join(', ') + '.');
   const acc = getAcc(); if (!acc) return;
   if (acc.driver && acc.driver.cdl) d.cdl = acc.driver.cdl;   // la CDL ya no se pide; no borrar la que alguien guardó antes
@@ -38715,12 +38719,15 @@ function renderCard(){
   if (!acc || !acc.driver || !host) { if (box) box.remove(); return; }
   if (!box) { box = document.createElement('div'); box.id = 'rfDriverCard'; host.after(box); }
   const d = acc.driver, e = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const FIELDS = ['name','address','company','dot','truckNumber','state','truckType'];
+  const pct = Math.round(FIELDS.filter(k => d[k]).length / FIELDS.length * 100);
   box.innerHTML = '<div class="h"><span class="t">Información del conductor</span><span class="ok">✓ Cuenta validada</span></div>'
+    + (pct < 100 ? '<div class="pct"><div class="pt"><span>Perfil ' + pct + '% completado</span><span>' + (d.dot ? '' : 'Falta: número DOT') + '</span></div><div class="pb"><i style="width:' + pct + '%"></i></div></div>' : '')
     + '<div class="code">' + e(acc.regCode || '—') + '<small>Código de registro · dáselo a soporte para verificarte</small></div>'
     + '<dl><dt>Nombre</dt><dd>' + e(d.name) + '</dd>'
     + '<dt>Dirección</dt><dd>' + e(d.address) + '</dd>'
     + '<dt>Compañía</dt><dd>' + e(d.company) + (d.dotConfirmed ? ' ✓' : '') + '</dd>'
-    + '<dt>DOT</dt><dd>' + e(d.dot) + (d.dot ? (d.dotConfirmed ? ' · confirmado' : ' · sin confirmar') : '') + '</dd>'
+    + '<dt>DOT</dt><dd>' + (d.dot ? e(d.dot) + (d.dotConfirmed ? ' · confirmado' : ' · sin confirmar') : '—') + '</dd>'
     + '<dt>Camión #</dt><dd>' + e(d.truckNumber) + '</dd>'
     + '<dt>Tipo</dt><dd>' + e(truckLabel(d.truckType)) + '</dd>'
     + '<dt>Estado</dt><dd>' + e(d.state) + '</dd>'
