@@ -38603,6 +38603,8 @@ let dotPick = null;
 // Clave gratuita de la API oficial de la FMCSA (QCMobile, mobile.fmcsa.dot.gov/QCDevsite).
 // Con clave se usa esa API; sin clave, el registro público de data.transportation.gov.
 const FMCSA_WEBKEY = '';
+// App Token público del portal data.transportation.gov (cuenta del dueño, solo lectura de datos públicos).
+const DOT_APP_TOKEN = 'vYvSoV2zG5H7DPk6beX9e6F8R';
 async function dotLookup(dot){
   if (FMCSA_WEBKEY) {
     const r = await fetch('https://mobile.fmcsa.dot.gov/qc/services/carriers/' + dot + '?webKey=' + encodeURIComponent(FMCSA_WEBKEY));
@@ -38613,21 +38615,33 @@ async function dotLookup(dot){
     return { legal_name: k.legalName, dba_name: k.dbaName, phy_street: k.phyStreet, phy_city: k.phyCity, phy_state: k.phyState, phy_zip: k.phyZipcode,
              status_code: k.allowedToOperate === 'Y' || k.statusCode === 'A' ? 'A' : 'I' };
   }
-  const r = await fetch('https://data.transportation.gov/resource/az4n-8mr2.json?dot_number=' + dot +
-    '&$select=dot_number,legal_name,dba_name,phy_street,phy_city,phy_state,phy_zip,status_code');
-  if (!r.ok) throw new Error('http ' + r.status);
-  const rows = await r.json();
-  return rows && rows[0];
+  // API v3 del portal (la ruta vieja /resource/ rechaza las consultas por exceso de pedidos).
+  // Con un DOT que no existe el portal no contesta: a los 25 s se toma como "no encontrado".
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 25000);
+  try {
+    const r = await fetch('https://data.transportation.gov/api/v3/views/az4n-8mr2/query.json', {
+      method: 'POST', signal: ctl.signal,
+      headers: { 'Content-Type': 'application/json', 'X-App-Token': DOT_APP_TOKEN },
+      body: JSON.stringify({ query: 'SELECT dot_number, legal_name, dba_name, phy_street, phy_city, phy_state, phy_zip, status_code WHERE dot_number = ' + (+dot) + ' LIMIT 1' })
+    });
+    if (!r.ok) throw new Error('http ' + r.status);
+    const txt = (await r.text()).trim();
+    const rows = txt ? JSON.parse(txt) : [];
+    return (rows && rows[0]) || null;
+  } catch(e){
+    if (e && e.name === 'AbortError') return null;
+    throw e;
+  } finally { clearTimeout(t); }
 }
 async function dotSearch(){
   const dot = $('rfDot').value.replace(/\D/g, ''), info = $('rfDotInfo');
   dotPick = null;
-  if (dot.length < 3) { info.style.display = 'none'; return err('Escribe el número DOT de tu compañía.'); }
-  err(''); info.style.display = 'block'; info.innerHTML = 'Buscando en el registro del DOT…';
+  if (dot.length < 1) { info.style.display = 'none'; return err('Escribe el número DOT de tu compañía.'); }
+  err(''); info.style.display = 'block'; info.innerHTML = 'Buscando en el registro del DOT… puede tardar unos segundos.';
   const btn = $('rfDotBtn'); btn.disabled = true;
   try {
     const c = await dotLookup(dot);
-    if (!c) { info.innerHTML = '<span class="bad">No encontramos el DOT ' + escH(dot) + '.</span> Revisa el número.'; return; }
+    if (!c) { info.innerHTML = '<span class="bad">No encontramos el DOT ' + escH(dot) + '.</span> Revisa el número, o escribe el nombre de la compañía abajo.'; return; }
     const active = String(c.status_code || '').toUpperCase() === 'A';
     dotPick = { dot, company: c.legal_name || c.dba_name || '', dba: c.dba_name || '', address: [c.phy_street, c.phy_city, [c.phy_state, c.phy_zip].filter(Boolean).join(' ')].filter(Boolean).join(', '), active, confirmed: true };
     if (dotPick.company) $('rfCompany').value = dotPick.company;
