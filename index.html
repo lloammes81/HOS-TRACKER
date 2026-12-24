@@ -32394,7 +32394,7 @@ body.dark #histList .hist-card.hist-sel {
   // Sesión anónima de Firebase (best-effort): permite endurecer las reglas a
   // "auth != null" cuando se habilite Anonymous Auth en la consola. Si falla,
   // todo sigue funcionando como hasta ahora.
-  try { signInAnonymously(getAuth(app)).catch(()=>{}); } catch(e) {}
+  try { const _a = getAuth(app); _a.authStateReady().then(() => { if (!_a.currentUser) return signInAnonymously(_a); }).catch(()=>{}); } catch(e) {}  // no reemplazar la cuenta registrada
 
   // User ID estable
   let MY_ID = localStorage.getItem('fleet_link_uid');
@@ -32910,7 +32910,7 @@ body.dark #histList .hist-card.hist-sel {
   const db  = getDatabase(app);
 
   // Sesión anónima best-effort (ver bloque fleet-link).
-  try { signInAnonymously(getAuth(app)).catch(()=>{}); } catch(e) {}
+  try { const _a = getAuth(app); _a.authStateReady().then(() => { if (!_a.currentUser) return signInAnonymously(_a); }).catch(()=>{}); } catch(e) {}  // no reemplazar la cuenta registrada
 
   // ── User id estable (compartido con fleet-link) ────────
   let MY_ID = localStorage.getItem('fleet_link_uid');
@@ -37968,7 +37968,7 @@ try {
   });
   db = getDatabase(app);
   const auth = getAuth(app);
-  signInAnonymously(auth).catch(()=>{});
+  auth.authStateReady().then(() => { if (!auth.currentUser) return signInAnonymously(auth); }).catch(()=>{});  // no reemplazar la cuenta registrada
   // Espera la sesión anónima (o 6 s) antes de escribir, para que las reglas "auth != null" la dejen pasar.
   const ready = new Promise(res => { const u = onAuthStateChanged(auth, x => { if (x) { u(); res(); } }); setTimeout(res, 6000); });
   ready.then(start).catch(()=>{});
@@ -38321,10 +38321,13 @@ function start(){
 </script>
 <!-- ══════════════════════════════════════════════════════════
      Ventana de registro (primer uso)
-     Solo para quien instala la app por primera vez: después de aceptar los
-     términos le pide nombre y un correo o teléfono, y no lo deja seguir
-     hasta validarlo. Correo = enlace de Firebase; teléfono = código por SMS
-     (necesita el plan Blaze de Firebase). Quien ya usaba la app no la ve.
+     Para usar la app hace falta una cuenta registrada y activa (pedido del
+     dueño). Sin cuenta validada sale esta ventana (después de los términos)
+     y no deja seguir. Correo = enlace de Firebase; teléfono = código por SMS
+     (necesita el plan Blaze de Firebase). Cada vez que abre con internet se
+     revisa que la cuenta siga existiendo y no esté desactivada; sin internet
+     sigue con la última cuenta validada. El bloqueo desde el panel lo hace
+     la "Conexión con el panel" (users/{teléfono}/blocked).
 ══════════════════════════════════════════════════════════ -->
 <style id="regFirstStyle">
 #regFirst{position:fixed;inset:0;z-index:99980;background:#0a0f1e;display:none;align-items:center;justify-content:center;padding:24px 20px;overflow-y:auto;-webkit-overflow-scrolling:touch;font-family:'DM Sans',sans-serif;color:#f0f4ff}
@@ -38396,7 +38399,6 @@ function start(){
       <button type="button" class="rf-link" id="rfBack3">Usar otro correo o teléfono</button>
     </div>
 
-    <button type="button" class="rf-link" id="rfOffline" style="display:none;color:#94a3b8">Sin internet: seguir y registrarme después</button>
     <div id="rfCaptcha"></div>
   </div>
 </div>
@@ -38408,13 +38410,11 @@ import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, se
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 
 const $ = id => document.getElementById(id);
-const LS_REQ = 'hos_reg_required', LS_ACC = 'hos_account';
+const LS_ACC = 'hos_account';
 
-// Solo quien abre la app por primera vez (todavía no aceptó los términos) tiene que registrarse.
-if (!localStorage.getItem('hos_tc_accepted') && !localStorage.getItem(LS_ACC)) {
-  try { localStorage.setItem(LS_REQ, '1'); } catch(e){}
-}
-const needsReg = () => localStorage.getItem(LS_REQ) === '1' && !localStorage.getItem(LS_ACC);
+// Todo teléfono necesita una cuenta validada para usar la app.
+const getAcc = () => { try { return JSON.parse(localStorage.getItem(LS_ACC) || 'null'); } catch(e){ return null; } };
+const needsReg = () => !getAcc();
 
 let auth = null, db = null;
 try {
@@ -38436,12 +38436,11 @@ let method = 'mail', pollT = null, confirmation = null, captcha = null, busy = f
 function err(msg){ const e = $('rfErr'); e.textContent = msg || ''; e.style.display = msg ? 'block' : 'none'; }
 function step(n){ ['rfStep1','rfStep2','rfStep3'].forEach((id, i) => $(id).classList.toggle('on', i === n - 1)); err(''); if (n !== 2) stopPoll(); }
 function setBusy(btn, on, txt){ busy = on; btn.disabled = on; if (txt) btn.textContent = txt; }
-function offlineBtn(){ $('rfOffline').style.display = navigator.onLine ? 'none' : 'block'; }
 
 function open(){
   if (!needsReg()) return;
+  if (!$('rfName').value) { try { const p = JSON.parse(localStorage.getItem('hos_user') || 'null'); if (p && p.name) $('rfName').value = p.name; } catch(e){} }
   $('regFirst').style.display = 'flex';
-  offlineBtn();
 }
 function close(){ $('regFirst').style.display = 'none'; stopPoll(); }
 
@@ -38452,6 +38451,7 @@ function msgFor(e){
   if (c === 'auth/weak-password') return 'La contraseña debe tener al menos 6 caracteres.';
   if (c === 'auth/wrong-password' || c === 'auth/invalid-credential' || c === 'auth/invalid-login-credentials')
     return 'Ese correo ya tiene cuenta y la contraseña no coincide. Escribe la correcta o toca "Olvidé mi contraseña".';
+  if (c === 'auth/user-disabled') return 'Esta cuenta está desactivada. Si crees que es un error, escribe a soporte.';
   if (c === 'auth/too-many-requests') return 'Demasiados intentos. Espera unos minutos e intenta de nuevo.';
   if (c === 'auth/invalid-phone-number' || c === 'auth/missing-phone-number') return 'Ese número no es válido. Revísalo.';
   if (c === 'auth/invalid-verification-code') return 'El código no es correcto. Revísalo e intenta de nuevo.';
@@ -38473,7 +38473,7 @@ function phoneE164(raw){
 function finish(user, contact){
   const name = $('rfName').value.trim().slice(0, 60);
   const acc = { method, contact, name, uid: user.uid, verifiedAt: Date.now() };
-  try { localStorage.setItem(LS_ACC, JSON.stringify(acc)); localStorage.removeItem(LS_REQ); } catch(e){}
+  try { localStorage.setItem(LS_ACC, JSON.stringify(acc)); localStorage.removeItem('hos_reg_required'); } catch(e){}
   const dev = localStorage.getItem('hos_device_id');
   if (db && dev) {
     try { update(ref(db, 'users/' + dev + '/account'), { method, contact: contact.slice(0, 80), name, uid: user.uid, verifiedAt: serverTimestamp() }).catch(()=>{}); } catch(e){}
@@ -38578,17 +38578,43 @@ $('rfBack2').onclick = () => step(1);
 $('rfBack3').onclick = () => step(1);
 $('rfVerify').onclick = () => { if (!busy) verifySms(); };
 $('rfCode').addEventListener('input', () => { if ($('rfCode').value.replace(/\D/g, '').length === 6 && !busy) verifySms(); });
-$('rfOffline').onclick = () => close();   // vuelve a salir la próxima vez que abra la app
-window.addEventListener('online', offlineBtn);
-window.addEventListener('offline', offlineBtn);
 
 // Al aceptar los términos por primera vez, sale la ventana de registro (encima de la de permisos).
 if (typeof window.acceptTerms === 'function') {
   const origAccept = window.acceptTerms;
   window.acceptTerms = function(){ const r = origAccept.apply(this, arguments); setTimeout(open, 350); return r; };
 }
-// Si cerró la app sin terminar el registro, vuelve a salir al abrirla.
+// Al abrir: sin cuenta validada (y con los términos ya aceptados) sale la ventana.
 if (needsReg() && localStorage.getItem('hos_tc_accepted')) setTimeout(open, 900);
+
+// Con cuenta: revisar con internet que siga activa. Si la sesión se perdió, la
+// cuenta fue borrada o está desactivada, se pide entrar o registrarse de nuevo.
+function requireAgain(msg){
+  const acc = getAcc() || {};
+  try { localStorage.removeItem(LS_ACC); } catch(e){}
+  if (acc.name) $('rfName').value = acc.name;
+  if (acc.method === 'phone') { tab('phone'); $('rfPhone').value = acc.contact || ''; }
+  else { tab('mail'); $('rfMail').value = acc.contact || ''; }
+  $('rfTitle').textContent = 'Entra a tu cuenta';
+  open(); step(1); err(msg);
+}
+async function checkActive(){
+  const acc = getAcc();
+  if (!acc || !auth || !navigator.onLine) return;
+  try {
+    await auth.authStateReady();
+    const u = auth.currentUser;
+    if (!u || u.isAnonymous || u.uid !== acc.uid) return requireAgain('Tu sesión se cerró o tu cuenta fue desactivada. Entra de nuevo con tu cuenta.');
+    await u.reload();
+  } catch(e){
+    const c = (e && e.code) || '';
+    if (c === 'auth/user-disabled') return requireAgain(msgFor(e));
+    if (c === 'auth/user-not-found' || c === 'auth/user-token-expired' || c === 'auth/invalid-user-token')
+      return requireAgain('Tu cuenta ya no existe. Regístrate de nuevo para seguir usando la app.');
+  }
+}
+setTimeout(checkActive, 1500);
+window.addEventListener('online', () => setTimeout(checkActive, 1000));
 </script>
 </body>
 </html>
