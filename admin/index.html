@@ -106,7 +106,7 @@ textarea.input{height:auto;padding:9px 11px;resize:vertical}
 .lg-sec{display:flex;align-items:center;gap:8px;margin-top:18px;padding-top:16px;border-top:1px solid rgba(255,255,255,.07);font-size:12px;color:#64748b}
 .lg-sec svg{width:14px;height:14px;color:#34d399;flex:none}
 .lg-rt{margin-bottom:18px}.lg-rt h2{font-size:17px;font-weight:600;color:#fff;letter-spacing:-.01em}.lg-rt p{margin-top:6px;font-size:13px;line-height:1.5;color:#94a3b8}
-#resetForm.hidden,#loginForm.hidden,#newPassForm.hidden,#npFields.hidden{display:none}
+#resetForm.hidden,#loginForm.hidden,#newPassForm.hidden,#npFields.hidden,#codeStep.hidden{display:none}
 .lg-foot{position:relative;margin-top:26px;font-size:12px;color:#475569;text-align:center}
 .divider{display:flex;align-items:center;gap:12px;color:var(--text-3);font-size:12px;margin:20px 0}
 .divider::before,.divider::after{content:"";flex:1;height:1px;background:var(--border)}
@@ -376,6 +376,12 @@ tbody tr:hover td{background:var(--surface-2)}
         <div class="lg-in" data-i="mail"><input class="input" id="resetEmail" type="email" autocomplete="username" required placeholder="admin@empresa.com" spellcheck="false"></div></div>
       <button class="lg-btn" id="resetBtn" type="submit"><span class="lg-spin"></span><span id="resetTxt">Enviar enlace</span></button>
       <div class="lg-msg" id="resetMsg" role="alert"></div>
+      <div id="codeStep" class="hidden" style="margin-top:4px">
+        <div class="field"><label for="codeIn">Código de verificación</label>
+          <div class="lg-in" data-i="shield"><input class="input" id="codeIn" type="text" autocomplete="one-time-code" spellcheck="false" placeholder="Pega aquí el enlace o el código del correo"></div>
+          <span class="help" style="color:#64748b">En el correo, haz clic derecho sobre el enlace → Copiar enlace, y pégalo aquí.</span></div>
+        <button type="button" class="lg-btn" id="codeBtn">Verificar código</button>
+      </div>
       <div style="text-align:center;margin-top:6px"><button type="button" class="lg-link" id="backBtn">← Volver a iniciar sesión</button></div>
     </form>
     <div class="lg-sec" data-i="shield"><span>Conexión cifrada. Solo cuentas autorizadas como administrador pueden ver los datos.</span></div>
@@ -1234,16 +1240,14 @@ $("#eyeBtn").onclick = () => {
 ["keydown","keyup"].forEach(ev => $("#pass").addEventListener(ev, e => { if (e.getModifierState) $("#capsWarn").classList.toggle("on", e.getModifierState("CapsLock")); }));
 const showReset = on => {
   $("#loginForm").classList.toggle("hidden", on); $("#resetForm").classList.toggle("hidden", !on);
-  loginMsg(""); $("#resetMsg").textContent = ""; $("#resetMsg").classList.remove("ok");
+  loginMsg(""); $("#resetMsg").textContent = ""; $("#codeStep").classList.add("hidden"); $("#codeIn").value = ""; $("#resetMsg").classList.remove("ok");
   if (on) { $("#resetEmail").value = $("#email").value.trim(); $("#resetEmail").focus(); } else $("#email").focus();
 };
 $("#forgotBtn").onclick = () => showReset(true);
 /* Enlace del correo: verifica el código y deja poner una contraseña nueva aquí mismo */
-(async () => {
-  const q = new URLSearchParams(location.search), code = q.get("oobCode");
-  if (q.get("mode") !== "resetPassword" || !code) return;
-  history.replaceState(null, "", location.pathname);
-  $("#loginForm").classList.add("hidden"); $("#newPassForm").classList.remove("hidden");
+async function startNewPass(code){
+  $("#loginForm").classList.add("hidden"); $("#resetForm").classList.add("hidden"); $("#newPassForm").classList.remove("hidden");
+  $("#npFields").classList.add("hidden"); $("#npTitle").textContent = "Verificando tu cuenta…"; $("#npSub").textContent = "Estamos comprobando el código de tu correo."; $("#npMsg").textContent = "";
   const msg = (t, ok) => { $("#npMsg").textContent = t; $("#npMsg").classList.toggle("ok", !!ok); };
   let email = "";
   try { email = await verifyPasswordResetCode(auth, code); }
@@ -1270,15 +1274,25 @@ $("#forgotBtn").onclick = () => showReset(true);
       msg(err.code === "auth/weak-password" ? "Esa contraseña es muy débil. Usa una más larga." : (LOGIN_ERR[err.code] || "No se pudo cambiar (" + err.code + ")"));
     } finally { $("#npBtn").disabled = false; $("#npBtn").classList.remove("busy"); $("#npTxt").textContent = "Cambiar contraseña"; }
   };
-})();
-$("#npBack").onclick = () => { $("#newPassForm").classList.add("hidden"); $("#loginForm").classList.remove("hidden"); $("#pass").focus(); };
+}
+{
+  const q = new URLSearchParams(location.search), code = q.get("oobCode");
+  if (q.get("mode") === "resetPassword" && code) { history.replaceState(null, "", location.pathname); startNewPass(code); }
+}
+$("#codeBtn").onclick = () => {
+  const v = $("#codeIn").value.trim(); let code = v;
+  try { const u = new URL(v); code = u.searchParams.get("oobCode") || new URLSearchParams(u.hash.slice(1)).get("oobCode") || ""; } catch(e) {}
+  if (!code || code.length < 20) { $("#resetMsg").classList.remove("ok"); $("#resetMsg").textContent = "Ese código no parece correcto. Copia el enlace completo del correo."; return $("#codeIn").focus(); }
+  startNewPass(code);
+};
+$("#npBack").onclick = () => { $("#newPassForm").classList.add("hidden"); $("#resetForm").classList.add("hidden"); $("#loginForm").classList.remove("hidden"); $("#pass").focus(); };
 $("#backBtn").onclick = () => showReset(false);
 $("#resetForm").onsubmit = async e => {
   e.preventDefault();
   const el = $("#resetMsg"), email = $("#resetEmail").value.trim(), say = (t, ok) => { el.textContent = t; el.classList.toggle("ok", !!ok); };
   if (!email) { say("Escribe tu correo."); return $("#resetEmail").focus(); }
   $("#resetBtn").disabled = true; $("#resetBtn").classList.add("busy"); $("#resetTxt").textContent = "Enviando…";
-  try{ await sendPasswordResetEmail(auth, email); say("Listo. Si ese correo es de un administrador, te llegará un enlace temporal. Revisa también la carpeta de spam.", true); }
+  try{ await sendPasswordResetEmail(auth, email); say("Listo. Si ese correo es de un administrador, te llegará un correo con el código. Revisa también la carpeta de spam.", true); $("#codeStep").classList.remove("hidden"); $("#codeIn").focus(); }
   catch(err){ say(LOGIN_ERR[err.code] || ("No se pudo enviar (" + err.code + ")")); }
   finally{ $("#resetBtn").disabled = false; $("#resetBtn").classList.remove("busy"); $("#resetTxt").textContent = "Enviar enlace"; }
 };
