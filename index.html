@@ -37884,7 +37884,7 @@ body:not(.dark) .pref-place-chip.active { color: #047857 !important; }
     var base = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--app-fit')) || 1;
     var cur = parseFloat(getComputedStyle(c).zoom) || 1;
     var barTop = bar.getBoundingClientRect().top;
-    var avail = (barTop > 0 ? barTop : window.innerHeight) - 10;
+    var avail = (barTop > 0 ? barTop : window.innerHeight) - Math.max(0, rc.top) - 10;   /* lo que queda entre el contenido y la barra de abajo */
     var natural = rc.height / cur;                /* alto sin encoger */
     var f = Math.min(base, avail / natural);
     f = Math.max(0.72, Math.floor(f * 100) / 100);
@@ -38334,7 +38334,12 @@ function start(){
 <style id="safeTopPages">
 /* Rutas, Ajustes, Herramientas y Comunidad: empezar debajo de la barra de estado
    del iPhone (hora y batería). Antes solo "Planear ruta" dejaba ese espacio. */
-.page:not(#page-plan) > .container { padding-top: calc(var(--sat, 0px) + 8px); }
+/* El espacio va en la página (sin zoom) y no en .container, porque el auto-ajuste
+   encoge .container con zoom y el espacio quedaba más chico que la barra.
+   Incluye la pantalla principal ("Planear ruta"). */
+.App > .page { padding-top: var(--sat, 0px); }
+.page:not(#page-plan) > .container { padding-top: 10px; }
+#page-plan .container { padding-top: 12px; }
 </style>
 <style id="regFirstStyle">
 #regFirst{position:fixed;inset:0;z-index:99980;background:#0a0f1e;display:none;align-items:center;justify-content:center;padding:24px 20px;overflow-y:auto;-webkit-overflow-scrolling:touch;font-family:'DM Sans',sans-serif;color:#f0f4ff}
