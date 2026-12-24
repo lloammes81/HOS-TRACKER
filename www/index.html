@@ -37997,7 +37997,9 @@ const safe = p => { try { return Promise.resolve(p).catch(()=>{}); } catch(e){ r
    envía al panel para buscar al usuario cuando pide soporte. */
 function ensureRegCode(){
   try {
-    if (typeof currentUser === 'undefined' || !currentUser || !currentUser.id) return '';
+    let accCode = ''; try { accCode = (JSON.parse(localStorage.getItem('hos_account') || 'null') || {}).regCode || ''; } catch(e){}
+    if (typeof currentUser === 'undefined' || !currentUser || !currentUser.id) return accCode;   // cuenta registrada sin perfil de la app
+    if (!currentUser.regCode && accCode) currentUser.regCode = accCode;
     if (!currentUser.regCode) {
       const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', r = new Uint32Array(6);
       crypto.getRandomValues(r);
@@ -38350,6 +38352,19 @@ function start(){
 #regFirst .rf-step{display:none}
 #regFirst .rf-step.on{display:block}
 #regFirst .rf-hint{font-size:11px;color:#64748b;margin:-8px 0 14px}
+#regFirst select{width:100%;box-sizing:border-box;background:#111827;border:1.5px solid #1f2937;border-radius:12px;color:#f0f4ff;padding:13px 14px;font:16px 'DM Sans',sans-serif;margin:0 0 14px;outline:none;-webkit-appearance:none;appearance:none}
+#regFirst .rf-2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#regFirst .rf-req{color:#f87171}
+#rfDriverCard{margin:0 0 16px;border-radius:16px;background:#0f172a;color:#e2e8f0;padding:14px;font-family:'DM Sans',sans-serif}
+#rfDriverCard .h{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+#rfDriverCard .t{font-size:11px;font-weight:800;letter-spacing:.9px;text-transform:uppercase;color:#94a3b8}
+#rfDriverCard .ok{font-size:11px;font-weight:800;color:#34d399;background:rgba(16,185,129,.14);border-radius:999px;padding:3px 9px}
+#rfDriverCard .code{font:800 20px ui-monospace,monospace;letter-spacing:2px;color:#fbbf24;text-align:center;background:#020617;border-radius:12px;padding:10px;margin-bottom:10px;user-select:all}
+#rfDriverCard .code small{display:block;font:600 10px 'DM Sans',sans-serif;letter-spacing:.3px;color:#64748b;margin-top:2px}
+#rfDriverCard dl{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;margin:0;font-size:13px}
+#rfDriverCard dt{color:#64748b;font-weight:700}
+#rfDriverCard dd{margin:0;font-weight:700;color:#f1f5f9;text-align:right;word-break:break-all}
+#rfDriverCard button{margin-top:12px;width:100%;border:1px solid #334155;background:transparent;color:#93c5fd;border-radius:10px;padding:9px;font:700 13px 'DM Sans',sans-serif}
 </style>
 <div id="regFirst" role="dialog" aria-modal="true" aria-labelledby="rfTitle">
   <div class="rf-box">
@@ -38399,6 +38414,26 @@ function start(){
       <button type="button" class="rf-link" id="rfBack3">Usar otro correo o teléfono</button>
     </div>
 
+    <!-- Paso 4: datos del conductor (todos obligatorios) -->
+    <div class="rf-step" id="rfStep4">
+      <label for="rfDName">Nombre completo <span class="rf-req">*</span></label>
+      <input id="rfDName" type="text" autocomplete="name" maxlength="60">
+      <label for="rfCompany">Empresa <span class="rf-req">*</span></label>
+      <input id="rfCompany" type="text" maxlength="80" placeholder="Nombre de la empresa (o Independiente)">
+      <div class="rf-2">
+        <div><label for="rfTruckNum">Número de camión <span class="rf-req">*</span></label>
+        <input id="rfTruckNum" type="text" maxlength="20" autocomplete="off" placeholder="Ej: 610"></div>
+        <div><label for="rfState">Estado <span class="rf-req">*</span></label>
+        <select id="rfState"></select></div>
+      </div>
+      <label for="rfTruckType">Tipo de camión <span class="rf-req">*</span></label>
+      <select id="rfTruckType"></select>
+      <label for="rfCdl">Número de licencia CDL <span class="rf-req">*</span></label>
+      <input id="rfCdl" type="text" maxlength="30" autocomplete="off" autocapitalize="characters" placeholder="Ej: D1234567">
+      <button type="button" class="rf-btn" id="rfSaveDriver">Guardar y entrar</button>
+      <button type="button" class="rf-link" id="rfCancelDriver" style="display:none">Cancelar</button>
+    </div>
+
     <div id="rfCaptcha"></div>
   </div>
 </div>
@@ -38415,6 +38450,7 @@ const LS_ACC = 'hos_account';
 // Todo teléfono necesita una cuenta validada para usar la app.
 const getAcc = () => { try { return JSON.parse(localStorage.getItem(LS_ACC) || 'null'); } catch(e){ return null; } };
 const needsReg = () => !getAcc();
+const needsDriver = () => { const a = getAcc(); return !!a && !a.driver; };
 
 let auth = null, db = null;
 try {
@@ -38434,10 +38470,11 @@ try {
 let method = 'mail', pollT = null, confirmation = null, captcha = null, busy = false;
 
 function err(msg){ const e = $('rfErr'); e.textContent = msg || ''; e.style.display = msg ? 'block' : 'none'; }
-function step(n){ ['rfStep1','rfStep2','rfStep3'].forEach((id, i) => $(id).classList.toggle('on', i === n - 1)); err(''); if (n !== 2) stopPoll(); }
+function step(n){ ['rfStep1','rfStep2','rfStep3','rfStep4'].forEach((id, i) => $(id).classList.toggle('on', i === n - 1)); err(''); if (n !== 2) stopPoll(); }
 function setBusy(btn, on, txt){ busy = on; btn.disabled = on; if (txt) btn.textContent = txt; }
 
 function open(){
+  if (needsDriver()) return openDriver(false);
   if (!needsReg()) return;
   if (!$('rfName').value) { try { const p = JSON.parse(localStorage.getItem('hos_user') || 'null'); if (p && p.name) $('rfName').value = p.name; } catch(e){} }
   $('regFirst').style.display = 'flex';
@@ -38470,16 +38507,103 @@ function phoneE164(raw){
   return '';
 }
 
+/* Código de registro propio de cada cuenta (HT-XXXXXX). Si el chofer ya tenía
+   uno en su perfil de la app, se usa ese mismo para no tener dos. */
+function newRegCode(){
+  try { if (typeof currentUser !== 'undefined' && currentUser && currentUser.regCode) return currentUser.regCode; } catch(e){}
+  const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', r = new Uint32Array(6);
+  crypto.getRandomValues(r);
+  return 'HT-' + Array.from(r, n => abc[n % abc.length]).join('');
+}
+let prevDriver = null;   // datos del conductor guardados antes de pedir entrar de nuevo
 function finish(user, contact){
   const name = $('rfName').value.trim().slice(0, 60);
-  const acc = { method, contact, name, uid: user.uid, verifiedAt: Date.now() };
+  const old = prevDriver && prevDriver.uid === user.uid ? prevDriver : null;
+  const acc = { method, contact, name, uid: user.uid, verifiedAt: Date.now(), regCode: (old && old.regCode) || newRegCode() };
+  if (old && old.driver) acc.driver = old.driver;
   try { localStorage.setItem(LS_ACC, JSON.stringify(acc)); localStorage.removeItem('hos_reg_required'); } catch(e){}
   const dev = localStorage.getItem('hos_device_id');
   if (db && dev) {
-    try { update(ref(db, 'users/' + dev + '/account'), { method, contact: contact.slice(0, 80), name, uid: user.uid, verifiedAt: serverTimestamp() }).catch(()=>{}); } catch(e){}
+    try { update(ref(db, 'users/' + dev + '/account'), { method, contact: contact.slice(0, 80), name, uid: user.uid, regCode: acc.regCode, verifiedAt: serverTimestamp() }).catch(()=>{}); } catch(e){}
   }
-  close();
-  try { if (typeof showToast === 'function') showToast('success', '✅', '¡Cuenta validada!', name ? ('Bienvenido, ' + name + '.') : 'Ya puedes usar la app.', 3500); } catch(e){}
+  try { if (typeof showToast === 'function') showToast('success', '✅', '¡Cuenta validada!', 'Ahora completa tus datos de conductor.', 3500); } catch(e){}
+  if (acc.driver) { close(); renderCard(); } else openDriver(false);
+}
+
+/* ── Datos del conductor: obligatorios, se muestran en la tarjeta del conductor ── */
+function fillSelect(sel, srcId, placeholder){
+  if (sel.options.length) return;
+  const src = $(srcId);
+  sel.innerHTML = '<option value="">' + placeholder + '</option>' +
+    (src ? Array.from(src.options).filter(o => o.value).map(o => '<option value="' + o.value.replace(/"/g, '&quot;') + '">' + o.textContent.replace(/</g, '&lt;') + '</option>').join('') : '');
+}
+const US_STATES = ['Alabama','Alaska','Arizona','Arkansas','California','Colorado','Connecticut','Delaware','District of Columbia','Florida','Georgia','Hawaii','Idaho','Illinois','Indiana','Iowa','Kansas','Kentucky','Louisiana','Maine','Maryland','Massachusetts','Michigan','Minnesota','Mississippi','Missouri','Montana','Nebraska','Nevada','New Hampshire','New Jersey','New Mexico','New York','North Carolina','North Dakota','Ohio','Oklahoma','Oregon','Pennsylvania','Rhode Island','South Carolina','South Dakota','Tennessee','Texas','Utah','Vermont','Virginia','Washington','West Virginia','Wisconsin','Wyoming'];
+function truckLabel(v){ const o = $('truckTypeSelect') && Array.from($('truckTypeSelect').options).find(x => x.value === v); return o ? o.textContent.trim() : v; }
+function openDriver(editing){
+  if (!$('rfState').options.length) $('rfState').innerHTML = '<option value="">Elige…</option>' + US_STATES.map(x => '<option>' + x + '</option>').join('');
+  fillSelect($('rfTruckType'), 'truckTypeSelect', 'Elige…');
+  const acc = getAcc() || {}, d = acc.driver || {};
+  let dp = {}; try { dp = JSON.parse(localStorage.getItem('hos_driver_profile') || '{}') || {}; } catch(e){}
+  let cu = {}; try { cu = JSON.parse(localStorage.getItem('hos_user') || 'null') || {}; } catch(e){}
+  $('rfDName').value   = d.name || acc.name || dp.name || cu.name || '';
+  $('rfCompany').value = d.company || cu.company || '';
+  $('rfTruckNum').value = d.truckNumber || localStorage.getItem('hos_truck_number') || '';
+  $('rfState').value   = d.state || dp.state || cu.state || '';
+  $('rfTruckType').value = d.truckType || dp.truckType || '';
+  $('rfCdl').value     = d.cdl || dp.cdl || '';
+  $('rfTitle').textContent = 'Datos del conductor';
+  $('rfSub').textContent = 'Todos los campos son obligatorios. Se muestran en tu tarjeta de conductor.';
+  $('rfCancelDriver').style.display = editing ? 'block' : 'none';
+  $('regFirst').style.display = 'flex';
+  step(4);
+}
+function saveDriver(){
+  const d = {
+    name: $('rfDName').value.trim().slice(0, 60),
+    company: $('rfCompany').value.trim().slice(0, 80),
+    truckNumber: $('rfTruckNum').value.trim().slice(0, 20),
+    state: $('rfState').value,
+    truckType: $('rfTruckType').value,
+    cdl: $('rfCdl').value.trim().toUpperCase().slice(0, 30)
+  };
+  const miss = [['name','tu nombre completo'],['company','la empresa'],['truckNumber','el número de camión'],['state','el estado'],['truckType','el tipo de camión'],['cdl','el número de licencia CDL']].filter(([k]) => !d[k]);
+  if (miss.length) return err('Falta ' + miss.map(m => m[1]).join(', ') + '.');
+  const acc = getAcc(); if (!acc) return;
+  acc.driver = d; acc.name = d.name;
+  try {
+    localStorage.setItem(LS_ACC, JSON.stringify(acc));
+    localStorage.setItem('hos_truck_number', d.truckNumber);
+    let dp = {}; try { dp = JSON.parse(localStorage.getItem('hos_driver_profile') || '{}') || {}; } catch(e){}
+    Object.assign(dp, { name: d.name, state: d.state, truckType: d.truckType, cdl: d.cdl });
+    localStorage.setItem('hos_driver_profile', JSON.stringify(dp));
+  } catch(e){}
+  // Que la tarjeta del conductor (Ajustes) muestre los datos nuevos.
+  try { const i = $('driverTruckNumInput'); if (i) i.value = d.truckNumber; } catch(e){}
+  try { if (typeof loadDriverProfile === 'function') loadDriverProfile(); } catch(e){}
+  const dev = localStorage.getItem('hos_device_id');
+  if (db && dev) {
+    try { update(ref(db, 'users/' + dev + '/account'), { name: d.name, regCode: acc.regCode || '', driver: d }).catch(()=>{}); } catch(e){}
+  }
+  close(); renderCard();
+  try { if (typeof showToast === 'function') showToast('success', '🪪', 'Datos guardados', 'Tu código de registro es ' + (acc.regCode || '') + '.', 4000); } catch(e){}
+}
+function renderCard(){
+  const acc = getAcc(), host = document.querySelector('#page-settings .profile-card .profile-top') || document.querySelector('.profile-card .profile-top');
+  let box = $('rfDriverCard');
+  if (!acc || !acc.driver || !host) { if (box) box.remove(); return; }
+  if (!box) { box = document.createElement('div'); box.id = 'rfDriverCard'; host.after(box); }
+  const d = acc.driver, e = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  box.innerHTML = '<div class="h"><span class="t">Información del conductor</span><span class="ok">✓ Cuenta validada</span></div>'
+    + '<div class="code">' + e(acc.regCode || '—') + '<small>Código de registro · dáselo a soporte para verificarte</small></div>'
+    + '<dl><dt>Nombre</dt><dd>' + e(d.name) + '</dd>'
+    + '<dt>Empresa</dt><dd>' + e(d.company) + '</dd>'
+    + '<dt>Camión #</dt><dd>' + e(d.truckNumber) + '</dd>'
+    + '<dt>Tipo</dt><dd>' + e(truckLabel(d.truckType)) + '</dd>'
+    + '<dt>Estado</dt><dd>' + e(d.state) + '</dd>'
+    + '<dt>CDL</dt><dd>' + e(d.cdl) + '</dd>'
+    + '<dt>' + (acc.method === 'phone' ? 'Teléfono' : 'Correo') + '</dt><dd>' + e(acc.contact) + '</dd></dl>'
+    + '<button type="button" id="rfEditDriver">✏️ Editar datos</button>';
+  box.querySelector('#rfEditDriver').onclick = () => openDriver(true);
 }
 
 /* ── Correo ── */
@@ -38574,6 +38698,8 @@ $('rfForgot').onclick = async () => {
   try { await sendPasswordResetEmail(auth, mail); err(''); try { showToast('info','✉️','Revisa tu correo','Te mandamos un enlace para poner una contraseña nueva.', 4500); } catch(_){} }
   catch(e){ err(msgFor(e)); }
 };
+$('rfSaveDriver').onclick = saveDriver;
+$('rfCancelDriver').onclick = () => { if (!needsDriver()) close(); };
 $('rfBack2').onclick = () => step(1);
 $('rfBack3').onclick = () => step(1);
 $('rfVerify').onclick = () => { if (!busy) verifySms(); };
@@ -38585,17 +38711,20 @@ if (typeof window.acceptTerms === 'function') {
   window.acceptTerms = function(){ const r = origAccept.apply(this, arguments); setTimeout(open, 350); return r; };
 }
 // Al abrir: sin cuenta validada (y con los términos ya aceptados) sale la ventana.
-if (needsReg() && localStorage.getItem('hos_tc_accepted')) setTimeout(open, 900);
+if ((needsReg() || needsDriver()) && localStorage.getItem('hos_tc_accepted')) setTimeout(open, 900);
+renderCard();
 
 // Con cuenta: revisar con internet que siga activa. Si la sesión se perdió, la
 // cuenta fue borrada o está desactivada, se pide entrar o registrarse de nuevo.
 function requireAgain(msg){
   const acc = getAcc() || {};
+  prevDriver = acc.uid ? acc : null;
   try { localStorage.removeItem(LS_ACC); } catch(e){}
   if (acc.name) $('rfName').value = acc.name;
   if (acc.method === 'phone') { tab('phone'); $('rfPhone').value = acc.contact || ''; }
   else { tab('mail'); $('rfMail').value = acc.contact || ''; }
   $('rfTitle').textContent = 'Entra a tu cuenta';
+  $('rfSub').textContent = 'Valida tu cuenta con tu correo o tu número de teléfono.';
   open(); step(1); err(msg);
 }
 async function checkActive(){
