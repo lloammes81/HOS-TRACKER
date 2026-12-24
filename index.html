@@ -8279,7 +8279,7 @@ window.addEventListener('unhandledrejection', function(ev){ window._hosLogErr(ev
         <p style="font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.8px;color:var(--text);margin:0 0 6px">4. HOS Calculations</p>
         <p style="margin:0 0 14px">HOS calculations follow standard FMCSA 70h/8-day rules. Exemptions (short haul, adverse conditions, oilfield) are not automatically applied. Always verify with your carrier's ELD system.</p>
         <p style="font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.8px;color:var(--text);margin:0 0 6px">5. Account, Data &amp; Privacy</p>
-        <p style="margin:0 0 14px">To use Truck Precision you need a registered, verified account. We store the name and the email address or phone number you register with, and use them to verify and manage your account. The app also sends to our servers (Google Firebase): your profile (name, company, state, truck type), your phone model and app version, the support requests you send, error reports, a log of account actions (sign-up, sign-in, profile changes) and counts of which features are used. Your GPS location is processed on your device and is only sent when you post a community report (the location of the report) or join a fleet (shared with that fleet). To delete your account and data, contact support.</p>
+        <p style="margin:0 0 14px">To use Truck Precision you need a registered, verified account. We store the name and the email address or phone number you register with, and use them to verify and manage your account. The app also sends to our servers (Google Firebase): your profile (name, company, state, truck type, truck number), your phone model and app version, the support requests you send, error reports, a log of account actions (sign-up, sign-in, profile changes) and counts of which features are used. Your GPS location is processed on your device and is only sent when you post a community report (the location of the report) or join a fleet (shared with that fleet). To delete your account and data, contact support.</p>
         <p style="font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.8px;color:var(--text);margin:0 0 6px">6. Third-Party Services</p>
         <p style="margin:0 0 14px">This app uses OpenStreetMap, OSRM, and Nominatim (open-source mapping). Bridge and restriction data may be incomplete. Never rely solely on this app for bridge clearance decisions.</p>
         <p style="font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.8px;color:var(--text);margin:0 0 6px">7. Changes</p>
@@ -38428,8 +38428,6 @@ function start(){
       </div>
       <label for="rfTruckType">Tipo de camión <span class="rf-req">*</span></label>
       <select id="rfTruckType"></select>
-      <label for="rfCdl">Número de licencia CDL <span class="rf-req">*</span></label>
-      <input id="rfCdl" type="text" maxlength="30" autocomplete="off" autocapitalize="characters" placeholder="Ej: D1234567">
       <button type="button" class="rf-btn" id="rfSaveDriver">Guardar y entrar</button>
       <button type="button" class="rf-link" id="rfCancelDriver" style="display:none">Cancelar</button>
     </div>
@@ -38550,7 +38548,6 @@ function openDriver(editing){
   $('rfTruckNum').value = d.truckNumber || localStorage.getItem('hos_truck_number') || '';
   $('rfState').value   = d.state || dp.state || cu.state || '';
   $('rfTruckType').value = d.truckType || dp.truckType || '';
-  $('rfCdl').value     = d.cdl || dp.cdl || '';
   $('rfTitle').textContent = 'Datos del conductor';
   $('rfSub').textContent = 'Todos los campos son obligatorios. Se muestran en tu tarjeta de conductor.';
   $('rfCancelDriver').style.display = editing ? 'block' : 'none';
@@ -38563,18 +38560,18 @@ function saveDriver(){
     company: $('rfCompany').value.trim().slice(0, 80),
     truckNumber: $('rfTruckNum').value.trim().slice(0, 20),
     state: $('rfState').value,
-    truckType: $('rfTruckType').value,
-    cdl: $('rfCdl').value.trim().toUpperCase().slice(0, 30)
+    truckType: $('rfTruckType').value
   };
-  const miss = [['name','tu nombre completo'],['company','la empresa'],['truckNumber','el número de camión'],['state','el estado'],['truckType','el tipo de camión'],['cdl','el número de licencia CDL']].filter(([k]) => !d[k]);
+  const miss = [['name','tu nombre completo'],['company','la empresa'],['truckNumber','el número de camión'],['state','el estado'],['truckType','el tipo de camión']].filter(([k]) => !d[k]);
   if (miss.length) return err('Falta ' + miss.map(m => m[1]).join(', ') + '.');
   const acc = getAcc(); if (!acc) return;
+  if (acc.driver && acc.driver.cdl) d.cdl = acc.driver.cdl;   // la CDL ya no se pide; no borrar la que alguien guardó antes
   acc.driver = d; acc.name = d.name;
   try {
     localStorage.setItem(LS_ACC, JSON.stringify(acc));
     localStorage.setItem('hos_truck_number', d.truckNumber);
     let dp = {}; try { dp = JSON.parse(localStorage.getItem('hos_driver_profile') || '{}') || {}; } catch(e){}
-    Object.assign(dp, { name: d.name, state: d.state, truckType: d.truckType, cdl: d.cdl });
+    Object.assign(dp, { name: d.name, state: d.state, truckType: d.truckType });
     localStorage.setItem('hos_driver_profile', JSON.stringify(dp));
   } catch(e){}
   // Que la tarjeta del conductor (Ajustes) muestre los datos nuevos.
@@ -38600,7 +38597,6 @@ function renderCard(){
     + '<dt>Camión #</dt><dd>' + e(d.truckNumber) + '</dd>'
     + '<dt>Tipo</dt><dd>' + e(truckLabel(d.truckType)) + '</dd>'
     + '<dt>Estado</dt><dd>' + e(d.state) + '</dd>'
-    + '<dt>CDL</dt><dd>' + e(d.cdl) + '</dd>'
     + '<dt>' + (acc.method === 'phone' ? 'Teléfono' : 'Correo') + '</dt><dd>' + e(acc.contact) + '</dd></dl>'
     + '<button type="button" id="rfEditDriver">✏️ Editar datos</button>';
   box.querySelector('#rfEditDriver').onclick = () => openDriver(true);
