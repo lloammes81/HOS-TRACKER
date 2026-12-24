@@ -38319,5 +38319,276 @@ function start(){
   myTickets().forEach(watchTicket);
 }
 </script>
+<!-- ══════════════════════════════════════════════════════════
+     Ventana de registro (primer uso)
+     Solo para quien instala la app por primera vez: después de aceptar los
+     términos le pide nombre y un correo o teléfono, y no lo deja seguir
+     hasta validarlo. Correo = enlace de Firebase; teléfono = código por SMS
+     (necesita el plan Blaze de Firebase). Quien ya usaba la app no la ve.
+══════════════════════════════════════════════════════════ -->
+<style id="regFirstStyle">
+#regFirst{position:fixed;inset:0;z-index:99980;background:#0a0f1e;display:none;align-items:center;justify-content:center;padding:24px 20px;overflow-y:auto;-webkit-overflow-scrolling:touch;font-family:'DM Sans',sans-serif;color:#f0f4ff}
+#regFirst .rf-box{max-width:380px;width:100%;padding-bottom:env(safe-area-inset-bottom,0px)}
+#regFirst .rf-ic{width:76px;height:76px;border-radius:22px;background:linear-gradient(135deg,#2563eb,#1d4ed8);display:flex;align-items:center;justify-content:center;font-size:38px;margin:0 auto 14px;box-shadow:0 8px 32px rgba(37,99,235,.45)}
+#regFirst h2{font-family:'Bebas Neue',sans-serif;font-size:28px;letter-spacing:1px;text-align:center;margin:0 0 4px;font-weight:400}
+#regFirst .rf-sub{font-size:13px;color:#94a3b8;text-align:center;margin:0 0 18px;line-height:1.5}
+#regFirst label{display:block;font-size:12px;font-weight:700;color:#cbd5e1;margin:0 0 6px}
+#regFirst input{width:100%;box-sizing:border-box;background:#111827;border:1.5px solid #1f2937;border-radius:12px;color:#f0f4ff;padding:13px 14px;font:16px 'DM Sans',sans-serif;margin:0 0 14px;outline:none}
+#regFirst input:focus{border-color:#2563eb}
+#regFirst .rf-tabs{display:flex;gap:6px;background:#111827;border-radius:12px;padding:4px;margin:0 0 14px}
+#regFirst .rf-tabs button{flex:1;border:0;border-radius:9px;padding:10px;background:transparent;color:#94a3b8;font:700 14px 'DM Sans',sans-serif}
+#regFirst .rf-tabs button.on{background:#2563eb;color:#fff}
+#regFirst .rf-btn{width:100%;padding:15px;border-radius:14px;border:none;background:linear-gradient(135deg,#10b981,#059669);color:#fff;font:800 15px 'DM Sans',sans-serif;cursor:pointer;touch-action:manipulation;box-shadow:0 4px 18px rgba(16,185,129,.35)}
+#regFirst .rf-btn:disabled{opacity:.6}
+#regFirst .rf-link{display:block;width:100%;background:none;border:0;color:#60a5fa;font:600 13px 'DM Sans',sans-serif;margin-top:12px;padding:6px;cursor:pointer}
+#regFirst .rf-err{display:none;background:rgba(220,38,38,.15);border:1px solid rgba(220,38,38,.4);color:#fecaca;border-radius:10px;padding:10px 12px;font-size:13px;margin:0 0 14px;line-height:1.4}
+#regFirst .rf-ok{background:rgba(37,99,235,.14);border:1px solid rgba(37,99,235,.4);color:#dbeafe;border-radius:12px;padding:12px 14px;font-size:13px;margin:0 0 16px;line-height:1.5}
+#regFirst .rf-ok b{color:#fff;word-break:break-all}
+#regFirst .rf-step{display:none}
+#regFirst .rf-step.on{display:block}
+#regFirst .rf-hint{font-size:11px;color:#64748b;margin:-8px 0 14px}
+</style>
+<div id="regFirst" role="dialog" aria-modal="true" aria-labelledby="rfTitle">
+  <div class="rf-box">
+    <div class="rf-ic">🪪</div>
+    <h2 id="rfTitle">Crea tu cuenta</h2>
+    <p class="rf-sub" id="rfSub">Regístrate para usar Truck Precision. Valida tu cuenta con tu correo o tu número de teléfono.</p>
+    <div class="rf-err" id="rfErr"></div>
+
+    <!-- Paso 1: datos -->
+    <div class="rf-step on" id="rfStep1">
+      <label for="rfName">Nombre o apodo</label>
+      <input id="rfName" type="text" autocomplete="name" maxlength="60" placeholder="Ej: Mike, El Coyote...">
+      <div class="rf-tabs" role="tablist">
+        <button type="button" id="rfTabMail" class="on" role="tab">✉️ Correo</button>
+        <button type="button" id="rfTabPhone" role="tab">📱 Teléfono</button>
+      </div>
+      <div id="rfMailBox">
+        <label for="rfMail">Correo electrónico</label>
+        <input id="rfMail" type="email" autocomplete="email" inputmode="email" placeholder="tucorreo@ejemplo.com">
+        <label for="rfPass">Contraseña (mínimo 6)</label>
+        <input id="rfPass" type="password" autocomplete="new-password" placeholder="••••••">
+        <div class="rf-hint">Con este correo y contraseña podrás entrar en otro teléfono.</div>
+      </div>
+      <div id="rfPhoneBox" style="display:none">
+        <label for="rfPhone">Número de teléfono</label>
+        <input id="rfPhone" type="tel" autocomplete="tel" inputmode="tel" placeholder="(555) 123-4567">
+        <div class="rf-hint">Te mandamos un código por mensaje de texto. Si no es de EE. UU., empieza con + y el código del país.</div>
+      </div>
+      <button type="button" class="rf-btn" id="rfSend">Continuar</button>
+      <button type="button" class="rf-link" id="rfForgot" style="display:none">Olvidé mi contraseña</button>
+    </div>
+
+    <!-- Paso 2: correo enviado -->
+    <div class="rf-step" id="rfStep2">
+      <div class="rf-ok">Te mandamos un enlace a <b id="rfMailShown"></b>. Ábrelo para confirmar tu cuenta y vuelve aquí. Si no lo ves, revisa la carpeta de spam o correo no deseado.</div>
+      <button type="button" class="rf-btn" id="rfCheck">Ya lo confirmé</button>
+      <button type="button" class="rf-link" id="rfResend">Reenviar el correo</button>
+      <button type="button" class="rf-link" id="rfBack2">Usar otro correo o teléfono</button>
+    </div>
+
+    <!-- Paso 3: código SMS -->
+    <div class="rf-step" id="rfStep3">
+      <div class="rf-ok">Escribe el código de 6 números que mandamos a <b id="rfPhoneShown"></b>.</div>
+      <label for="rfCode">Código</label>
+      <input id="rfCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456" style="letter-spacing:6px;text-align:center;font-size:22px">
+      <button type="button" class="rf-btn" id="rfVerify">Validar</button>
+      <button type="button" class="rf-link" id="rfBack3">Usar otro correo o teléfono</button>
+    </div>
+
+    <button type="button" class="rf-link" id="rfOffline" style="display:none;color:#94a3b8">Sin internet: seguir y registrarme después</button>
+    <div id="rfCaptcha"></div>
+  </div>
+</div>
+<script type="module">
+import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getDatabase, ref, update, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendEmailVerification,
+         sendPasswordResetEmail, RecaptchaVerifier, signInWithPhoneNumber }
+  from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+
+const $ = id => document.getElementById(id);
+const LS_REQ = 'hos_reg_required', LS_ACC = 'hos_account';
+
+// Solo quien abre la app por primera vez (todavía no aceptó los términos) tiene que registrarse.
+if (!localStorage.getItem('hos_tc_accepted') && !localStorage.getItem(LS_ACC)) {
+  try { localStorage.setItem(LS_REQ, '1'); } catch(e){}
+}
+const needsReg = () => localStorage.getItem(LS_REQ) === '1' && !localStorage.getItem(LS_ACC);
+
+let auth = null, db = null;
+try {
+  const app = getApps().length ? getApp() : initializeApp({
+    apiKey: "AIzaSyDGnGhNCulRTCdZEMzK3NIiE2ajjrJqnnY",
+    authDomain: "truck-precision.firebaseapp.com",
+    databaseURL: "https://truck-precision-default-rtdb.firebaseio.com",
+    projectId: "truck-precision",
+    storageBucket: "truck-precision.firebasestorage.app",
+    messagingSenderId: "397458308715",
+    appId: "1:397458308715:web:e06687f0dd7a876d507b2e"
+  });
+  auth = getAuth(app); auth.languageCode = 'es';
+  db = getDatabase(app);
+} catch(e){}
+
+let method = 'mail', pollT = null, confirmation = null, captcha = null, busy = false;
+
+function err(msg){ const e = $('rfErr'); e.textContent = msg || ''; e.style.display = msg ? 'block' : 'none'; }
+function step(n){ ['rfStep1','rfStep2','rfStep3'].forEach((id, i) => $(id).classList.toggle('on', i === n - 1)); err(''); if (n !== 2) stopPoll(); }
+function setBusy(btn, on, txt){ busy = on; btn.disabled = on; if (txt) btn.textContent = txt; }
+function offlineBtn(){ $('rfOffline').style.display = navigator.onLine ? 'none' : 'block'; }
+
+function open(){
+  if (!needsReg()) return;
+  $('regFirst').style.display = 'flex';
+  offlineBtn();
+}
+function close(){ $('regFirst').style.display = 'none'; stopPoll(); }
+
+function msgFor(e){
+  const c = (e && e.code) || '';
+  if (!navigator.onLine || c === 'auth/network-request-failed') return 'No hay conexión a internet. Revisa tu señal e intenta de nuevo.';
+  if (c === 'auth/invalid-email') return 'Ese correo no es válido. Revísalo.';
+  if (c === 'auth/weak-password') return 'La contraseña debe tener al menos 6 caracteres.';
+  if (c === 'auth/wrong-password' || c === 'auth/invalid-credential' || c === 'auth/invalid-login-credentials')
+    return 'Ese correo ya tiene cuenta y la contraseña no coincide. Escribe la correcta o toca "Olvidé mi contraseña".';
+  if (c === 'auth/too-many-requests') return 'Demasiados intentos. Espera unos minutos e intenta de nuevo.';
+  if (c === 'auth/invalid-phone-number' || c === 'auth/missing-phone-number') return 'Ese número no es válido. Revísalo.';
+  if (c === 'auth/invalid-verification-code') return 'El código no es correcto. Revísalo e intenta de nuevo.';
+  if (c === 'auth/code-expired') return 'El código venció. Pide uno nuevo.';
+  if (c === 'auth/billing-not-enabled' || c === 'auth/operation-not-allowed' || c === 'auth/quota-exceeded')
+    return 'La validación por mensaje de texto todavía no está activa. Por ahora regístrate con tu correo.';
+  return 'No se pudo completar. Intenta de nuevo. (' + (c || 'error') + ')';
+}
+
+function phoneE164(raw){
+  const s = String(raw || '').trim();
+  const d = s.replace(/\D/g, '');
+  if (s.startsWith('+')) return d.length >= 8 ? '+' + d : '';
+  if (d.length === 10) return '+1' + d;
+  if (d.length === 11 && d[0] === '1') return '+' + d;
+  return '';
+}
+
+function finish(user, contact){
+  const name = $('rfName').value.trim().slice(0, 60);
+  const acc = { method, contact, name, uid: user.uid, verifiedAt: Date.now() };
+  try { localStorage.setItem(LS_ACC, JSON.stringify(acc)); localStorage.removeItem(LS_REQ); } catch(e){}
+  const dev = localStorage.getItem('hos_device_id');
+  if (db && dev) {
+    try { update(ref(db, 'users/' + dev + '/account'), { method, contact: contact.slice(0, 80), name, uid: user.uid, verifiedAt: serverTimestamp() }).catch(()=>{}); } catch(e){}
+  }
+  close();
+  try { if (typeof showToast === 'function') showToast('success', '✅', '¡Cuenta validada!', name ? ('Bienvenido, ' + name + '.') : 'Ya puedes usar la app.', 3500); } catch(e){}
+}
+
+/* ── Correo ── */
+async function sendMail(){
+  const mail = $('rfMail').value.trim().toLowerCase(), pass = $('rfPass').value;
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail)) return err('Escribe un correo válido.');
+  if (pass.length < 6) return err('La contraseña debe tener al menos 6 caracteres.');
+  const btn = $('rfSend'); setBusy(btn, true, 'Enviando...');
+  try {
+    let cred;
+    try { cred = await createUserWithEmailAndPassword(auth, mail, pass); }
+    catch(e){
+      if (e.code !== 'auth/email-already-in-use') throw e;
+      cred = await signInWithEmailAndPassword(auth, mail, pass);   // ya tenía cuenta (otro teléfono o reinstalación)
+    }
+    if (cred.user.emailVerified) return finish(cred.user, mail);
+    await sendEmailVerification(cred.user);
+    $('rfMailShown').textContent = mail;
+    step(2); startPoll();
+  } catch(e){
+    err(msgFor(e));
+    if (/wrong-password|invalid-credential|invalid-login/.test(e.code || '')) $('rfForgot').style.display = 'block';
+  } finally { setBusy(btn, false, 'Continuar'); }
+}
+async function checkMail(silent){
+  const u = auth && auth.currentUser;
+  if (!u) return;
+  try {
+    await u.reload();
+    if (auth.currentUser.emailVerified) return finish(auth.currentUser, auth.currentUser.email || '');
+    if (!silent) err('Todavía no aparece confirmado. Abre el enlace del correo y vuelve a tocar "Ya lo confirmé".');
+  } catch(e){ if (!silent) err(msgFor(e)); }
+}
+function startPoll(){ stopPoll(); pollT = setInterval(() => { if (document.visibilityState === 'visible') checkMail(true); }, 4000); }
+function stopPoll(){ if (pollT) { clearInterval(pollT); pollT = null; } }
+
+/* ── Teléfono ── */
+async function sendSms(){
+  const phone = phoneE164($('rfPhone').value);
+  if (!phone) return err('Escribe tu número completo, con código de área.');
+  const btn = $('rfSend'); setBusy(btn, true, 'Enviando...');
+  try {
+    if (!captcha) captcha = new RecaptchaVerifier(auth, 'rfCaptcha', { size: 'invisible' });
+    confirmation = await signInWithPhoneNumber(auth, phone, captcha);
+    $('rfPhoneShown').textContent = phone;
+    $('rfCode').value = '';
+    step(3);
+    setTimeout(() => $('rfCode').focus(), 200);
+  } catch(e){
+    err(msgFor(e));
+    try { captcha && captcha.clear(); } catch(_){}
+    captcha = null; $('rfCaptcha').innerHTML = '';
+  } finally { setBusy(btn, false, 'Continuar'); }
+}
+async function verifySms(){
+  const code = $('rfCode').value.replace(/\D/g, '');
+  if (code.length !== 6) return err('El código tiene 6 números.');
+  const btn = $('rfVerify'); setBusy(btn, true, 'Validando...');
+  try {
+    const cred = await confirmation.confirm(code);
+    finish(cred.user, cred.user.phoneNumber || $('rfPhoneShown').textContent);
+  } catch(e){ err(msgFor(e)); }
+  finally { setBusy(btn, false, 'Validar'); }
+}
+
+/* ── Eventos ── */
+function tab(m){
+  method = m;
+  $('rfTabMail').classList.toggle('on', m === 'mail');
+  $('rfTabPhone').classList.toggle('on', m === 'phone');
+  $('rfMailBox').style.display = m === 'mail' ? 'block' : 'none';
+  $('rfPhoneBox').style.display = m === 'phone' ? 'block' : 'none';
+  $('rfForgot').style.display = 'none';
+  err('');
+}
+$('rfTabMail').onclick = () => tab('mail');
+$('rfTabPhone').onclick = () => tab('phone');
+$('rfSend').onclick = () => {
+  if (busy) return;
+  if (!auth) return err('No se pudo conectar con el servidor. Revisa tu internet e intenta de nuevo.');
+  if (!$('rfName').value.trim()) return err('Escribe tu nombre o apodo.');
+  method === 'mail' ? sendMail() : sendSms();
+};
+$('rfCheck').onclick = () => checkMail(false);
+$('rfResend').onclick = async () => {
+  try { await sendEmailVerification(auth.currentUser); err(''); try { showToast('info','✉️','Correo reenviado','Revisa tu bandeja de entrada.', 3000); } catch(_){} }
+  catch(e){ err(msgFor(e)); }
+};
+$('rfForgot').onclick = async () => {
+  const mail = $('rfMail').value.trim().toLowerCase();
+  if (!mail) return err('Escribe tu correo primero.');
+  try { await sendPasswordResetEmail(auth, mail); err(''); try { showToast('info','✉️','Revisa tu correo','Te mandamos un enlace para poner una contraseña nueva.', 4500); } catch(_){} }
+  catch(e){ err(msgFor(e)); }
+};
+$('rfBack2').onclick = () => step(1);
+$('rfBack3').onclick = () => step(1);
+$('rfVerify').onclick = () => { if (!busy) verifySms(); };
+$('rfCode').addEventListener('input', () => { if ($('rfCode').value.replace(/\D/g, '').length === 6 && !busy) verifySms(); });
+$('rfOffline').onclick = () => close();   // vuelve a salir la próxima vez que abra la app
+window.addEventListener('online', offlineBtn);
+window.addEventListener('offline', offlineBtn);
+
+// Al aceptar los términos por primera vez, sale la ventana de registro (encima de la de permisos).
+if (typeof window.acceptTerms === 'function') {
+  const origAccept = window.acceptTerms;
+  window.acceptTerms = function(){ const r = origAccept.apply(this, arguments); setTimeout(open, 350); return r; };
+}
+// Si cerró la app sin terminar el registro, vuelve a salir al abrirla.
+if (needsReg() && localStorage.getItem('hos_tc_accepted')) setTimeout(open, 900);
+</script>
 </body>
 </html>
