@@ -38684,8 +38684,33 @@ function saveDriver(){
   close(); renderCard();
   try { if (typeof showToast === 'function') showToast('success', '🪪', 'Datos guardados', 'Tu código de registro es ' + (acc.regCode || '') + '.', 4000); } catch(e){}
 }
+/* Chofer registrado: en Ajustes se esconden el nombre, el número de camión y la
+   dirección preferida, porque ya están en su registro. La dirección del registro
+   pasa a ser "Casa" (el botón 🏠 de la ruta lleva ahí). */
+function settingsFields(){
+  const out = [], add = el => { if (el) out.push(el); };
+  const nm = $('driverNameInput'), tn = $('driverTruckNumInput'), row = $('prefPlaceTypeRow'), pi = $('prefPlaceInput');
+  add(nm);
+  if (tn) { add(tn.previousElementSibling && tn.previousElementSibling.classList.contains('profile-select-label') ? tn.previousElementSibling : null); add(tn); }
+  if (row) { add(row.previousElementSibling && row.previousElementSibling.classList.contains('profile-select-label') ? row.previousElementSibling : null); add(row); }
+  if (pi) add(pi.parentElement && pi.parentElement !== (row && row.parentElement) ? pi.parentElement : pi);
+  return out;
+}
+function syncSettings(acc){
+  const reg = !!(acc && acc.driver && acc.driver.address);
+  settingsFields().forEach(el => { el.style.display = reg ? 'none' : ''; });
+  if (!reg || acc.driver.addressLat == null) return;
+  try {
+    const d = acc.driver, cur = JSON.parse(localStorage.getItem('hos_pref_place') || 'null') || {};
+    if (cur.name !== d.address || cur.type !== 'home') {
+      localStorage.setItem('hos_pref_place', JSON.stringify({ type: 'home', name: d.address, lat: d.addressLat, lon: d.addressLon, state: d.state || '', isAddress: true }));
+      if (typeof syncPrefPlaceUI === 'function') syncPrefPlaceUI();
+    }
+  } catch(e){}
+}
 function renderCard(){
-  const acc = getAcc(), host = document.querySelector('#page-settings .profile-card .profile-top') || document.querySelector('.profile-card .profile-top');
+  const acc = getAcc(); syncSettings(acc);
+  const host = document.querySelector('#page-settings .profile-card .profile-top') || document.querySelector('.profile-card .profile-top');
   let box = $('rfDriverCard');
   if (!acc || !acc.driver || !host) { if (box) box.remove(); return; }
   if (!box) { box = document.createElement('div'); box.id = 'rfDriverCard'; host.after(box); }
