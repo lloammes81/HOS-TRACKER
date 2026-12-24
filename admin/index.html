@@ -830,6 +830,8 @@ function withAccount(users){
     if(d.state && !u.state) u.state = d.state;
     if(d.truckType && !u.truckType) u.truckType = d.truckType;
     u.truckNumber = d.truckNumber || ""; u.cdl = d.cdl || "";
+    u.address = d.address || ""; u.dot = d.dot || ""; u.dotConfirmed = !!d.dotConfirmed; u.dotActive = d.dotActive !== false;
+    if(d.company) u.company = d.company;   // la del DOT manda
   }
 }
 const usersArr = () => Object.entries(data.users).map(([id,u])=>({id,...u}));
@@ -932,7 +934,7 @@ function drawDonut(users){
 const PAGE = 10;
 function filteredUsers(){
   const q = $("#qUsers").value.trim().toLowerCase(), pl = $("#uPlat").value, f = st.userFilter, now = Date.now();
-  return usersArr().filter(u => (!q || [u.name,u.company,u.state,u.truckType,u.regCode,u.contact,u.truckNumber,u.cdl].join(" ").toLowerCase().includes(q))
+  return usersArr().filter(u => (!q || [u.name,u.company,u.state,u.truckType,u.regCode,u.contact,u.truckNumber,u.cdl,u.dot,u.address].join(" ").toLowerCase().includes(q))
     && (!pl || u.platform===pl)
     && (!f || (f==="active" && now-(u.lastSeen||0)<7*DAY) || (f==="new" && now-(u.createdAt||0)<7*DAY) || (f==="blocked" && u.blocked)))
     .sort((a,b)=>(b.lastSeen||0)-(a.lastSeen||0));
@@ -979,7 +981,9 @@ function openUser(id){
         <dt>Código</dt><dd style="font:600 13px ui-monospace,monospace;letter-spacing:1px">${esc(u.regCode||"—")}</dd>
         <dt>Plan</dt><dd>${isPro(u)?`<span class="badge info">Pro</span> <span class="t3">${u.plan?.until?"vence "+fmtDate(u.plan.until):"sin vencimiento"}${u.plan?.source?" · "+esc(PLAN_SRC[u.plan.source]||u.plan.source):""}</span>`:"Gratis"}</dd>
         <dt>${u.account?.method==="phone"?"Teléfono":"Correo"}</dt><dd>${u.account?.contact?esc(u.account.contact)+' <span class="badge ok">Validado</span>':'<span class="t3">Sin cuenta validada</span>'}</dd>
-        <dt>Empresa</dt><dd>${esc(u.company||"—")}</dd><dt>Estado</dt><dd>${esc(u.state||"—")}</dd>
+        <dt>Empresa</dt><dd>${esc(u.company||"—")}</dd>
+        <dt>DOT</dt><dd>${u.dot?esc(u.dot)+(u.dotConfirmed?(u.dotActive?' <span class="badge ok">Confirmado</span>':' <span class="badge warn">Inactivo en el DOT</span>'):' <span class="badge warn">Sin confirmar</span>'):"—"}</dd>
+        <dt>Dirección</dt><dd>${esc(u.address||"—")}</dd><dt>Estado</dt><dd>${esc(u.state||"—")}</dd>
         <dt>Camión</dt><dd>${esc(u.truckType||"—")}${u.truckNumber?" · #"+esc(u.truckNumber):""}</dd>
         <dt>CDL</dt><dd>${esc(u.cdl||"—")}</dd><dt>Dispositivo</dt><dd>${esc(u.platform||"—")}${u.appVersion?" · app "+esc(u.appVersion):""}</dd>
         <dt>Registrado</dt><dd>${fmtDate(u.createdAt)}</dd><dt>Último uso</dt><dd>${ago(u.lastSeen)}</dd>

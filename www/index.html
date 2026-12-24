@@ -38355,6 +38355,17 @@ function start(){
 #regFirst select{width:100%;box-sizing:border-box;background:#111827;border:1.5px solid #1f2937;border-radius:12px;color:#f0f4ff;padding:13px 14px;font:16px 'DM Sans',sans-serif;margin:0 0 14px;outline:none;-webkit-appearance:none;appearance:none}
 #regFirst .rf-2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 #regFirst .rf-req{color:#f87171}
+#regFirst .rf-sugg{display:none;background:#111827;border:1.5px solid #1f2937;border-radius:12px;margin:-10px 0 14px;max-height:220px;overflow-y:auto}
+#regFirst .rf-sugg div{padding:11px 14px;font-size:14px;border-bottom:1px solid #1f2937;cursor:pointer}
+#regFirst .rf-sugg div:last-child{border-bottom:0}
+#regFirst .rf-sugg div:active{background:#1e293b}
+#regFirst .rf-row{display:flex;gap:8px}
+#regFirst .rf-row input{flex:1}
+#regFirst .rf-row button{flex:none;height:50px;border:0;border-radius:12px;padding:0 16px;background:#2563eb;color:#fff;font:800 14px 'DM Sans',sans-serif}
+#regFirst .rf-dot{display:none;background:#0f172a;border:1.5px solid #1f2937;border-radius:12px;padding:12px 14px;margin:-6px 0 14px;font-size:13px;line-height:1.5}
+#regFirst .rf-dot b{display:block;font-size:15px;color:#fff}
+#regFirst .rf-dot .ok{color:#34d399;font-weight:800}
+#regFirst .rf-dot .bad{color:#fbbf24;font-weight:800}
 #rfDriverCard{margin:0 0 16px;border-radius:16px;background:#0f172a;color:#e2e8f0;padding:14px;font-family:'DM Sans',sans-serif}
 #rfDriverCard .h{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
 #rfDriverCard .t{font-size:11px;font-weight:800;letter-spacing:.9px;text-transform:uppercase;color:#94a3b8}
@@ -38418,8 +38429,16 @@ function start(){
     <div class="rf-step" id="rfStep4">
       <label for="rfDName">Nombre completo <span class="rf-req">*</span></label>
       <input id="rfDName" type="text" autocomplete="name" maxlength="60">
-      <label for="rfCompany">Empresa <span class="rf-req">*</span></label>
-      <input id="rfCompany" type="text" maxlength="80" placeholder="Nombre de la empresa (o Independiente)">
+      <label for="rfAddr">Dirección <span class="rf-req">*</span></label>
+      <input id="rfAddr" type="text" autocomplete="off" placeholder="Escribe tu dirección y elígela de la lista">
+      <div class="rf-sugg" id="rfAddrSugg"></div>
+      <label for="rfDot">Número DOT de la compañía <span class="rf-req">*</span></label>
+      <div class="rf-row"><input id="rfDot" type="text" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="Ej: 1234567"><button type="button" id="rfDotBtn">Buscar</button></div>
+      <div class="rf-dot" id="rfDotInfo"></div>
+      <div id="rfCompanyBox" style="display:none">
+        <label for="rfCompany">Nombre de la compañía <span class="rf-req">*</span></label>
+        <input id="rfCompany" type="text" maxlength="80" placeholder="Como aparece en tus papeles">
+      </div>
       <div class="rf-2">
         <div><label for="rfTruckNum">Número de camión <span class="rf-req">*</span></label>
         <input id="rfTruckNum" type="text" maxlength="20" autocomplete="off" placeholder="Ej: 610"></div>
@@ -38448,7 +38467,7 @@ const LS_ACC = 'hos_account';
 // Todo teléfono necesita una cuenta validada para usar la app.
 const getAcc = () => { try { return JSON.parse(localStorage.getItem(LS_ACC) || 'null'); } catch(e){ return null; } };
 const needsReg = () => !getAcc();
-const needsDriver = () => { const a = getAcc(); return !!a && !a.driver; };
+const needsDriver = () => { const a = getAcc(); return !!a && (!a.driver || !a.driver.address || !a.driver.dot); };
 
 let auth = null, db = null;
 try {
@@ -38536,6 +38555,70 @@ function fillSelect(sel, srcId, placeholder){
     (src ? Array.from(src.options).filter(o => o.value).map(o => '<option value="' + o.value.replace(/"/g, '&quot;') + '">' + o.textContent.replace(/</g, '&lt;') + '</option>').join('') : '');
 }
 const US_STATES = ['Alabama','Alaska','Arizona','Arkansas','California','Colorado','Connecticut','Delaware','District of Columbia','Florida','Georgia','Hawaii','Idaho','Illinois','Indiana','Iowa','Kansas','Kentucky','Louisiana','Maine','Maryland','Massachusetts','Michigan','Minnesota','Mississippi','Missouri','Montana','Nebraska','Nevada','New Hampshire','New Jersey','New Mexico','New York','North Carolina','North Dakota','Ohio','Oklahoma','Oregon','Pennsylvania','Rhode Island','South Carolina','South Dakota','Tennessee','Texas','Utah','Vermont','Virginia','Washington','West Virginia','Wisconsin','Wyoming'];
+const ST_ABBR = {AL:'Alabama',AK:'Alaska',AZ:'Arizona',AR:'Arkansas',CA:'California',CO:'Colorado',CT:'Connecticut',DE:'Delaware',DC:'District of Columbia',FL:'Florida',GA:'Georgia',HI:'Hawaii',ID:'Idaho',IL:'Illinois',IN:'Indiana',IA:'Iowa',KS:'Kansas',KY:'Kentucky',LA:'Louisiana',ME:'Maine',MD:'Maryland',MA:'Massachusetts',MI:'Michigan',MN:'Minnesota',MS:'Mississippi',MO:'Missouri',MT:'Montana',NE:'Nebraska',NV:'Nevada',NH:'New Hampshire',NJ:'New Jersey',NM:'New Mexico',NY:'New York',NC:'North Carolina',ND:'North Dakota',OH:'Ohio',OK:'Oklahoma',OR:'Oregon',PA:'Pennsylvania',RI:'Rhode Island',SC:'South Carolina',SD:'South Dakota',TN:'Tennessee',TX:'Texas',UT:'Utah',VT:'Vermont',VA:'Virginia',WA:'Washington',WV:'West Virginia',WI:'Wisconsin',WY:'Wyoming'};
+const stName = v => { v = String(v || '').trim(); return ST_ABBR[v.toUpperCase()] || (US_STATES.includes(v) ? v : ''); };
+const escH = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+/* Dirección: se busca en línea (el mismo buscador de direcciones de la app) y se elige de la lista. */
+let addrPick = null, addrT = null;
+function addrSearch(){
+  addrPick = null;
+  const q = $('rfAddr').value.trim(), box = $('rfAddrSugg');
+  clearTimeout(addrT);
+  if (q.length < 4) { box.style.display = 'none'; return; }
+  addrT = setTimeout(async () => {
+    try {
+      const r = await fetch('here://geocode/' + encodeURIComponent(q) + '.json?limit=6&countrySet=US&language=en-US');
+      const data = await r.json();
+      const items = ((data && data.results) || []).map(d => {
+        const a = d.address || {};
+        const street = a.streetNumber && a.streetName ? a.streetNumber + ' ' + a.streetName : (a.streetName || '');
+        const city = a.municipality || a.municipalitySubdivision || '';
+        const name = [street, city, [a.countrySubdivision, a.postalCode].filter(Boolean).join(' ')].filter(Boolean).join(', ') || a.freeformAddress || '';
+        return { name, street, city, state: a.countrySubdivision || '', zip: a.postalCode || '', lat: d.position && d.position.lat, lon: d.position && d.position.lon };
+      }).filter(x => x.name && x.street);
+      if (!items.length) { box.innerHTML = '<div style="color:#94a3b8;cursor:default">No encontramos esa dirección. Escribe número y calle.</div>'; box.style.display = 'block'; return; }
+      box.innerHTML = items.map((it, i) => '<div data-i="' + i + '">📍 ' + escH(it.name) + '</div>').join('');
+      box.style.display = 'block';
+      box.onclick = e => {
+        const el = e.target.closest('[data-i]'); if (!el) return;
+        addrPick = items[+el.dataset.i];
+        $('rfAddr').value = addrPick.name; box.style.display = 'none';
+        const st = stName(addrPick.state); if (st && !$('rfState').value) $('rfState').value = st;
+        err('');
+      };
+    } catch(e){ box.innerHTML = '<div style="color:#94a3b8;cursor:default">Sin conexión con el buscador. Intenta de nuevo.</div>'; box.style.display = 'block'; }
+  }, 350);
+}
+
+/* Compañía por número DOT: se confirma en línea con el registro público de la FMCSA
+   (Company Census File, data.transportation.gov). Si el servicio no responde, se
+   deja escribir el nombre a mano y queda marcada como "sin confirmar". */
+let dotPick = null;
+async function dotSearch(){
+  const dot = $('rfDot').value.replace(/\D/g, ''), info = $('rfDotInfo');
+  dotPick = null; $('rfCompanyBox').style.display = 'none';
+  if (dot.length < 3) { info.style.display = 'none'; return err('Escribe el número DOT de tu compañía.'); }
+  err(''); info.style.display = 'block'; info.innerHTML = 'Buscando en el registro del DOT…';
+  const btn = $('rfDotBtn'); btn.disabled = true;
+  try {
+    const url = 'https://data.transportation.gov/resource/az4n-8mr2.json?dot_number=' + dot +
+      '&$select=dot_number,legal_name,dba_name,phy_street,phy_city,phy_state,phy_zip,status_code';
+    const r = await fetch(url);
+    if (!r.ok) throw new Error('http ' + r.status);
+    const rows = await r.json();
+    const c = rows && rows[0];
+    if (!c) { info.innerHTML = '<span class="bad">No encontramos el DOT ' + escH(dot) + '.</span> Revisa el número.'; return; }
+    const active = String(c.status_code || '').toUpperCase() === 'A';
+    dotPick = { dot, company: c.legal_name || c.dba_name || '', dba: c.dba_name || '', address: [c.phy_street, c.phy_city, [c.phy_state, c.phy_zip].filter(Boolean).join(' ')].filter(Boolean).join(', '), active, confirmed: true };
+    info.innerHTML = '<b>' + escH(dotPick.company) + '</b>' + (dotPick.dba && dotPick.dba !== dotPick.company ? escH(dotPick.dba) + '<br>' : '')
+      + escH(dotPick.address) + '<br>' + (active ? '<span class="ok">✓ Confirmada en el registro del DOT · activa</span>' : '<span class="bad">⚠ Aparece en el DOT como inactiva</span>');
+  } catch(e){
+    info.innerHTML = '<span class="bad">No se pudo confirmar el DOT ahora.</span> Toca "Buscar" otra vez, o escribe el nombre de la compañía abajo (quedará sin confirmar).';
+    $('rfCompanyBox').style.display = 'block';
+  } finally { btn.disabled = false; }
+}
+
 function truckLabel(v){ const o = $('truckTypeSelect') && Array.from($('truckTypeSelect').options).find(x => x.value === v); return o ? o.textContent.trim() : v; }
 function openDriver(editing){
   if (!$('rfState').options.length) $('rfState').innerHTML = '<option value="">Elige…</option>' + US_STATES.map(x => '<option>' + x + '</option>').join('');
@@ -38544,7 +38627,14 @@ function openDriver(editing){
   let dp = {}; try { dp = JSON.parse(localStorage.getItem('hos_driver_profile') || '{}') || {}; } catch(e){}
   let cu = {}; try { cu = JSON.parse(localStorage.getItem('hos_user') || 'null') || {}; } catch(e){}
   $('rfDName').value   = d.name || acc.name || dp.name || cu.name || '';
-  $('rfCompany').value = d.company || cu.company || '';
+  $('rfCompany').value = d.dotConfirmed ? '' : (d.company || '');
+  $('rfDot').value = d.dot || '';
+  addrPick = d.address ? { name: d.address, lat: d.addressLat, lon: d.addressLon, state: d.state } : null;
+  $('rfAddr').value = d.address || '';
+  dotPick = d.dot && d.dotConfirmed ? { dot: d.dot, company: d.company, address: d.companyAddress || '', active: d.dotActive !== false, confirmed: true } : null;
+  $('rfDotInfo').style.display = dotPick ? 'block' : 'none';
+  if (dotPick) $('rfDotInfo').innerHTML = '<b>' + escH(dotPick.company) + '</b>' + escH(dotPick.address) + '<br><span class="ok">✓ Confirmada en el registro del DOT</span>';
+  $('rfCompanyBox').style.display = d.dot && !d.dotConfirmed ? 'block' : 'none';
   $('rfTruckNum').value = d.truckNumber || localStorage.getItem('hos_truck_number') || '';
   $('rfState').value   = d.state || dp.state || cu.state || '';
   $('rfTruckType').value = d.truckType || dp.truckType || '';
@@ -38555,14 +38645,24 @@ function openDriver(editing){
   step(4);
 }
 function saveDriver(){
+  const dotNum = $('rfDot').value.replace(/\D/g, '');
+  if (dotPick && dotPick.dot !== dotNum) dotPick = null;      // cambió el número después de buscar
+  const manualCo = $('rfCompanyBox').style.display !== 'none' ? $('rfCompany').value.trim().slice(0, 80) : '';
   const d = {
     name: $('rfDName').value.trim().slice(0, 60),
-    company: $('rfCompany').value.trim().slice(0, 80),
+    address: addrPick ? addrPick.name.slice(0, 160) : '',
+    dot: dotNum,
+    company: (dotPick ? dotPick.company : manualCo).slice(0, 80),
     truckNumber: $('rfTruckNum').value.trim().slice(0, 20),
     state: $('rfState').value,
     truckType: $('rfTruckType').value
   };
-  const miss = [['name','tu nombre completo'],['company','la empresa'],['truckNumber','el número de camión'],['state','el estado'],['truckType','el tipo de camión']].filter(([k]) => !d[k]);
+  if (addrPick && addrPick.lat != null) { d.addressLat = addrPick.lat; d.addressLon = addrPick.lon; }
+  if (dotPick) { d.dotConfirmed = true; d.dotActive = !!dotPick.active; d.companyAddress = (dotPick.address || '').slice(0, 160); }
+  else d.dotConfirmed = false;
+  if (!d.address && $('rfAddr').value.trim()) return err('Elige tu dirección de la lista que aparece al escribirla.');
+  if (d.dot && !d.company) return err('Toca "Buscar" para confirmar tu número DOT.');
+  const miss = [['name','tu nombre completo'],['address','la dirección'],['dot','el número DOT'],['company','la compañía'],['truckNumber','el número de camión'],['state','el estado'],['truckType','el tipo de camión']].filter(([k]) => !d[k]);
   if (miss.length) return err('Falta ' + miss.map(m => m[1]).join(', ') + '.');
   const acc = getAcc(); if (!acc) return;
   if (acc.driver && acc.driver.cdl) d.cdl = acc.driver.cdl;   // la CDL ya no se pide; no borrar la que alguien guardó antes
@@ -38593,7 +38693,9 @@ function renderCard(){
   box.innerHTML = '<div class="h"><span class="t">Información del conductor</span><span class="ok">✓ Cuenta validada</span></div>'
     + '<div class="code">' + e(acc.regCode || '—') + '<small>Código de registro · dáselo a soporte para verificarte</small></div>'
     + '<dl><dt>Nombre</dt><dd>' + e(d.name) + '</dd>'
-    + '<dt>Empresa</dt><dd>' + e(d.company) + '</dd>'
+    + '<dt>Dirección</dt><dd>' + e(d.address) + '</dd>'
+    + '<dt>Compañía</dt><dd>' + e(d.company) + (d.dotConfirmed ? ' ✓' : '') + '</dd>'
+    + '<dt>DOT</dt><dd>' + e(d.dot) + (d.dot ? (d.dotConfirmed ? ' · confirmado' : ' · sin confirmar') : '') + '</dd>'
     + '<dt>Camión #</dt><dd>' + e(d.truckNumber) + '</dd>'
     + '<dt>Tipo</dt><dd>' + e(truckLabel(d.truckType)) + '</dd>'
     + '<dt>Estado</dt><dd>' + e(d.state) + '</dd>'
@@ -38695,6 +38797,10 @@ $('rfForgot').onclick = async () => {
   catch(e){ err(msgFor(e)); }
 };
 $('rfSaveDriver').onclick = saveDriver;
+$('rfAddr').addEventListener('input', addrSearch);
+$('rfDotBtn').onclick = dotSearch;
+$('rfDot').addEventListener('keydown', e => { if (e.key === 'Enter') dotSearch(); });
+$('rfDot').addEventListener('input', () => { if (dotPick && dotPick.dot !== $('rfDot').value.replace(/\D/g, '')) { dotPick = null; $('rfDotInfo').style.display = 'none'; } });
 $('rfCancelDriver').onclick = () => { if (!needsDriver()) close(); };
 $('rfBack2').onclick = () => step(1);
 $('rfBack3').onclick = () => step(1);
