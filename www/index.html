@@ -38052,6 +38052,51 @@ function syncUser(){
   window[fn] = function(){ const r = orig.apply(this, arguments); setTimeout(syncUser, 300); return r; };
 });
 
+/* ── Historial: cada cambio del usuario registrado queda en activity/ para el panel ── */
+const PROF_SKIP = /^(pinHash|regCode|photo|avatar|lastLogin|lastSeen|updatedAt|createdAt|id)$/;
+const PROF_NAMES = { name:'nombre', company:'empresa', state:'estado', truckType:'tipo de camión', cdl:'licencia CDL', phone:'teléfono', email:'correo', truckNumber:'número de camión', trailerNumber:'número de tráiler', homeBase:'base' };
+function profSnap(u){ const o = {}; try { Object.keys(u || {}).forEach(k => { if (!PROF_SKIP.test(k) && (typeof u[k] !== 'object' || u[k] === null)) o[k] = String(u[k] ?? '').slice(0, 80); }); } catch(e){} return o; }
+function logAct(action, detail, who){
+  if (!db) return;
+  const p = profile(), rec = { ts: Date.now(), src: 'app', action, device: DEVICE,
+    who: String(who || p.name || 'Sin perfil').slice(0, 60), code: String(ensureRegCode() || '').slice(0, 16), detail: String(detail || '').slice(0, 200) };
+  safe(push(ref(db, 'activity'), rec));
+}
+const ACT_WRAP = { registerUser: ['registro', 'Creó su perfil en la app'], loginUser: ['login', 'Entró con su perfil'], logoutUser: ['logout', 'Salió de su perfil'], deleteUserProfile: ['perfil', 'Borró su perfil'] };
+Object.entries(ACT_WRAP).forEach(([fn, [action, detail]]) => {
+  const orig = window[fn];
+  if (typeof orig !== 'function') return;
+  window[fn] = function(){
+    const before = profile().name, r = orig.apply(this, arguments);
+    setTimeout(() => {
+      const now = profile(), leaving = action === 'logout' || fn === 'deleteUserProfile', who = leaving ? before : now.name;
+      if (!who) return;  // no hubo cambio real (p. ej. PIN incorrecto)
+      logAct(action, detail, who);
+      try { localStorage.setItem('hos_act_prof', JSON.stringify(profSnap(now))); } catch(e){}
+    }, 400);
+    return r;
+  };
+});
+if (typeof window.persistCurrentUserToProfiles === 'function') {
+  const origPersist = window.persistCurrentUserToProfiles;
+  let tmr = null;
+  window.persistCurrentUserToProfiles = function(){
+    const r = origPersist.apply(this, arguments);
+    clearTimeout(tmr);
+    tmr = setTimeout(() => {
+      try {
+        const now = profSnap(profile()); let prev = null;
+        try { prev = JSON.parse(localStorage.getItem('hos_act_prof') || 'null'); } catch(e){}
+        localStorage.setItem('hos_act_prof', JSON.stringify(now));
+        if (!prev) return;
+        const ch = [...new Set([...Object.keys(prev), ...Object.keys(now)])].filter(k => (prev[k] || '') !== (now[k] || ''));
+        if (ch.length) { logAct('perfil', 'Cambió: ' + ch.map(k => PROF_NAMES[k] || k).join(', ')); syncUser(); }
+      } catch(e){}
+    }, 1500);
+    return r;
+  };
+}
+
 /* ── 2. Avisos, funciones, mantenimiento y bloqueo ── */
 const FEATURE_SEL = {
   scanner: '#mhScanner, [onclick*="openScannerSheet"]',
@@ -38151,6 +38196,7 @@ function mountSupport(){
     $('pbSend').disabled = true;
     try {
       const r = push(ref(db, 'support')); await set(r, t);
+      logAct('soporte_nuevo', (t.subject || t.message).slice(0, 120));
       LS.set('pb_tickets', [...myTickets(), r.key].slice(-20)); watchTicket(r.key);
       $('pbMsg').value = ''; $('pbSubj').value = '';
       if (typeof showToast === 'function') showToast('success', '✅', 'Enviado', 'Te respondemos aquí mismo, en Soporte.', 4000);
@@ -38164,6 +38210,7 @@ function mountSupport(){
     const inp = div.querySelector(`[data-rp="${CSS.escape(id)}"]`), text = inp.value.trim(); if (!text) return;
     const now = Date.now(); inp.value = '';
     safe(push(ref(db, `support/${id}/replies`), { from: 'user', text: text.slice(0, 1000), ts: now }));
+    logAct('soporte_resp', text.slice(0, 120));
     safe(update(ref(db, 'support/' + id), { lastFrom: 'user', updatedAt: now, status: 'open' }));
   });
   renderSupport();

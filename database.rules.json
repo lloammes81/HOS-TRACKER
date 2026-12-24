@@ -78,14 +78,17 @@
     },
     "admins": {
       ".read": false,
-      ".write": false
+      ".write": false,
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid"
+      }
     },
     "users": {
-      ".read": "auth != null && root.child('admins/' + auth.uid).val() === true",
+      ".read": "auth != null && (root.child('admins/' + auth.uid).val() === true || (root.child('staff/' + auth.uid + '/active').val() === true && root.child('staff/' + auth.uid + '/perms/usuarios').val() === true))",
       "$uid": {
         "blocked": {
           ".read": true,
-          ".write": "auth != null && root.child('admins/' + auth.uid).val() === true",
+          ".write": "auth != null && (root.child('admins/' + auth.uid).val() === true || (root.child('staff/' + auth.uid + '/active').val() === true && root.child('staff/' + auth.uid + '/perms/usuarios').val() === true))",
           ".validate": "newData.isBoolean()"
         },
         "$field": {
@@ -94,7 +97,7 @@
       }
     },
     "support": {
-      ".read": "auth != null && root.child('admins/' + auth.uid).val() === true",
+      ".read": "auth != null && (root.child('admins/' + auth.uid).val() === true || (root.child('staff/' + auth.uid + '/active').val() === true && root.child('staff/' + auth.uid + '/perms/soporte').val() === true))",
       "$id": {
         ".read": true,
         ".write": "auth != null"
@@ -103,7 +106,7 @@
     "notifications": {
       ".read": true,
       "$id": {
-        ".write": "auth != null && root.child('admins/' + auth.uid).val() === true",
+        ".write": "auth != null && (root.child('admins/' + auth.uid).val() === true || (root.child('staff/' + auth.uid + '/active').val() === true && root.child('staff/' + auth.uid + '/perms/notificaciones').val() === true))",
         "seenBy": {
           "$dev": {
             ".write": "auth != null",
@@ -113,7 +116,7 @@
       }
     },
     "errors": {
-      ".read": "auth != null && root.child('admins/' + auth.uid).val() === true",
+      ".read": "auth != null && (root.child('admins/' + auth.uid).val() === true || (root.child('staff/' + auth.uid + '/active').val() === true && root.child('staff/' + auth.uid + '/perms/errores').val() === true))",
       ".indexOn": [
         "ts"
       ],
@@ -122,11 +125,11 @@
       }
     },
     "errorStatus": {
-      ".read": "auth != null && root.child('admins/' + auth.uid).val() === true",
-      ".write": "auth != null && root.child('admins/' + auth.uid).val() === true"
+      ".read": "auth != null && (root.child('admins/' + auth.uid).val() === true || (root.child('staff/' + auth.uid + '/active').val() === true && root.child('staff/' + auth.uid + '/perms/errores').val() === true))",
+      ".write": "auth != null && (root.child('admins/' + auth.uid).val() === true || (root.child('staff/' + auth.uid + '/active').val() === true && root.child('staff/' + auth.uid + '/perms/errores').val() === true))"
     },
     "usage": {
-      ".read": "auth != null && root.child('admins/' + auth.uid).val() === true",
+      ".read": "auth != null && (root.child('admins/' + auth.uid).val() === true || (root.child('staff/' + auth.uid + '/active').val() === true && root.child('staff/' + auth.uid + '/perms/uso').val() === true))",
       "$day": {
         "$feat": {
           ".write": "auth != null",
@@ -136,7 +139,57 @@
     },
     "config": {
       ".read": true,
-      ".write": "auth != null && root.child('admins/' + auth.uid).val() === true"
+      ".write": "auth != null && (root.child('admins/' + auth.uid).val() === true || (root.child('staff/' + auth.uid + '/active').val() === true && root.child('staff/' + auth.uid + '/perms/ajustes').val() === true))"
+    },
+    "staff": {
+      ".read": "auth != null && root.child('admins/' + auth.uid).val() === true",
+      ".write": "auth != null && root.child('admins/' + auth.uid).val() === true",
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid"
+      }
+    },
+    "staffDirectory": {
+      "$h": {
+        ".read": true,
+        ".write": "auth != null && root.child('admins/' + auth.uid).val() === true"
+      }
+    },
+    "activity": {
+      ".read": "auth != null && (root.child('admins/' + auth.uid).val() === true || (root.child('staff/' + auth.uid + '/active').val() === true && root.child('staff/' + auth.uid + '/perms/historial').val() === true))",
+      ".indexOn": [
+        "ts"
+      ],
+      "$id": {
+        ".write": "auth != null && !data.exists()",
+        ".validate": "newData.hasChildren(['ts','action','src'])",
+        "ts": {
+          ".validate": "newData.isNumber() && newData.val() <= now + 300000"
+        },
+        "action": {
+          ".validate": "newData.isString() && newData.val().length <= 32"
+        },
+        "src": {
+          ".validate": "newData.val() === 'app' || newData.val() === 'panel'"
+        },
+        "detail": {
+          ".validate": "newData.isString() && newData.val().length <= 200"
+        },
+        "who": {
+          ".validate": "newData.isString() && newData.val().length <= 60"
+        },
+        "code": {
+          ".validate": "newData.isString() && newData.val().length <= 16"
+        },
+        "device": {
+          ".validate": "newData.isString() && newData.val().length <= 64"
+        },
+        "uid": {
+          ".validate": "newData.isString() && newData.val().length <= 64"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
     }
   }
 }

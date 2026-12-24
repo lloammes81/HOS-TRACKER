@@ -413,11 +413,13 @@ tbody tr:hover td{background:var(--surface-2)}
     </div>
     <div class="nav-group">
       <div class="nav-title">Sistema</div>
+      <button class="nav" data-view="historial"><span data-i="history"></span>Historial</button>
+      <button class="nav" data-view="equipo"><span data-i="shieldu"></span>Equipo y accesos<span class="count" id="cStaff">0</span></button>
       <button class="nav" data-view="sistema"><span data-i="activity"></span>Estado y versiones</button>
     </div>
     <div class="side-foot">
       <span id="meAv"></span>
-      <div class="who"><b id="who">—</b><span>Administrador</span></div>
+      <div class="who"><b id="who">—</b><span id="whoRole">Administrador</span></div>
       <button class="btn btn-ghost btn-icon" id="logoutBtn" title="Salir"><span data-i="logout"></span></button>
     </div>
   </aside>
@@ -601,6 +603,31 @@ tbody tr:hover td{background:var(--surface-2)}
         <div class="card"><div class="tbl-wrap"><table><thead><tr><th>Reporte</th><th>Nota</th><th>Ubicación</th><th>Reportó</th><th>Votos</th><th>Hace</th><th></th></tr></thead><tbody id="tReports"></tbody></table></div></div>
       </section>
 
+      <!-- Historial -->
+      <section data-section="historial" class="hidden">
+        <div class="page-head"><div><h1>Historial</h1><p>Cada cambio que hacen los usuarios registrados en la app y lo que hace tu equipo en este panel.</p></div>
+          <div class="actions"><button class="btn" id="hCsv"><span data-i="download"></span>Exportar CSV</button></div></div>
+        <div class="card">
+          <div class="toolbar" style="display:flex;gap:10px;align-items:center;padding:14px 16px;border-bottom:1px solid var(--border);flex-wrap:wrap">
+            <div class="seg" id="hSeg"><button data-f="" class="on">Todo</button><button data-f="app">Usuarios de la app</button><button data-f="panel">Equipo del panel</button></div>
+            <select class="input" id="hType" style="width:auto;height:30px"><option value="">Todas las acciones</option></select>
+            <input class="input" id="hQ" placeholder="Buscar por nombre, código o detalle" style="max-width:280px;height:30px;margin-left:auto">
+          </div>
+          <div class="tbl-wrap"><table><thead><tr><th>Cuándo</th><th>Quién</th><th>Acción</th><th>Detalle</th><th>Origen</th></tr></thead><tbody id="tHist"></tbody></table></div>
+          <div class="t3" id="hFoot" style="padding:12px 16px;font-size:12px;border-top:1px solid var(--border)"></div>
+        </div>
+      </section>
+
+      <!-- Equipo -->
+      <section data-section="equipo" class="hidden">
+        <div class="page-head"><div><h1>Equipo y accesos</h1><p>Registra a las personas que pueden entrar a este panel y decide qué puede ver y hacer cada una.</p></div>
+          <div class="actions"><button class="btn btn-primary" id="stNew"><span data-i="userplus"></span>Registrar usuario</button></div></div>
+        <div class="card">
+          <div class="tbl-wrap"><table><thead><tr><th>Persona</th><th>Rol</th><th>Accesos</th><th>Estado</th><th>Registrado</th></tr></thead><tbody id="tStaff"></tbody></table></div>
+        </div>
+        <div class="note"><span data-i="shield"></span><span>Al registrar a alguien le llega un correo para crear su propia contraseña. Solo los correos registrados aquí pueden pedir «¿Olvidaste tu contraseña?». Los accesos también los aplica la base de datos, no solo esta pantalla.</span></div>
+      </section>
+
       <!-- Sistema -->
       <section data-section="sistema" class="hidden">
         <div class="page-head"><div><h1>Estado y versiones</h1><p>Si la app y sus servicios responden, y lo último que se publicó.</p></div><div class="actions"><button class="btn" id="recheck"><span data-i="refresh"></span>Revisar otra vez</button></div></div>
@@ -619,9 +646,9 @@ tbody tr:hover td{background:var(--surface-2)}
 
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged, sendPasswordResetEmail, verifyPasswordResetCode, confirmPasswordReset }
+import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged, sendPasswordResetEmail, verifyPasswordResetCode, confirmPasswordReset, createUserWithEmailAndPassword }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { getDatabase, ref, onValue, remove, update, push, set }
+import { getDatabase, ref, onValue, remove, update, push, set, get, query, orderByChild, limitToLast }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
 // Mismo proyecto de Firebase que usa la app de los choferes.
@@ -683,6 +710,8 @@ const IC = {
   eye:'<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>',
   eyeoff:'<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><line x1="1" y1="1" x2="23" y2="23"/>',
   shield:'<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/>',
+  history:'<path d="M3 3v5h5"/><path d="M3.05 13A9 9 0 1 0 6 5.3L3 8"/><path d="M12 7v5l4 2"/>',
+  shieldu:'<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><circle cx="12" cy="10" r="2.5"/><path d="M8 16a4 4 0 0 1 8 0"/>',
   db:'<ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/>'
 };
 const icon = n => `<svg class="i" viewBox="0 0 24 24">${IC[n]||""}</svg>`;
@@ -692,7 +721,7 @@ document.querySelectorAll("[data-i]").forEach(el => el.insertAdjacentHTML("after
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const DAY = 86400000, MIN = 60000;
-const data = { companies:{}, fleets:{}, reports:{}, users:{}, support:{}, config:{}, notifications:{}, errors:{}, errorStatus:{}, usage:{} };
+const data = { companies:{}, fleets:{}, reports:{}, users:{}, support:{}, config:{}, notifications:{}, errors:{}, errorStatus:{}, usage:{}, activity:{}, staff:{} };
 let demo = false, unsubs = [];
 const st = { userFilter:"", userPage:0, supFilter:"open", selTicket:null, chartMode:"total", usageRange:7, errFilter:"open" };
 
@@ -881,6 +910,7 @@ $("#drawer").onclick = async e => {
   if(val && !confirm(`¿Bloquear a ${u.name}? No podrá usar la app hasta que lo desbloquees.`)) return;
   if(demo) u.blocked = val;
   else { try{ await update(ref(db,"users/"+id), { blocked: val }); }catch(err){ return toast("No se pudo cambiar: " + err.code, "x"); } }
+  logAct(val?"bloqueo":"desbloqueo", `${u.name||"Usuario"}${u.regCode?" · "+u.regCode:""}`);
   toast(val ? "Usuario bloqueado" : "Usuario desbloqueado", val ? "ban" : "check");
   render(); openUser(id);
 };
@@ -922,11 +952,13 @@ function renderSupport(){
     const msg = { from:"admin", text, ts: Date.now() }; $("#replyText").value = "";
     if(demo){ t.replies = t.replies||{}; t.replies["d"+Date.now()] = msg; t.lastFrom = "admin"; t.updatedAt = msg.ts; }
     else { try{ await push(ref(db,`support/${st.selTicket}/replies`), msg); await update(ref(db,"support/"+st.selTicket), { lastFrom:"admin", updatedAt: msg.ts }); }catch(err){ return toast("No se pudo enviar: " + err.code, "x"); } }
+    logAct("respuesta", `${(data.support[st.selTicket]||{}).name||""}: ${String(msg.text||"").slice(0,120)}`);
     toast("Respuesta enviada","send"); render();
   };
   $("#closeT").onclick = async () => {
     const s = t.status==="closed" ? "open" : "closed";
     if(demo) t.status = s; else { try{ await update(ref(db,"support/"+st.selTicket), { status:s }); }catch(err){ return toast("No se pudo cambiar: " + err.code, "x"); } }
+    logAct("estado_consulta", `${t.name||""} · ${t.subject||"Consulta"} → ${s==="closed"?"resuelta":"abierta"}`);
     toast(s==="closed" ? "Consulta resuelta" : "Consulta reabierta"); render();
   };
 }
@@ -971,6 +1003,7 @@ $("#cfgSave").onclick = async () => {
   const cfg = { ...readCfg(), updatedAt: Date.now() };
   if(cfg.maintenance.active && !(data.config?.maintenance?.active) && !confirm("El modo mantenimiento pausa la app para TODOS los choferes. ¿Seguro?")) return;
   if(demo) data.config = cfg; else { try{ await set(ref(db,"config/app"), cfg); }catch(err){ return toast("No se pudo publicar: " + err.code, "x"); } }
+  logAct("ajustes", `Aviso ${cfg.announcement?.on?"encendido":"apagado"} · mantenimiento ${cfg.maintenance?.on?"encendido":"apagado"}`);
   toast("Cambios publicados en la app"); fillConfig();
 };
 
@@ -997,6 +1030,7 @@ $("#tReports").onclick = async e => {
   const b = e.target.closest("[data-del]"); if(!b) return;
   if(!confirm("¿Quitar este reporte? Los choferes dejarán de verlo.")) return;
   if(demo) delete data.reports[b.dataset.del]; else { try{ await remove(ref(db,"community_reports/"+b.dataset.del)); }catch(err){ return toast("No se pudo quitar: " + err.code, "x"); } }
+  logAct("reporte_quitado", String((data.reports[b.dataset.del]||{}).type||b.dataset.del));
   toast("Reporte quitado"); render();
 };
 let map, mapLayer, tiles = [];
@@ -1071,6 +1105,7 @@ $("#nForm").onsubmit = async e => {
   const n = { title:$("#nTitle").value.trim(), body:$("#nBody").value.trim(), audience:aud, target, reach, ts:Date.now() };
   if(aud==="user") n.userId = audienceOf(aud,target)[0].id;
   if(demo) data.notifications["n"+Date.now()] = n; else { try{ await push(ref(db,"notifications"), n); }catch(err){ return toast("No se pudo enviar: " + err.code, "x"); } }
+  logAct("notificacion", `${n.title} · ${audLabel(n)}`);
   $("#nTitle").value = ""; $("#nBody").value = ""; toast("Notificación enviada","send"); render();
 };
 
@@ -1155,13 +1190,15 @@ document.addEventListener("click", async e => {
   const b = e.target.closest("[data-resolve]"); if(!b) return;
   const k = b.dataset.resolve, val = b.dataset.val==="1", rec = { resolved:val, ts:Date.now() };
   if(demo) data.errorStatus[k] = rec; else { try{ await set(ref(db,"errorStatus/"+k), rec); }catch(err){ return toast("No se pudo cambiar: " + err.code, "x"); } }
+  logAct("error_estado", `${val?"Resuelto":"Reabierto"}: ${String((errGroups().find(g=>g.key===k)||{}).msg||k).slice(0,120)}`);
   toast(val ? "Error marcado como resuelto" : "Error reabierto"); render(); openError(k);
 });
 
 /* ───────── navegación ───────── */
-const TITLES = { notificaciones:"Notificaciones", uso:"Funciones más usadas", errores:"Errores", resumen:"Resumen", usuarios:"Usuarios", soporte:"Soporte", ajustes:"Ajustes de la app", mapa:"Mapa en vivo", flotas:"Empresas y flotas", reportes:"Reportes", sistema:"Estado y versiones" };
+const TITLES = { notificaciones:"Notificaciones", uso:"Funciones más usadas", errores:"Errores", resumen:"Resumen", usuarios:"Usuarios", soporte:"Soporte", ajustes:"Ajustes de la app", mapa:"Mapa en vivo", flotas:"Empresas y flotas", reportes:"Reportes", sistema:"Estado y versiones", historial:"Historial", equipo:"Equipo y accesos" };
 let view = "resumen";
 function go(v){
+  if(VIEW_PERM[v] && !can(VIEW_PERM[v])) v = "resumen";
   view = v;
   $$(".nav").forEach(x=>x.classList.toggle("active", x.dataset.view===v));
   $$("[data-section]").forEach(s=>s.classList.toggle("hidden", s.dataset.section!==v));
@@ -1199,6 +1236,9 @@ function render(){
   if(view==="notificaciones") renderNotifs();
   if(view==="uso") renderUsage();
   if(view==="errores") renderErrors();
+  if(view==="historial") renderHistory();
+  if(view==="equipo") renderStaff();
+  $("#cStaff").textContent = Object.keys(data.staff).length;
   const openErr = errGroups().filter(x=>!x.resolved).length;
   $("#cErrors").textContent = openErr; $("#cErrors").classList.toggle("alert", openErr>0);
   if(["flotas","reportes","mapa"].includes(view)) renderOps();
@@ -1207,14 +1247,154 @@ function render(){
 /* ───────── datos reales ───────── */
 function listen(){
   setConn("var(--warn)","Conectando…");
-  const paths = { companies:"companies", fleets:"fleets", reports:"community_reports", users:"users", support:"support", config:"config/app", notifications:"notifications", errors:"errors", errorStatus:"errorStatus", usage:"usage" };
+  const paths = { companies:"companies", fleets:"fleets", reports:"community_reports", users:"users", support:"support", config:"config/app", notifications:"notifications", errors:"errors", errorStatus:"errorStatus", usage:"usage", activity:"activity", staff:"staff" };
+  const need = { companies:"operacion", fleets:"operacion", users:"usuarios", support:"soporte", notifications:"notificaciones", errors:"errores", errorStatus:"errores", usage:"uso", activity:"historial", staff:"equipo" };
   let failed = false;
   for(const [k,p] of Object.entries(paths)){
-    unsubs.push(onValue(ref(db,p), snap => { data[k] = snap.val() || {}; if(!failed) setConn("var(--ok)","En vivo"); render(); },
+    if(need[k] && !can(need[k])) continue;
+    const r = k==="activity" ? query(ref(db,p), orderByChild("ts"), limitToLast(1000)) : ref(db,p);
+    unsubs.push(onValue(r, snap => { data[k] = snap.val() || {}; if(!failed) setConn("var(--ok)","En vivo"); render(); },
       err => { failed = true; setConn("var(--bad)", err.code==="PERMISSION_DENIED" ? "Sin permiso" : "Sin conexión"); }));
   }
   fetch(DB_URL+"/.json?shallow=true").then(r=>{ if(r.status===404){ failed = true; setConn("var(--bad)","Base de datos no creada"); } }).catch(()=>{});
 }
+
+/* ───────── accesos ───────── */
+const PERMS = [
+  ["usuarios","Usuarios","Ver la lista de choferes, bloquear y desbloquear"],
+  ["soporte","Soporte","Leer y contestar las consultas"],
+  ["notificaciones","Notificaciones","Enviar mensajes a los teléfonos"],
+  ["ajustes","Ajustes de la app","Avisos, mantenimiento y funciones"],
+  ["uso","Funciones más usadas","Ver estadísticas de uso"],
+  ["errores","Errores","Ver y marcar errores de la app"],
+  ["operacion","Operación","Mapa, empresas, flotas y reportes"],
+  ["historial","Historial","Ver el historial de cambios"]
+];
+const ROLES = {
+  admin:   { name:"Administrador", perms:["usuarios","soporte","notificaciones","ajustes","uso","errores","operacion","historial"] },
+  soporte: { name:"Soporte", perms:["usuarios","soporte","historial"] },
+  analista:{ name:"Analista", perms:["uso","errores","historial"] },
+  lectura: { name:"Solo lectura", perms:["usuarios","uso","operacion"] },
+  custom:  { name:"Personalizado", perms:[] }
+};
+const VIEW_PERM = { usuarios:"usuarios", soporte:"soporte", notificaciones:"notificaciones", ajustes:"ajustes", uso:"uso", errores:"errores", mapa:"operacion", flotas:"operacion", reportes:"operacion", historial:"historial", equipo:"equipo" };
+let me = { uid:"", email:"", name:"", owner:true, role:"", perms:{} };
+const can = p => demo || me.owner || (p !== "equipo" && me.perms[p] === true);
+function applyPerms(){
+  $$(".nav").forEach(b => { const p = VIEW_PERM[b.dataset.view]; b.classList.toggle("hidden", !!p && !can(p)); });
+  $$(".nav-group").forEach(g => { const vis = [...g.querySelectorAll(".nav")].some(b=>!b.classList.contains("hidden")); g.classList.toggle("hidden", !vis); });
+  $("#whoRole").textContent = me.owner ? "Dueño · acceso total" : (ROLES[me.role]?.name || "Equipo");
+}
+async function emailHash(email){
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(email).trim().toLowerCase()));
+  return [...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,"0")).join("");
+}
+/* Deja constancia en el historial de lo que hace el equipo en el panel */
+function logAct(action, detail){
+  const rec = { ts: Date.now(), src:"panel", action, detail: String(detail||"").slice(0,200), who: String(me.name||me.email||"").slice(0,60), uid: me.uid||"" };
+  if(demo){ data.activity["d"+Date.now()+Math.random()] = rec; return; }
+  push(ref(db,"activity"), rec).catch(()=>{});
+}
+
+/* ───────── historial ───────── */
+const ACT_LABEL = {
+  registro:"Se registró", login:"Inició sesión", logout:"Cerró sesión", perfil:"Cambió su perfil", soporte_nuevo:"Escribió a soporte", soporte_resp:"Respondió en soporte",
+  bloqueo:"Bloqueó a un usuario", desbloqueo:"Desbloqueó a un usuario", respuesta:"Respondió una consulta", estado_consulta:"Cambió el estado de una consulta",
+  ajustes:"Publicó ajustes de la app", notificacion:"Envió una notificación", error_estado:"Cambió el estado de un error", reporte_quitado:"Quitó un reporte",
+  equipo_alta:"Registró a alguien del equipo", equipo_cambio:"Cambió accesos del equipo", entrada_panel:"Entró al panel"
+};
+st.histSrc = ""; st.histType = "";
+function histArr(){ return Object.entries(data.activity).map(([id,a])=>({id,...a})).sort((a,b)=>(b.ts||0)-(a.ts||0)); }
+function histFiltered(){
+  const q = ($("#hQ").value||"").trim().toLowerCase();
+  return histArr().filter(a => (!st.histSrc || a.src===st.histSrc) && (!st.histType || a.action===st.histType)
+    && (!q || [a.who,a.code,a.detail,ACT_LABEL[a.action]||a.action].join(" ").toLowerCase().includes(q)));
+}
+function renderHistory(){
+  const all = histArr(), acts = [...new Set(all.map(a=>a.action))].sort();
+  const cur = st.histType; $("#hType").innerHTML = `<option value="">Todas las acciones</option>` + acts.map(a=>`<option value="${esc(a)}" ${a===cur?"selected":""}>${esc(ACT_LABEL[a]||a)}</option>`).join("");
+  const list = histFiltered();
+  $("#tHist").innerHTML = list.slice(0,300).map(a=>`<tr>
+      <td class="t2" style="white-space:nowrap" title="${esc(new Date(a.ts).toLocaleString("es-US"))}">${new Date(a.ts).toLocaleString("es-US",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"})}</td>
+      <td><div class="cell-user">${avatar(a.who||"?")}<div><b>${esc(a.who||"Sin nombre")}</b><span>${a.code?`<code style="font:11px ui-monospace,monospace">${esc(a.code)}</code>`:""}</span></div></div></td>
+      <td style="white-space:nowrap">${esc(ACT_LABEL[a.action]||a.action)}</td>
+      <td class="t2" style="max-width:360px">${esc(a.detail||"")}</td>
+      <td><span class="badge ${a.src==="panel"?"info":"plain"}">${a.src==="panel"?"Panel":"App"}</span></td></tr>`).join("")
+    || `<tr><td colspan="5" class="empty">${icon("history")}<div>${all.length?"Nada coincide con el filtro":"Todavía no hay movimientos registrados"}</div></td></tr>`;
+  $("#hFoot").textContent = list.length > 300 ? `Mostrando 300 de ${nf(list.length)} movimientos. Usa los filtros o exporta el CSV para ver todo.` : `${nf(list.length)} movimientos`;
+}
+$("#hSeg").onclick = e => { const b = e.target.closest("button"); if(!b) return; st.histSrc = b.dataset.f; $$("#hSeg button").forEach(x=>x.classList.toggle("on", x===b)); renderHistory(); };
+$("#hType").onchange = e => { st.histType = e.target.value; renderHistory(); };
+$("#hQ").oninput = () => renderHistory();
+$("#hCsv").onclick = () => {
+  const rows = [["Fecha","Quién","Código","Acción","Detalle","Origen"]].concat(histFiltered().map(a=>[new Date(a.ts).toISOString().replace("T"," ").slice(0,19), a.who||"", a.code||"", ACT_LABEL[a.action]||a.action, a.detail||"", a.src==="panel"?"Panel":"App"]));
+  const csv = rows.map(r=>r.map(c=>'"'+String(c??"").replace(/"/g,'""')+'"').join(",")).join("\n");
+  const el = document.createElement("a"); el.href = URL.createObjectURL(new Blob(["\ufeff"+csv],{type:"text/csv"})); el.download = "historial-hos-tracker.csv"; el.click();
+};
+
+/* ───────── equipo y accesos ───────── */
+const staffAuth = getAuth(initializeApp(firebaseConfig, "altaEquipo"));
+function permChips(perms){ const on = PERMS.filter(([k])=>perms?.[k]); return on.length===PERMS.length ? '<span class="badge info plain">Todo</span>' : on.map(([,n])=>`<span class="badge plain">${esc(n)}</span>`).join(" ") || '<span class="t3">Sin accesos</span>'; }
+function renderStaff(){
+  const list = Object.entries(data.staff).map(([uid,s])=>({uid,...s})).sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
+  const ownerRow = `<tr><td><div class="cell-user">${avatar(me.owner?me.name:"Dueño")}<div><b>${esc(me.owner?me.email:"Dueño")}</b><span>Cuenta principal</span></div></div></td><td>Dueño</td><td><span class="badge info plain">Todo, incluido Equipo</span></td><td><span class="badge ok">Activo</span></td><td class="t2">—</td></tr>`;
+  $("#tStaff").innerHTML = ownerRow + list.map(s=>`<tr class="click" data-staff="${esc(s.uid)}">
+      <td><div class="cell-user">${avatar(s.name||s.email)}<div><b>${esc(s.name||"")}</b><span>${esc(s.email||"")}</span></div></div></td>
+      <td>${esc(ROLES[s.role]?.name||"Personalizado")}</td><td style="max-width:340px">${permChips(s.perms)}</td>
+      <td>${s.active===false?'<span class="badge bad">Desactivado</span>':'<span class="badge ok">Activo</span>'}</td><td class="t2">${fmtDate(s.createdAt)}</td></tr>`).join("");
+}
+function staffForm(s, uid){
+  const perms = s?.perms || Object.fromEntries(ROLES.soporte.perms.map(k=>[k,true]));
+  const role = s?.role || "soporte";
+  openDrawer(`<div class="dh"><h3>${uid?"Accesos de "+esc(s.name||s.email):"Registrar usuario del panel"}</h3><button class="btn btn-ghost btn-icon" style="margin-left:auto" data-close>${icon("x")}</button></div>
+    <form class="db" id="stForm" autocomplete="off">
+      <div class="field"><label for="stName">Nombre</label><input class="input" id="stName" maxlength="60" required value="${esc(s?.name||"")}" placeholder="Ej.: Ana López"></div>
+      <div class="field"><label for="stEmail">Correo electrónico</label><input class="input" id="stEmail" type="email" required ${uid?"disabled":""} value="${esc(s?.email||"")}" placeholder="persona@empresa.com"><span class="help">${uid?"El correo no se puede cambiar.":"Le llegará un correo para que cree su propia contraseña."}</span></div>
+      <div class="field"><label for="stRole">Rol</label><select class="input" id="stRole">${Object.entries(ROLES).map(([k,r])=>`<option value="${k}" ${k===role?"selected":""}>${r.name}</option>`).join("")}</select><span class="help">El rol marca los accesos de abajo; puedes ajustarlos uno por uno.</span></div>
+      <div class="lbl" style="margin:20px 0 4px">Accesos</div>
+      <div id="stPerms">${PERMS.map(([k,n,d])=>`<div class="toggle-row"><div class="tx"><b>${esc(n)}</b><span>${esc(d)}</span></div><label class="sw"><input type="checkbox" data-perm="${k}" ${perms[k]?"checked":""}><span></span></label></div>`).join("")}</div>
+      ${uid?`<div class="toggle-row" style="margin-top:12px"><div class="tx"><b>Acceso activo</b><span>Si lo apagas, no podrá entrar al panel</span></div><label class="sw"><input type="checkbox" id="stActive" ${s.active===false?"":"checked"}><span></span></label></div>`:""}
+      <div class="err" id="stErr"></div>
+    </form>
+    <div class="df"><button class="btn btn-primary" id="stSave" data-uid="${esc(uid||"")}">${icon(uid?"check":"userplus")}${uid?"Guardar cambios":"Registrar y enviar invitación"}</button></div>`);
+  $("#stRole").onchange = e => { const r = ROLES[e.target.value]; if(e.target.value==="custom") return; $$("#stPerms [data-perm]").forEach(c => c.checked = r.perms.includes(c.dataset.perm)); };
+  $("#stPerms").onchange = () => { const on = $$("#stPerms [data-perm]").filter(c=>c.checked).map(c=>c.dataset.perm).sort().join(); const m = Object.entries(ROLES).find(([k,r])=>k!=="custom" && r.perms.slice().sort().join()===on); $("#stRole").value = m ? m[0] : "custom"; };
+}
+$("#stNew").onclick = () => staffForm(null, "");
+document.addEventListener("click", e => { const r = e.target.closest("[data-staff]"); if(r){ const uid = r.dataset.staff; staffForm(data.staff[uid], uid); } });
+document.addEventListener("click", async e => {
+  const b = e.target.closest("#stSave"); if(!b) return;
+  const uid = b.dataset.uid, name = $("#stName").value.trim(), email = $("#stEmail").value.trim().toLowerCase(), role = $("#stRole").value;
+  const perms = Object.fromEntries($$("#stPerms [data-perm]").filter(c=>c.checked).map(c=>[c.dataset.perm,true]));
+  const err = t => { $("#stErr").textContent = t; };
+  if(!name) return err("Escribe el nombre.");
+  if(!uid && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return err("Escribe un correo válido.");
+  b.disabled = true;
+  try{
+    if(uid){
+      const active = $("#stActive").checked;
+      if(!demo) await update(ref(db,"staff/"+uid), { name, role, perms, active, updatedAt: Date.now() });
+      else Object.assign(data.staff[uid], { name, role, perms, active });
+      logAct("equipo_cambio", `${name}: ${ROLES[role]?.name||role}${active?"":" (desactivado)"}`);
+      toast("Accesos guardados");
+    } else {
+      let newUid = "d"+Date.now();
+      if(!demo){
+        const pw = Array.from(crypto.getRandomValues(new Uint8Array(24)), x=>x.toString(36)).join("") + "Aa1!";
+        const cred = await createUserWithEmailAndPassword(staffAuth, email, pw); newUid = cred.user.uid; await signOut(staffAuth);
+        await set(ref(db,"staff/"+newUid), { name, email, role, perms, active:true, createdAt: Date.now(), createdBy: me.email });
+        await set(ref(db,"staffDirectory/"+await emailHash(email)), { on:true });
+        await sendPasswordResetEmail(auth, email);
+      } else data.staff[newUid] = { name, email, role, perms, active:true, createdAt: Date.now() };
+      logAct("equipo_alta", `${name} (${email}) como ${ROLES[role]?.name||role}`);
+      toast("Usuario registrado. Le llegó un correo para crear su contraseña.");
+    }
+    closeDrawer(); render();
+  }catch(ex){
+    const m = { "auth/email-already-in-use":"Ese correo ya tiene una cuenta.", "auth/invalid-email":"El correo no es válido.", "PERMISSION_DENIED":"No tienes permiso para registrar usuarios." };
+    err(m[ex.code] || ("No se pudo guardar (" + (ex.code||ex.message) + ")"));
+  } finally { b.disabled = false; }
+});
 
 /* ───────── entrar / salir ───────── */
 const LOGIN_ERR = { "auth/invalid-credential":"Correo o contraseña incorrectos.", "auth/wrong-password":"Correo o contraseña incorrectos.", "auth/user-not-found":"Correo o contraseña incorrectos.",
@@ -1292,7 +1472,10 @@ $("#resetForm").onsubmit = async e => {
   const el = $("#resetMsg"), email = $("#resetEmail").value.trim(), say = (t, ok) => { el.textContent = t; el.classList.toggle("ok", !!ok); };
   if (!email) { say("Escribe tu correo."); return $("#resetEmail").focus(); }
   $("#resetBtn").disabled = true; $("#resetBtn").classList.add("busy"); $("#resetTxt").textContent = "Enviando…";
-  try{ await sendPasswordResetEmail(auth, email); say("Listo. Si ese correo es de un administrador, te llegará un correo con el código. Revisa también la carpeta de spam.", true); $("#codeStep").classList.remove("hidden"); $("#codeIn").focus(); }
+  try{
+    let ok = false; try { ok = (await get(ref(db, "staffDirectory/" + await emailHash(email)))).exists(); } catch(e){}
+    if(!ok){ say("Ese correo no pertenece a un administrador del panel. Solo los correos del equipo pueden recuperar la contraseña."); return; }
+    await sendPasswordResetEmail(auth, email); say("Listo. Si ese correo es de un administrador, te llegará un correo con el código. Revisa también la carpeta de spam.", true); $("#codeStep").classList.remove("hidden"); $("#codeIn").focus(); }
   catch(err){ say(LOGIN_ERR[err.code] || ("No se pudo enviar (" + err.code + ")")); }
   finally{ $("#resetBtn").disabled = false; $("#resetBtn").classList.remove("busy"); $("#resetTxt").textContent = "Enviar enlace"; }
 };
@@ -1301,9 +1484,19 @@ function showApp(name){
   const h = new Date().getHours(); $("#hello").textContent = (h<12?"Buenos días":h<19?"Buenas tardes":"Buenas noches") + ". Así va la app hoy.";
   $("#login").classList.add("hidden"); $("#app").classList.remove("hidden"); go("resumen");
 }
-onAuthStateChanged(auth, user => {
+onAuthStateChanged(auth, async user => {
   if(demo) return;
-  if(user){ showApp(user.email); listen(); }
+  if(user){
+    me = { uid:user.uid, email:user.email, name:user.email, owner:false, role:"", perms:{} };
+    try { me.owner = (await get(ref(db,"admins/"+user.uid))).val() === true; } catch(e){}
+    if(!me.owner){
+      let s = null; try { s = (await get(ref(db,"staff/"+user.uid))).val(); } catch(e){}
+      if(!s || s.active === false){ loginMsg(s ? "Tu acceso está desactivado. Habla con el administrador." : "Esta cuenta no tiene acceso al panel."); await signOut(auth); return; }
+      me.name = s.name || user.email; me.role = s.role || ""; me.perms = s.perms || {};
+    }
+    applyPerms(); showApp(me.name); listen();
+    try { await update(ref(db, "staffDirectory/" + await emailHash(user.email)), { on:true }); } catch(e){}
+  }
   else { unsubs.forEach(u=>u()); unsubs = []; $("#app").classList.add("hidden"); $("#login").classList.remove("hidden"); }
 });
 $("#logoutBtn").onclick = () => { if(demo) location.reload(); else signOut(auth); };
