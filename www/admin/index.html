@@ -105,6 +105,8 @@ textarea.input{height:auto;padding:9px 11px;resize:vertical}
 .lg-msg.ok{color:#34d399}
 .lg-sec{display:flex;align-items:center;gap:8px;margin-top:18px;padding-top:16px;border-top:1px solid rgba(255,255,255,.07);font-size:12px;color:#64748b}
 .lg-sec svg{width:14px;height:14px;color:#34d399;flex:none}
+.lg-rt{margin-bottom:18px}.lg-rt h2{font-size:17px;font-weight:600;color:#fff;letter-spacing:-.01em}.lg-rt p{margin-top:6px;font-size:13px;line-height:1.5;color:#94a3b8}
+#resetForm.hidden,#loginForm.hidden{display:none}
 .lg-foot{position:relative;margin-top:26px;font-size:12px;color:#475569;text-align:center}
 .divider{display:flex;align-items:center;gap:12px;color:var(--text-3);font-size:12px;margin:20px 0}
 .divider::before,.divider::after{content:"";flex:1;height:1px;background:var(--border)}
@@ -355,6 +357,14 @@ tbody tr:hover td{background:var(--surface-2)}
       <div class="lg-row"><span class="lg-caps" id="capsWarn">Bloq Mayús está activado</span><button type="button" class="lg-link" id="forgotBtn">¿Olvidaste tu contraseña?</button></div>
       <button class="lg-btn" id="loginBtn" type="submit"><span class="lg-spin"></span><span id="loginTxt">Iniciar sesión</span></button>
       <div class="lg-msg" id="loginErr" role="alert"></div>
+    </form>
+    <form id="resetForm" class="hidden" novalidate>
+      <div class="lg-rt"><h2>Recuperar contraseña</h2><p>Escribe el correo de tu cuenta de administrador. Te enviaremos un enlace temporal para crear una contraseña nueva.</p></div>
+      <div class="field"><label for="resetEmail">Correo electrónico</label>
+        <div class="lg-in" data-i="mail"><input class="input" id="resetEmail" type="email" autocomplete="username" required placeholder="admin@empresa.com" spellcheck="false"></div></div>
+      <button class="lg-btn" id="resetBtn" type="submit"><span class="lg-spin"></span><span id="resetTxt">Enviar enlace</span></button>
+      <div class="lg-msg" id="resetMsg" role="alert"></div>
+      <div style="text-align:center;margin-top:6px"><button type="button" class="lg-link" id="backBtn">← Volver a iniciar sesión</button></div>
     </form>
     <div class="lg-sec" data-i="shield"><span>Conexión cifrada. Solo cuentas autorizadas como administrador pueden ver los datos.</span></div>
   </div>
@@ -1210,11 +1220,21 @@ $("#eyeBtn").onclick = () => {
   $("#eyeBtn").innerHTML = icon(show ? "eyeoff" : "eye"); $("#eyeBtn").setAttribute("aria-label", show ? "Ocultar contraseña" : "Mostrar contraseña"); p.focus();
 };
 ["keydown","keyup"].forEach(ev => $("#pass").addEventListener(ev, e => { if (e.getModifierState) $("#capsWarn").classList.toggle("on", e.getModifierState("CapsLock")); }));
-$("#forgotBtn").onclick = async () => {
-  const email = $("#email").value.trim();
-  if (!email) { loginMsg("Escribe tu correo arriba y vuelve a tocar «¿Olvidaste tu contraseña?»."); return $("#email").focus(); }
-  try{ await sendPasswordResetEmail(auth, email); loginMsg("Si ese correo es de un administrador, te llegará un enlace para cambiar la contraseña.", true); }
-  catch(err){ loginMsg(LOGIN_ERR[err.code] || ("No se pudo enviar (" + err.code + ")")); }
+const showReset = on => {
+  $("#loginForm").classList.toggle("hidden", on); $("#resetForm").classList.toggle("hidden", !on);
+  loginMsg(""); $("#resetMsg").textContent = ""; $("#resetMsg").classList.remove("ok");
+  if (on) { $("#resetEmail").value = $("#email").value.trim(); $("#resetEmail").focus(); } else $("#email").focus();
+};
+$("#forgotBtn").onclick = () => showReset(true);
+$("#backBtn").onclick = () => showReset(false);
+$("#resetForm").onsubmit = async e => {
+  e.preventDefault();
+  const el = $("#resetMsg"), email = $("#resetEmail").value.trim(), say = (t, ok) => { el.textContent = t; el.classList.toggle("ok", !!ok); };
+  if (!email) { say("Escribe tu correo."); return $("#resetEmail").focus(); }
+  $("#resetBtn").disabled = true; $("#resetBtn").classList.add("busy"); $("#resetTxt").textContent = "Enviando…";
+  try{ await sendPasswordResetEmail(auth, email); say("Listo. Si ese correo es de un administrador, te llegará un enlace temporal. Revisa también la carpeta de spam.", true); }
+  catch(err){ say(LOGIN_ERR[err.code] || ("No se pudo enviar (" + err.code + ")")); }
+  finally{ $("#resetBtn").disabled = false; $("#resetBtn").classList.remove("busy"); $("#resetTxt").textContent = "Enviar enlace"; }
 };
 function showApp(name){
   $("#who").textContent = name; $("#meAv").innerHTML = avatar(name);
