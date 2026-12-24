@@ -38600,6 +38600,25 @@ function addrSearch(){
    (Company Census File, data.transportation.gov). Si el servicio no responde, se
    deja escribir el nombre a mano y queda marcada como "sin confirmar". */
 let dotPick = null;
+// Clave gratuita de la API oficial de la FMCSA (QCMobile, mobile.fmcsa.dot.gov/QCDevsite).
+// Con clave se usa esa API; sin clave, el registro público de data.transportation.gov.
+const FMCSA_WEBKEY = '';
+async function dotLookup(dot){
+  if (FMCSA_WEBKEY) {
+    const r = await fetch('https://mobile.fmcsa.dot.gov/qc/services/carriers/' + dot + '?webKey=' + encodeURIComponent(FMCSA_WEBKEY));
+    if (r.status === 404) return null;
+    if (!r.ok) throw new Error('http ' + r.status);
+    const j = await r.json(), k = j && j.content && j.content.carrier;
+    if (!k) return null;
+    return { legal_name: k.legalName, dba_name: k.dbaName, phy_street: k.phyStreet, phy_city: k.phyCity, phy_state: k.phyState, phy_zip: k.phyZipcode,
+             status_code: k.allowedToOperate === 'Y' || k.statusCode === 'A' ? 'A' : 'I' };
+  }
+  const r = await fetch('https://data.transportation.gov/resource/az4n-8mr2.json?dot_number=' + dot +
+    '&$select=dot_number,legal_name,dba_name,phy_street,phy_city,phy_state,phy_zip,status_code');
+  if (!r.ok) throw new Error('http ' + r.status);
+  const rows = await r.json();
+  return rows && rows[0];
+}
 async function dotSearch(){
   const dot = $('rfDot').value.replace(/\D/g, ''), info = $('rfDotInfo');
   dotPick = null;
@@ -38607,12 +38626,7 @@ async function dotSearch(){
   err(''); info.style.display = 'block'; info.innerHTML = 'Buscando en el registro del DOT…';
   const btn = $('rfDotBtn'); btn.disabled = true;
   try {
-    const url = 'https://data.transportation.gov/resource/az4n-8mr2.json?dot_number=' + dot +
-      '&$select=dot_number,legal_name,dba_name,phy_street,phy_city,phy_state,phy_zip,status_code';
-    const r = await fetch(url);
-    if (!r.ok) throw new Error('http ' + r.status);
-    const rows = await r.json();
-    const c = rows && rows[0];
+    const c = await dotLookup(dot);
     if (!c) { info.innerHTML = '<span class="bad">No encontramos el DOT ' + escH(dot) + '.</span> Revisa el número.'; return; }
     const active = String(c.status_code || '').toUpperCase() === 'A';
     dotPick = { dot, company: c.legal_name || c.dba_name || '', dba: c.dba_name || '', address: [c.phy_street, c.phy_city, [c.phy_state, c.phy_zip].filter(Boolean).join(' ')].filter(Boolean).join(', '), active, confirmed: true };
