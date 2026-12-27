@@ -38442,6 +38442,10 @@ function start(){
 #regFirst select{width:100%;box-sizing:border-box;background:#111827;border:1.5px solid #1f2937;border-radius:12px;color:#f0f4ff;padding:13px 14px;font:16px 'DM Sans',sans-serif;margin:0 0 14px;outline:none;-webkit-appearance:none;appearance:none}
 #regFirst .rf-2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 #regFirst .rf-req{color:#f87171}
+#regFirst .rf-google{width:100%;display:flex;align-items:center;justify-content:center;gap:10px;padding:14px;border-radius:14px;border:1.5px solid #e2e8f0;background:#fff;color:#1f2937;font:700 15px 'DM Sans',sans-serif;cursor:pointer;touch-action:manipulation}
+#regFirst .rf-google:disabled{opacity:.6}
+#regFirst .rf-or{display:flex;align-items:center;gap:10px;color:#64748b;font-size:12px;font-weight:600;margin:14px 0 16px}
+#regFirst .rf-or::before,#regFirst .rf-or::after{content:"";flex:1;height:1px;background:#1f2937}
 #regFirst .rf-sugg{display:none;background:#111827;border:1.5px solid #1f2937;border-radius:12px;margin:-10px 0 14px;max-height:220px;overflow-y:auto}
 #regFirst .rf-sugg div{padding:11px 14px;font-size:14px;border-bottom:1px solid #1f2937;cursor:pointer}
 #regFirst .rf-sugg div:last-child{border-bottom:0}
@@ -38478,6 +38482,8 @@ function start(){
 
     <!-- Paso 1: datos -->
     <div class="rf-step on" id="rfStep1">
+      <div id="rfGoogleBox" style="display:none"><button type="button" class="rf-google" id="rfGoogle"><svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg><span>Continuar con Google</span></button>
+      <div class="rf-or"><span>o con tu correo o teléfono</span></div></div>
       <label for="rfName">Nombre o apodo</label>
       <input id="rfName" type="text" autocomplete="name" maxlength="60" placeholder="Ej: Mike, El Coyote...">
       <div class="rf-tabs" role="tablist">
@@ -38549,7 +38555,8 @@ function start(){
 import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getDatabase, ref, update, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendEmailVerification,
-         sendPasswordResetEmail, RecaptchaVerifier, signInWithPhoneNumber }
+         sendPasswordResetEmail, RecaptchaVerifier, signInWithPhoneNumber,
+         GoogleAuthProvider, signInWithPopup, signInWithCredential }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 
 const $ = id => document.getElementById(id);
@@ -38811,7 +38818,7 @@ function renderCard(){
     + '<dt>Camión #</dt><dd>' + e(d.truckNumber) + '</dd>'
     + '<dt>Tipo</dt><dd>' + e(truckLabel(d.truckType)) + '</dd>'
     + '<dt>Estado</dt><dd>' + e(d.state) + '</dd>'
-    + '<dt>' + (acc.method === 'phone' ? 'Teléfono' : 'Correo') + '</dt><dd>' + e(acc.contact) + '</dd></dl>'
+    + '<dt>' + (acc.method === 'phone' ? 'Teléfono' : acc.method === 'google' ? 'Google' : 'Correo') + '</dt><dd>' + e(acc.contact) + '</dd></dl>'
     + '<button type="button" id="rfEditDriver">✏️ Editar datos</button>';
   box.querySelector('#rfEditDriver').onclick = () => openDriver(true);
 }
@@ -38849,6 +38856,42 @@ async function checkMail(silent){
 }
 function startPoll(){ stopPoll(); pollT = setInterval(() => { if (document.visibilityState === 'visible') checkMail(true); }, 4000); }
 function stopPoll(){ if (pollT) { clearInterval(pollT); pollT = null; } }
+
+/* ── Google ──
+   Navegador: ventana de Google (signInWithPopup). App nativa (Android/iPhone): Google no
+   deja entrar dentro de una página web en una app, así que se usa el plugin nativo
+   FirebaseAuthentication cuando el APK lo trae; si no lo trae, se pide usar el correo. */
+async function signGoogle(){
+  const btn = $('rfGoogle'); if (busy) return;
+  if (!auth) return err('No se pudo conectar con el servidor. Revisa tu internet e intenta de nuevo.');
+  err(''); busy = true; btn.disabled = true;
+  try {
+    const native = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+    const FA = native && window.Capacitor.Plugins && window.Capacitor.Plugins.FirebaseAuthentication;
+    let cred;
+    if (native) {
+      if (!FA) { err('En esta versión de la app todavía no se puede entrar con Google. Usa tu correo o teléfono, o actualiza la app.'); return; }
+      const r = await FA.signInWithGoogle({ skipNativeAuth: true });
+      const tok = r && r.credential && r.credential.idToken;
+      if (!tok) throw { code: 'auth/popup-closed-by-user' };
+      cred = await signInWithCredential(auth, GoogleAuthProvider.credential(tok));
+    } else {
+      const prov = new GoogleAuthProvider(); prov.setCustomParameters({ prompt: 'select_account' });
+      cred = await signInWithPopup(auth, prov);
+    }
+    const u = cred.user, mail = (u.email || '').toLowerCase();
+    if (!$('rfName').value.trim() && u.displayName) $('rfName').value = u.displayName.slice(0, 60);
+    method = 'google';
+    finish(u, mail);
+  } catch(e){
+    const c = (e && e.code) || '';
+    if (/popup-closed-by-user|cancelled-popup-request|canceled|cancelled/i.test(c + ' ' + (e && e.message || ''))) err('');
+    else if (c === 'auth/popup-blocked') err('El teléfono bloqueó la ventana de Google. Intenta de nuevo o usa tu correo.');
+    else if (c === 'auth/operation-not-allowed') err('Entrar con Google todavía no está activo. Por ahora usa tu correo o teléfono.');
+    else if (c === 'auth/account-exists-with-different-credential') err('Ese correo ya tiene cuenta con contraseña. Entra con tu correo y contraseña.');
+    else err(msgFor(e));
+  } finally { busy = false; btn.disabled = false; }
+}
 
 /* ── Teléfono ── */
 async function sendSms(){
@@ -38889,6 +38932,19 @@ function tab(m){
   $('rfForgot').style.display = 'none';
   err('');
 }
+$('rfGoogle').onclick = signGoogle;
+/* El botón de Google solo sale si Firebase ya tiene Google activado y, en la app
+   nativa, si el APK trae el inicio de sesión nativo. */
+(async function googleReady(){
+  try {
+    const native = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+    if (native && !(window.Capacitor.Plugins && window.Capacitor.Plugins.FirebaseAuthentication)) return;
+    const r = await fetch('https://identitytoolkit.googleapis.com/v1/accounts:createAuthUri?key=AIzaSyDGnGhNCulRTCdZEMzK3NIiE2ajjrJqnnY', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ providerId: 'google.com', continueUri: location.origin + location.pathname }) });
+    if (r.ok) $('rfGoogleBox').style.display = 'block';
+  } catch(e){}
+})();
 $('rfTabMail').onclick = () => tab('mail');
 $('rfTabPhone').onclick = () => tab('phone');
 $('rfSend').onclick = () => {
