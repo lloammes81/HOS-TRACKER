@@ -38983,5 +38983,64 @@ async function checkActive(){
 setTimeout(checkActive, 1500);
 window.addEventListener('online', () => setTimeout(checkActive, 1000));
 </script>
+<!-- ══ Ajustes: diseño tipo "cuenta" (encabezado de color, tarjeta de perfil, filas en tarjetas) ══ -->
+<style id="ajustesEstiloCuenta">
+#page-settings{--ac-band:#c8323a;--ac-bg:#000;--ac-card:#000;--ac-line:rgba(255,255,255,.22);--ac-txt:#fff;--ac-mut:#a3a3a3;--ac-pill:#262626;
+  background:linear-gradient(180deg,#7f1d1d 0,var(--ac-band) 90px,var(--ac-band) var(--acBand,260px),var(--ac-bg) var(--acBand,260px)) !important;min-height:100%}
+body:not(.dark) #page-settings{--ac-bg:#f4f4f5;--ac-card:#fff;--ac-line:#dcdce0;--ac-txt:#111;--ac-mut:#55555c;--ac-pill:#ececef}
+#page-settings, #page-settings .container{font-family:'DM Sans',sans-serif}
+#page-settings .container{background:transparent !important}
+/* Título grande */
+#page-settings .header{background:transparent !important;padding:14px 4px 10px !important}
+#page-settings .header .logo{font-size:0 !important}
+#page-settings #settTitleTxt{font:900 34px 'DM Sans',sans-serif !important;letter-spacing:-.3px !important;color:#fff !important;text-transform:none !important}
+/* Tarjeta del perfil negra sobre el color */
+#page-settings .header + .sett-section > .sett-section-title{display:none}
+#page-settings .profile-card{background:transparent !important;border:0 !important;box-shadow:none !important;padding:0 !important;overflow:visible !important}
+#page-settings .profile-card::before,#page-settings .profile-card::after{display:none !important}
+html body #page-settings .profile-card .profile-top.profile-top{background:#000 !important;border-radius:22px !important;margin:0 0 28px !important;padding:16px 84px 16px 16px !important;box-shadow:0 6px 20px rgba(0,0,0,.35) !important;border:0 !important}
+#page-settings .profile-top::before,#page-settings .profile-top::after{display:none !important}
+body #page-settings .profile-card .profile-avatar{background:#6b7280 !important;border:0 !important;box-shadow:none !important}
+html body #page-settings .profile-card #profileDisplayName{font:800 20px 'DM Sans',sans-serif !important;letter-spacing:0 !important;color:#fff !important;text-transform:none !important}
+#page-settings #profileDisplaySub{font:500 14px 'DM Sans',sans-serif !important;letter-spacing:0 !important;color:#d4d4d4 !important;text-transform:none !important}
+/* Datos del conductor como tarjeta con borde */
+#page-settings #rfDriverCard{background:var(--ac-card) !important;color:var(--ac-txt) !important;border:1.5px solid var(--ac-line);border-radius:20px !important;padding:18px !important}
+#page-settings #rfDriverCard dd{color:var(--ac-txt) !important}
+#page-settings #rfDriverCard .t{color:var(--ac-txt) !important;font-size:13px !important}
+body:not(.dark) #page-settings #rfDriverCard .code{background:#f4f4f5 !important;color:#b45309 !important}
+/* Secciones */
+#page-settings .sett-section{margin-bottom:8px !important}
+#page-settings .sett-section-title{font:800 22px 'DM Sans',sans-serif !important;color:var(--ac-txt) !important;text-transform:none !important;letter-spacing:0 !important;padding:0 2px !important;margin:22px 0 14px !important}
+#page-settings .profile-select-label{font-family:'DM Sans',sans-serif !important;color:var(--ac-txt) !important}
+#page-settings .sett-group{background:transparent !important;border:0 !important;box-shadow:none !important;border-radius:0 !important;overflow:visible !important;padding:0 !important}
+#page-settings .sett-group::before,#page-settings .sett-group::after{display:none !important}
+/* Cada opción, su propia tarjeta */
+#page-settings .sett-row{background:var(--ac-card) !important;border:1.5px solid var(--ac-line) !important;border-radius:20px !important;margin:0 0 12px !important;padding:18px 18px !important;min-height:64px;gap:14px !important;box-shadow:none !important}
+#page-settings .sett-row:active{filter:brightness(1.25)}
+#page-settings .sett-icon{background:transparent !important;width:30px !important;height:30px !important;font-size:24px !important;box-shadow:none !important;border:0 !important}
+#page-settings .sett-label{font:700 17px 'DM Sans',sans-serif !important;letter-spacing:0 !important;text-transform:none !important;color:var(--ac-txt)}
+#page-settings .sett-row div[style*="font-size:11px"]{font:500 15px/1.4 'DM Sans',sans-serif !important;letter-spacing:0 !important;color:var(--ac-mut) !important;margin-top:6px !important;text-transform:none !important}
+#page-settings .sett-value{font:700 15px 'DM Sans',sans-serif !important;letter-spacing:0 !important;background:var(--ac-pill);color:var(--ac-txt) !important;border-radius:999px;padding:6px 13px}
+#page-settings .sett-arrow{font-size:0 !important;color:var(--ac-txt)}
+#page-settings .sett-arrow::after{content:'→';font:700 24px 'DM Sans',sans-serif;color:var(--ac-txt)}
+#page-settings .sett-row[onclick="clearAllMemory()"] .sett-arrow::after{color:#ef4444}
+#page-settings .sett-check{color:var(--ac-band) !important}
+#page-settings .sett-row input{font-family:'DM Sans',sans-serif !important}
+</style>
+<script>
+/* Ajustes: el color de arriba termina justo debajo de la tarjeta del perfil */
+(function(){
+  function fit(){
+    var pg = document.getElementById('page-settings'), top = pg && pg.querySelector('.profile-top');
+    if (!pg || !top || !top.offsetHeight) return;
+    var h = Math.round(top.getBoundingClientRect().top - pg.getBoundingClientRect().top + top.offsetHeight / 2);
+    pg.style.setProperty('--acBand', h + 'px');
+  }
+  try { var pg = document.getElementById('page-settings'); if (pg && window.ResizeObserver) new ResizeObserver(fit).observe(pg); } catch(e){}
+  window.addEventListener('resize', fit);
+  document.addEventListener('click', function(){ setTimeout(fit, 60); }, true);
+  setTimeout(fit, 500);
+})();
+</script>
 </body>
 </html>
