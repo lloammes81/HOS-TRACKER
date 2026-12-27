@@ -678,8 +678,7 @@
   .s-item:active { background: var(--surface2); }
   .s-name { font-family: 'Bebas Neue', 'Share Tech Mono', monospace; font-weight: 400; font-size: 20px; letter-spacing: 1.5px; text-transform: uppercase; }
   .s-detail { font-size: 15px; color: var(--muted); margin-top: 2px; letter-spacing: .5px; }
-  .st-flag { display:inline-block; width:22px; height:15px; object-fit:cover; border-radius:3px; vertical-align:-2px; margin:0 6px 0 0; box-shadow:0 0 0 1px rgba(0,0,0,.15),0 1px 3px rgba(0,0,0,.25); }
-  .sched-city .st-flag { margin:0 0 0 2px; }
+  .st-flag { display:inline-block; width:22px; height:15px; object-fit:cover; border-radius:3px; vertical-align:-2px; margin:0 2px 0 6px; box-shadow:0 0 0 1px rgba(0,0,0,.15),0 1px 3px rgba(0,0,0,.25); }
 
   .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
   .grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
@@ -14406,6 +14405,19 @@ function _stateFlagHtml(st) {
   return `<img class="st-flag" src="https://flagcdn.com/w40/us-${code.toLowerCase()}.png" alt="${code}" loading="lazy" onerror="this.remove()">`;
 }
 
+// Pone la bandera justo al lado del nombre del estado dentro del texto ("Dallas, TX 🏳, USA")
+function _withStateFlag(text, st) {
+  const ps = (text || '').split(',');
+  const want = (st || '').trim().toLowerCase();
+  let i = want ? ps.findIndex(x => x.trim().toLowerCase() === want) : -1;
+  if (i < 0) i = ps.findIndex(x => /^[A-Z]{2}$/.test(x.trim()) && x.trim() !== 'US');
+  if (i < 0) return text;
+  const f = _stateFlagHtml(st && want === ps[i].trim().toLowerCase() ? st : ps[i].trim());
+  if (!f) return text;
+  ps[i] = ps[i] + f;
+  return ps.join(',');
+}
+
 function showSuggestions(containerId, items, onSelect) {
   const el = document.getElementById(containerId);
   el.innerHTML = '';
@@ -14426,7 +14438,7 @@ function showSuggestions(containerId, items, onSelect) {
     div.className = 's-item';
     const parts = it.name.split(',');
     const icon = it.isAddress ? '📍' : '🏙️';
-    div.innerHTML = `<div class="s-name">${icon} ${parts[0]}</div><div class="s-detail">${_stateFlagHtml(it.state)}${parts.slice(1).join(',')}</div>`;
+    div.innerHTML = `<div class="s-name">${icon} ${parts[0]}</div><div class="s-detail">${_withStateFlag(parts.slice(1).join(','), it.state)}</div>`;
     // Use mousedown + touchstart so selection fires before blur hides the list on mobile
     // Also add click as fallback for browsers that may not fire mousedown/touchstart
     // Se elige solo con un toque: si el dedo se desliza (scroll de la lista) no se selecciona nada
@@ -16840,7 +16852,7 @@ function renderResults(hours, speed, depart) {
   destDiv.className = 'sched dest-flag';
   destDiv.innerHTML = `<div class="t"><span class="sched-ico">🏁</span>${_es ? 'Llegada al destino' : 'Arrival at destination'}</div>` +
     `<div class="sched-rows">` +
-    _row(_es ? 'Destino' : 'Destination', _stateFlagHtml(destination.state || (destination.name.match(/,\s*([A-Z]{2})\b/) || [])[1]) + crEsc(destination.name)) +
+    _row(_es ? 'Destino' : 'Destination', _withStateFlag(crEsc(destination.name), destination.state)) +
     _row(_es ? 'Llegada' : 'Arrival', fmtDateTime(arrivalTime)) +
     _row(_es ? 'Distancia' : 'Distance', `${_mi(_total)} total`) +
     _row(_es ? 'Duración' : 'Duration', `${fmtH(totalTime)} total`) +
