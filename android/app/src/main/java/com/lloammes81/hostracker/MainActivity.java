@@ -26,6 +26,7 @@ public class MainActivity extends BridgeActivity {
         // Plugin propio: manda las horas al widget de la pantalla de inicio
         registerPlugin(HosWidgetPlugin.class);
         registerPlugin(HosWindowPlugin.class);
+        registerPlugin(GoogleSignInPlugin.class);
         super.onCreate(savedInstanceState);
 
         // Tablets (ancho mínimo >= 600dp): permitir girar a horizontal.
