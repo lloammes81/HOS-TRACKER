@@ -678,7 +678,8 @@
   .s-item:active { background: var(--surface2); }
   .s-name { font-family: 'Bebas Neue', 'Share Tech Mono', monospace; font-weight: 400; font-size: 20px; letter-spacing: 1.5px; text-transform: uppercase; }
   .s-detail { font-size: 15px; color: var(--muted); margin-top: 2px; letter-spacing: .5px; }
-  .st-flag { display:inline-block; width:22px; height:15px; object-fit:cover; border-radius:3px; vertical-align:-2px; margin:0 2px 0 6px; box-shadow:0 0 0 1px rgba(0,0,0,.15),0 1px 3px rgba(0,0,0,.25); }
+  .st-flag { display:inline-block; width:22px; height:15px; object-fit:cover; border-radius:3px; vertical-align:-2px; margin:0 6px 0 2px; box-shadow:0 0 0 1px rgba(0,0,0,.15),0 1px 3px rgba(0,0,0,.25); }
+  .sched-city .st-flag { margin:0; }
 
   .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
   .grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
@@ -14405,7 +14406,7 @@ function _stateFlagHtml(st) {
   return `<img class="st-flag" src="https://flagcdn.com/w40/us-${code.toLowerCase()}.png" alt="${code}" loading="lazy" onerror="this.remove()">`;
 }
 
-// Pone la bandera justo al lado del nombre del estado dentro del texto ("Dallas, TX 🏳, USA")
+// Pone la bandera justo antes del nombre del estado dentro del texto ("Dallas, 🏳 TX, USA")
 function _withStateFlag(text, st) {
   const ps = (text || '').split(',');
   const want = (st || '').trim().toLowerCase();
@@ -14414,7 +14415,7 @@ function _withStateFlag(text, st) {
   if (i < 0) return text;
   const f = _stateFlagHtml(st && want === ps[i].trim().toLowerCase() ? st : ps[i].trim());
   if (!f) return text;
-  ps[i] = ps[i] + f;
+  ps[i] = ps[i].replace(/^(\s*)/, '$1' + f);
   return ps.join(',');
 }
 
@@ -16899,7 +16900,7 @@ function renderResults(hours, speed, depart) {
 
         _reverseGeocodeCity(pos[0], pos[1]).then(city => {
           const el = document.getElementById('schedCity' + stop.idx);
-          if (el) { el.textContent = '📍 ' + city; el.insertAdjacentHTML('beforeend', _stateFlagHtml((city.match(/,\s*([A-Z]{2})$/) || [])[1])); el.classList.remove('loading'); el.classList.add('loaded'); }
+          if (el) { el.innerHTML = '📍 ' + _withStateFlag(crEsc(city)); el.classList.remove('loading'); el.classList.add('loaded'); }
           _schedSuggestTruckStop(stop.idx, pos[0], pos[1]);
           if (sType === 'break30' && !_nextBreakCity) _nextBreakCity = city;
           if ((sType === 'rest' || sType === 'reset') && !_nextRestCity) _nextRestCity = city;
