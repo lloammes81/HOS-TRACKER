@@ -767,35 +767,40 @@
   .schedule { margin-top: 16px; }
   .sched {
     border-left: 4px solid var(--accent);
-    padding: 11px 14px; margin-bottom: 8px;
+    padding: 14px 16px; margin-bottom: 10px;
     border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
     background: var(--surface2);
-    font-family: 'Bebas Neue', 'Share Tech Mono', monospace;
+    font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   }
   .sched.rest { border-color: var(--blue); }
   .sched.reset { border-color: var(--purple); }
   .sched.break30 { border-color: var(--amber); }
   .sched .t {
-    font-family: 'Bebas Neue', 'Share Tech Mono', monospace;
-    font-size: 19px; font-weight: 400;
-    letter-spacing: 1.8px;
-    text-transform: uppercase;
-    text-shadow: 0 0 10px rgba(138,176,0,.25), 0 1px 3px rgba(0,0,0,.6);
+    font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    font-size: 19px; font-weight: 800;
+    letter-spacing: .2px; line-height: 1.25;
+    color: var(--text);
+    text-transform: none;
+    text-shadow: none;
   }
   .sched .d {
-    font-family: 'Share Tech Mono', 'Courier New', monospace;
-    font-size: 13px; color: var(--muted); margin-top: 4px;
-    letter-spacing: .6px;
-    font-weight: 700;
+    font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    font-size: 16px; color: var(--muted); margin-top: 6px;
+    letter-spacing: 0;
+    font-weight: 600;
   }
-  .sched-city { display:inline-flex;align-items:center;gap:5px;margin-top:7px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);border-radius:8px;padding:4px 10px;font-size:12px;font-weight:700;color:#94a3b8;font-family:'Share Tech Mono','Courier New',monospace;letter-spacing:.8px;text-transform:uppercase }
+  .sched-rows { margin-top: 10px; display: flex; flex-direction: column; gap: 7px; }
+  .sched-row { display: flex; align-items: baseline; gap: 10px; font-size: 16px; line-height: 1.35; }
+  .sched-k { flex: 0 0 92px; font-size: 13px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .6px; }
+  .sched-v { flex: 1; font-weight: 600; color: var(--text); }
+  .sched-city { display:inline-flex;align-items:center;gap:6px;margin-top:10px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);border-radius:8px;padding:6px 12px;font-size:15px;font-weight:700;color:#94a3b8;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;letter-spacing:.3px }
   .sched-city.loaded { color:#f1f5f9;background:rgba(59,130,246,.1);border-color:rgba(59,130,246,.25) }
   .sched-city.loading { animation:schedCityPulse 1.2s ease-in-out infinite }
-  .sched-stop { display:flex;align-items:center;gap:10px;margin-top:8px;padding:8px 10px;border-radius:10px;background:rgba(16,185,129,.1);border:1px solid rgba(16,185,129,.3);cursor:pointer }
-  .sched-stop-ico { font-size:18px }
-  .sched-stop-txt { flex:1;display:flex;flex-direction:column;font-size:13px;line-height:1.3 }
-  .sched-stop-txt small { font-size:11px;opacity:.75 }
-  .sched-stop-go { font-weight:800;color:#10b981 }
+  .sched-stop { display:flex;align-items:center;gap:12px;margin-top:10px;padding:11px 13px;border-radius:10px;background:rgba(16,185,129,.1);border:1px solid rgba(16,185,129,.3);cursor:pointer }
+  .sched-stop-ico { font-size:22px }
+  .sched-stop-txt { flex:1;display:flex;flex-direction:column;font-size:16px;line-height:1.35;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif }
+  .sched-stop-txt small { font-size:14px;opacity:.8 }
+  .sched-stop-go { font-weight:800;font-size:20px;color:#10b981 }
   .route-wx-card { margin-top:12px;padding:12px;border-radius:14px;background:rgba(14,165,233,.08);border:1px solid rgba(14,165,233,.25) }
   .route-wx-title { font-weight:800;font-size:15px;margin-bottom:8px }
   .route-wx-row { display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid rgba(148,163,184,.2) }
@@ -808,7 +813,7 @@
   .route-wx-loading { font-size:12px;opacity:.7;padding:4px 0 }
   @keyframes schedCityPulse{ 0%,100%{opacity:.5} 50%{opacity:1} }
   .sched.dest-flag { border-color:#10b981;background:rgba(16,185,129,.08) }
-  .sched.dest-flag .t { color:#10b981;text-shadow:0 0 12px rgba(16,185,129,.45),0 1px 3px rgba(0,0,0,.7) }
+  .sched.dest-flag .t { color:#10b981;text-shadow:none }
   /* Header militar: SALIDA/LLEGADA/TIEMPO TOTAL ya tienen su own estilo via .results-k.
      Refuerzo de fuente Bebas Neue por si acaso. */
   .results-k { font-family:'Bebas Neue','Share Tech Mono',monospace !important; letter-spacing:2px !important; }
@@ -16756,23 +16761,56 @@ function renderResults(hours, speed, depart) {
   let cumMiles = 0;
   const restStops = [];
 
+  const _es = lang === 'es';
+  const _when = (a, b) => {
+    const da = new Date(a), db = new Date(b);
+    const endTxt = da.toDateString() === db.toDateString() ? fmtTime(db) : fmtDateTime(db);
+    return `${fmtDateTime(da)} → ${endTxt}`;
+  };
+  const _row = (k, v) => `<div class="sched-row"><span class="sched-k">${k}</span><span class="sched-v">${v}</span></div>`;
+  const _total = Math.round(routeDistance || 0);
+  const _mi = n => Math.round(n).toLocaleString() + ' mi';
+
   schedule.forEach((s, idx) => {
     const div = document.createElement('div');
     if (s.type === 'drive') {
       cumMiles += (s.distance || 0);
+      const _avg = s.hours > 0 ? Math.round((s.distance || 0) / s.hours) : 0;
       div.className = 'sched';
-      div.innerHTML = `<div class="t">${t('day')} ${s.day} - ${t('drive')}</div><div class="d" style="white-space:pre-line">🚛 ${fmtTime(s.start)} → ${fmtTime(s.end)}\n${fmtH(s.hours)} | ${Math.round(s.distance||0)} mi</div>`;
+      div.innerHTML = `<div class="t">🚛 ${t('day')} ${s.day} · ${_es ? 'Tramo de manejo' : 'Driving segment'}</div>` +
+        `<div class="sched-rows">` +
+        _row(_es ? 'Horario' : 'Schedule', _when(s.start, s.end)) +
+        _row(_es ? 'Duración' : 'Duration', fmtH(s.hours)) +
+        _row(_es ? 'Distancia' : 'Distance', `${_mi(s.distance || 0)}${_avg ? ` · ${_es ? 'prom.' : 'avg.'} ${_avg} mph` : ''}`) +
+        _row(_es ? 'Avance' : 'Progress', `${_mi(cumMiles)} ${_es ? 'de' : 'of'} ${_mi(_total)} (${_total ? Math.min(100, Math.round(cumMiles / _total * 100)) : 0}%)`) +
+        `</div>`;
     } else if (s.type === 'break30') {
       div.className = 'sched break30';
-      div.innerHTML = `<div class="t">☕ ${lang==='es'?'Pausa 30 min obligatoria':'Mandatory 30-min Break'}</div><div class="d">⏸️ ${fmtTime(s.start)} → ${fmtTime(s.end)}</div><div class="sched-city loading" id="schedCity${idx}">📍 Obteniendo ciudad…</div>`;
+      div.innerHTML = `<div class="t">☕ ${_es ? 'Pausa obligatoria de 30 min' : 'Mandatory 30-min break'}</div>` +
+        `<div class="sched-rows">` +
+        _row(_es ? 'Horario' : 'Schedule', _when(s.start, s.end)) +
+        _row(_es ? 'Motivo' : 'Reason', _es ? 'Requerida tras 8 h de manejo (FMCSA)' : 'Required after 8 h of driving (FMCSA)') +
+        _row(_es ? 'Ubicación' : 'Location', `${_es ? 'Milla' : 'Mile'} ${Math.round(cumMiles).toLocaleString()} ${_es ? 'de la ruta' : 'of the route'}`) +
+        `</div><div class="sched-city loading" id="schedCity${idx}">📍 Obteniendo ciudad…</div>`;
       restStops.push({ idx, miles: cumMiles });
     } else if (s.type === 'rest') {
       div.className = 'sched rest';
-      div.innerHTML = `<div class="t">${t('day')} ${s.day} - ${t('rest')}</div><div class="d">😴 ${fmtTime(s.start)} → ${fmtTime(s.end)} · 10 hrs DOT</div><div class="sched-city loading" id="schedCity${idx}">📍 Obteniendo ciudad…</div>`;
+      div.innerHTML = `<div class="t">🛏️ ${t('day')} ${s.day} · ${_es ? 'Descanso de 10 horas' : '10-hour rest'}</div>` +
+        `<div class="sched-rows">` +
+        _row(_es ? 'Horario' : 'Schedule', _when(s.start, s.end)) +
+        _row(_es ? 'Tipo' : 'Type', _es ? 'Fuera de servicio · 10 h consecutivas (FMCSA)' : 'Off duty · 10 consecutive h (FMCSA)') +
+        _row(_es ? 'Reanuda' : 'Resume', fmtDateTime(new Date(s.end))) +
+        _row(_es ? 'Ubicación' : 'Location', `${_es ? 'Milla' : 'Mile'} ${Math.round(cumMiles).toLocaleString()} ${_es ? 'de la ruta' : 'of the route'}`) +
+        `</div><div class="sched-city loading" id="schedCity${idx}">📍 Obteniendo ciudad…</div>`;
       restStops.push({ idx, miles: cumMiles });
     } else if (s.type === 'reset') {
       div.className = 'sched reset';
-      div.innerHTML = `<div class="t">🔄 ${t('reset')}</div><div class="d">${fmtTime(s.start)} → ${fmtTime(s.end)} · 34 hrs</div><div class="sched-city loading" id="schedCity${idx}">📍 Obteniendo ciudad…</div>`;
+      div.innerHTML = `<div class="t">🔄 ${_es ? 'Reinicio de ciclo de 34 horas' : '34-hour cycle restart'}</div>` +
+        `<div class="sched-rows">` +
+        _row(_es ? 'Horario' : 'Schedule', _when(s.start, s.end)) +
+        _row(_es ? 'Reanuda' : 'Resume', fmtDateTime(new Date(s.end))) +
+        _row(_es ? 'Ubicación' : 'Location', `${_es ? 'Milla' : 'Mile'} ${Math.round(cumMiles).toLocaleString()} ${_es ? 'de la ruta' : 'of the route'}`) +
+        `</div><div class="sched-city loading" id="schedCity${idx}">📍 Obteniendo ciudad…</div>`;
       restStops.push({ idx, miles: cumMiles });
     }
     sl.appendChild(div);
@@ -16781,7 +16819,13 @@ function renderResults(hours, speed, depart) {
   // Destino final con bandera
   const destDiv = document.createElement('div');
   destDiv.className = 'sched dest-flag';
-  destDiv.innerHTML = `<div class="t">🏁 ${destination.name}</div><div class="d">${lang==='es'?'Destino final':'Final destination'} · ${routeDistance.toLocaleString()} mi total</div>`;
+  destDiv.innerHTML = `<div class="t">🏁 ${_es ? 'Llegada al destino' : 'Arrival at destination'}</div>` +
+    `<div class="sched-rows">` +
+    _row(_es ? 'Destino' : 'Destination', crEsc(destination.name)) +
+    _row(_es ? 'Llegada' : 'Arrival', fmtDateTime(arrivalTime)) +
+    _row(_es ? 'Distancia' : 'Distance', `${_mi(_total)} total`) +
+    _row(_es ? 'Duración' : 'Duration', `${fmtH(totalTime)} total`) +
+    `</div>`;
   sl.appendChild(destDiv);
 
   // Detectar violaciones DOT y mostrar notificación
