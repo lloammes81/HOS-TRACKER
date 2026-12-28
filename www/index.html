@@ -30024,10 +30024,14 @@ async function sendScanWhatsApp() {
 
     if (navigator.share && scanFormat === 'JPG') {
       try {
-        const res = await fetch(scanPages[0]);
-        const blob = await res.blob();
-        const file = new File([blob], _scanShareName('jpg'), { type:'image/jpeg' });
-        await navigator.share({ files:[file] });
+        // Todas las páginas, no solo la primera
+        const files = [];
+        for (let i = 0; i < scanPages.length; i++) {
+          const blob = await (await fetch(scanPages[i])).blob();
+          const name = _scanShareName('jpg').replace(/\.jpg$/, scanPages.length > 1 ? ' p' + (i + 1) + '.jpg' : '.jpg');
+          files.push(new File([blob], name, { type:'image/jpeg' }));
+        }
+        await navigator.share({ files });
         await _scanAfterSent();
         return;
       } catch(e) { if (e && e.name === 'AbortError') return; /* fall through */ }
