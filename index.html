@@ -29120,7 +29120,14 @@ function _scanBoxBlur(a, w, h, r) {
   }
   return o;
 }
+// Primero busca la hoja como zona clara (fondo oscuro). Si no sale, la busca
+// por sus bordes: sirve cuando la hoja está sobre algo claro (mesa blanca, asiento).
 function detectDocQuad(src, sw, sh) {
+  const q = _detectDocQuadBright(src, sw, sh);
+  if (q) return q;
+  try { return _detectDocQuadEdges(sw, sh); } catch (e) { return null; }
+}
+function _detectDocQuadBright(src, sw, sh) {
   if (!sw || !sh) return null;
   const k = 180 / Math.max(sw, sh);
   const w = Math.max(16, Math.round(sw * k)), h = Math.max(16, Math.round(sh * k)), n = w * h;
@@ -29184,6 +29191,94 @@ function detectDocQuad(src, sw, sh) {
     if ((b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]) <= 0) return null;
   }
   return Q.map(p => ({ x: Math.min(sw, Math.max(0, (p[0] + .5) / k)), y: Math.min(sh, Math.max(0, (p[1] + .5) / k)) }));
+}
+// Hoja sobre fondo claro: se marcan los bordes (cambios de tono) y se "inunda"
+// el fondo desde las orillas de la foto sin cruzar bordes. Lo que queda encerrado
+// y sin inundar es la hoja. Usa la imagen chica que dejó _detectDocQuadBright.
+function _detectDocQuadEdges(sw, sh) {
+  const w = _scanDetC.width, h = _scanDetC.height, n = w * h;
+  if (!sw || !sh || w < 16 || h < 16) return null;
+  const k = w / sw;
+  const px = _scanDetX.getImageData(0, 0, w, h).data;
+  // Tono por canal (la hoja y la mesa pueden ser igual de claras pero de distinto color)
+  const R = new Float32Array(n), G = new Float32Array(n), B = new Float32Array(n);
+  for (let i = 0, j = 0; i < n; i++, j += 4) { R[i] = px[j]; G[i] = px[j + 1]; B[i] = px[j + 2]; }
+  const r = _scanBoxBlur(R, w, h, 1), g = _scanBoxBlur(G, w, h, 1), b = _scanBoxBlur(B, w, h, 1);
+  // Fuerza del borde: diferencia entre los vecinos de cada lado (izq/der, arriba/abajo)
+  const mag = new Float32Array(n);
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+    const i = y * w + x, a = i - 1, c = i + 1, u = i - w, d = i + w;
+    const dx = Math.abs(r[a] - r[c]) + Math.abs(g[a] - g[c]) + Math.abs(b[a] - b[c]);
+    const dy = Math.abs(r[u] - r[d]) + Math.abs(g[u] - g[d]) + Math.abs(b[u] - b[d]);
+    mag[i] = Math.max(dx, dy);
+  }
+  // Umbral según la foto: varias veces el "ruido" normal del fondo
+  const sorted = Float32Array.from(mag).sort();
+  const thr = Math.max(8, sorted[(n * 0.5) | 0] * 3);
+  // Bordes engrosados 1 píxel para cerrar huecos pequeños
+  const edge = new Uint8Array(n);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    if (mag[y * w + x] < thr) continue;
+    for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) {
+      const yy = y + oy, xx = x + ox;
+      if (yy >= 0 && xx >= 0 && yy < h && xx < w) edge[yy * w + xx] = 1;
+    }
+  }
+  // Inundar el fondo desde las orillas
+  const seen = new Uint8Array(n), stack = new Int32Array(n);
+  let sp = 0;
+  const push = i => { if (!seen[i] && !edge[i]) { seen[i] = 1; stack[sp++] = i; } };
+  for (let x = 0; x < w; x++) { push(x); push((h - 1) * w + x); }
+  for (let y = 0; y < h; y++) { push(y * w); push(y * w + w - 1); }
+  while (sp) {
+    const c = stack[--sp], x = c % w;
+    if (x > 0) push(c - 1); if (x < w - 1) push(c + 1);
+    if (c >= w) push(c - w); if (c < n - w) push(c + w);
+  }
+  // Zona encerrada más grande (la hoja con su borde)
+  const lab = new Int32Array(n);
+  let id = 0, bestId = 0, bestA = 0;
+  for (let i = 0; i < n; i++) {
+    if (seen[i] || lab[i]) continue;
+    id++; let area = 0; sp = 0; stack[sp++] = i; lab[i] = id;
+    while (sp) {
+      const c = stack[--sp], x = c % w; area++;
+      if (x > 0     && !seen[c - 1] && !lab[c - 1]) { lab[c - 1] = id; stack[sp++] = c - 1; }
+      if (x < w - 1 && !seen[c + 1] && !lab[c + 1]) { lab[c + 1] = id; stack[sp++] = c + 1; }
+      if (c >= w    && !seen[c - w] && !lab[c - w]) { lab[c - w] = id; stack[sp++] = c - w; }
+      if (c < n - w && !seen[c + w] && !lab[c + w]) { lab[c + w] = id; stack[sp++] = c + w; }
+    }
+    if (area > bestA) { bestA = area; bestId = id; }
+  }
+  if (bestA < n * 0.1) return null;
+  let tl, tr, br, bl, sTl = Infinity, sTr = -Infinity, sBr = -Infinity, sBl = -Infinity;
+  for (let i = 0; i < n; i++) {
+    if (lab[i] !== bestId) continue;
+    const x = i % w, y = (i / w) | 0;
+    if (x + y < sTl) { sTl = x + y; tl = [x, y]; }
+    if (x - y > sTr) { sTr = x - y; tr = [x, y]; }
+    if (x + y > sBr) { sBr = x + y; br = [x, y]; }
+    if (y - x > sBl) { sBl = y - x; bl = [x, y]; }
+  }
+  const Q = [tl, tr, br, bl];
+  let qa = 0;
+  for (let i = 0; i < 4; i++) { const a = Q[i], c = Q[(i + 1) % 4]; qa += a[0] * c[1] - c[0] * a[1]; }
+  qa = Math.abs(qa) / 2;
+  // Debe parecer una hoja: tamaño razonable y forma de cuadrilátero
+  if (qa < n * 0.1 || qa > n * 0.96) return null;
+  const fill = bestA / qa;
+  if (fill < 0.85 || fill > 1.15) return null;
+  for (let i = 0; i < 4; i++) {
+    const a = Q[i], c = Q[(i + 1) % 4], d = Q[(i + 2) % 4];
+    if ((c[0] - a[0]) * (d[1] - c[1]) - (c[1] - a[1]) * (d[0] - c[0]) <= 0) return null;
+  }
+  // El borde (engrosado) agranda la zona unos 2 píxeles: se compensa hacia adentro
+  const cx = (Q[0][0] + Q[1][0] + Q[2][0] + Q[3][0]) / 4, cy = (Q[0][1] + Q[1][1] + Q[2][1] + Q[3][1]) / 4;
+  return Q.map(p => {
+    const dx = p[0] - cx, dy = p[1] - cy, L = Math.hypot(dx, dy) || 1;
+    const X = p[0] + .5 - dx / L * 2, Y = p[1] + .5 - dy / L * 2;
+    return { x: Math.min(sw, Math.max(0, X / k)), y: Math.min(sh, Math.max(0, Y / k)) };
+  });
 }
 
 // ═══ Ajustar bordes a mano ═════════════════════════════════════════════════
