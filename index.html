@@ -39399,5 +39399,169 @@ html body #page-settings #restrSection .sett-toggle.on{background:#10b981 !impor
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();
 </script>
+<style id="lfSinRutaEstilo">
+/* ══ Menú inferior del mapa sin ruta activa: buscador, crear viaje, accesos y clima ══ */
+#lfNoRoute { display:none; }
+#lfNoRoute .nr-search { display:flex; gap:10px; margin:10px 0 12px; }
+#lfNoRoute .nr-input { flex:1; display:flex; align-items:center; gap:10px; min-width:0; background:rgba(241,245,249,.9); border:none; border-radius:16px; padding:13px 14px; font:600 15px 'DM Sans',sans-serif; color:#64748b; text-align:left; cursor:pointer; }
+#lfNoRoute .nr-input span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#lfNoRoute .nr-route { flex:0 0 50px; border:none; border-radius:16px; background:#dbeafe; color:#2563eb; font-size:22px; cursor:pointer; }
+#lfNoRoute .nr-trip { border:1.5px solid #bfdbfe; border-radius:18px; background:rgba(239,246,255,.75); padding:12px 12px 12px; margin-bottom:12px; }
+#lfNoRoute .nr-trip-row { display:flex; align-items:center; gap:10px; font-size:15px; color:#1e293b; margin-bottom:8px; }
+#lfNoRoute .nr-trip-row b { font-weight:800; }
+#lfNoRoute .nr-trip-row i { font-style:normal; font-size:20px; width:26px; text-align:center; }
+#lfNoRoute .nr-create { width:100%; border:none; border-radius:14px; background:#2563eb; color:#fff; padding:12px; font:800 16px 'DM Sans',sans-serif; margin-top:4px; cursor:pointer; box-shadow:0 6px 16px rgba(37,99,235,.3); }
+#lfNoRoute .nr-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:10px 4px; margin-bottom:12px; }
+#lfNoRoute .nr-q { background:none; border:none; display:flex; flex-direction:column; align-items:center; gap:5px; padding:0; font:700 12px 'DM Sans',sans-serif; color:#1e293b; cursor:pointer; }
+#lfNoRoute .nr-q i { font-style:normal; width:52px; height:52px; border-radius:15px; display:flex; align-items:center; justify-content:center; font-size:24px; box-shadow:0 2px 6px rgba(15,23,42,.15); }
+#lfNoRoute .nr-wx { display:flex; align-items:center; gap:12px; background:rgba(255,255,255,.6); border:1px solid rgba(15,23,42,.08); border-radius:18px; padding:12px; margin-bottom:10px; cursor:pointer; }
+#lfNoRoute .nr-wx-ico { width:54px; height:54px; border-radius:14px; background:#1e293b; display:flex; align-items:center; justify-content:center; font-size:30px; flex-shrink:0; }
+#lfNoRoute .nr-wx-mid { flex:1; min-width:0; }
+#lfNoRoute .nr-wx-city { font-size:17px; font-weight:800; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#lfNoRoute .nr-wx-desc { font-size:13px; color:#475569; font-weight:600; }
+#lfNoRoute .nr-wx-det { font-size:12px; color:#64748b; font-weight:700; margin-top:2px; }
+#lfNoRoute .nr-wx-temp { font-size:32px; font-weight:800; align-self:flex-start; }
+#lfSheet:not(.open) #lfNoRoute .nr-more { display:none; }
+/* Sin ruta: el panel abierto se desliza por dentro para ver todo */
+#hosMapWrap.map-max #lfSheet.open.lf-noroute { overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain; }
+body.dark #lfNoRoute .nr-input { background:rgba(255,255,255,.08); color:#94a3b8; }
+body.dark #lfNoRoute .nr-route { background:rgba(37,99,235,.25); color:#93c5fd; }
+body.dark #lfNoRoute .nr-trip { background:rgba(37,99,235,.12); border-color:rgba(96,165,250,.35); }
+body.dark #lfNoRoute .nr-trip-row, body.dark #lfNoRoute .nr-q { color:#e2e8f0; }
+body.dark #lfNoRoute .nr-wx { background:#242d40; border-color:rgba(255,255,255,.08); }
+body.dark #lfNoRoute .nr-wx-desc, body.dark #lfNoRoute .nr-wx-det { color:#94a3b8; }
+</style>
+<script>
+/* Menú inferior del mapa sin ruta activa (como la captura del dueño) */
+(function(){
+  const $ = id => document.getElementById(id);
+  // Walmart cercanos (para el acceso del menú)
+  try {
+    if (typeof POI_ICONS !== 'undefined' && !POI_ICONS.walmart) POI_ICONS.walmart = { emoji:'🛒', color:'#2563eb', label:'Walmart' };
+    if (typeof OVERPASS_QUERIES !== 'undefined' && !OVERPASS_QUERIES.walmart) OVERPASS_QUERIES.walmart = (lat, lon, r) => `
+    [out:json][timeout:25];
+    (
+      nwr["brand:wikidata"="Q483551"](around:${r},${lat},${lon});
+      nwr["shop"]["brand"="Walmart"](around:${r},${lat},${lon});
+    );
+    out center qt;`;
+  } catch(e){}
+
+  function closeMap(){ try { _hosCloseMap(); } catch(e){} }
+  // Ir a Planear ruta y poner el cursor en el destino
+  function goPlan(){
+    closeMap();
+    setTimeout(() => {
+      try { hideHosDashboard(); } catch(e){ try { backToMainFromDash(); } catch(x){} }
+      try { switchTab('plan'); } catch(e){}
+      setTimeout(() => { const d = $('destInput'); if (d) { d.scrollIntoView({ block:'center' }); d.focus(); } }, 350);
+    }, 340);
+  }
+  // Las listas y el mapa de servicios se abren debajo del tablero: cerrarlo primero (igual que el botón de Ajustes)
+  const leave = fn => () => { closeMap(); setTimeout(() => { try { hideHosDashboard(); } catch(e){} try { fn(); } catch(e){} }, 340); };
+  // Combustible, taller, Walmart y lavado: puntos en este mismo mapa (el mapa grande viejo ya no existe)
+  let svcLayer = null;
+  async function svcOnMap(type, miles){
+    const cfg = POI_ICONS[type] || { emoji:'📍', color:'#10b981', label:type };
+    const m = (typeof hosMinimapInst !== 'undefined') ? hosMinimapInst : null; if (!m) return;
+    let lat, lon;
+    const lf = window.lastFixFm;
+    if (lf && lf.lat != null) { lat = lf.lat; lon = lf.lon; }
+    else { try { const ll = hosMinimapTruck.getLatLng(); lat = ll.lat; lon = ll.lng; } catch(e){} }
+    if (lat == null) { showToast('warning','📍','Ubicación necesaria','Activa la ubicación e intenta de nuevo', 4000); return; }
+    const sh = $('lfSheet'); if (sh) sh.classList.remove('open');
+    showToast('info', cfg.emoji, 'Buscando…', cfg.label + ' a ' + miles + ' mi', 4000);
+    try {
+      const data = await overpassFetch(OVERPASS_QUERIES[type](lat, lon, miles * 1609.34), 40000);
+      if (svcLayer) { try { m.removeLayer(svcLayer); } catch(e){} }
+      svcLayer = L.layerGroup().addTo(m);
+      const seen = new Set(), pts = [[lat, lon]];
+      (data.elements || []).forEach(el => {
+        const a = el.lat ?? el.center?.lat, o = el.lon ?? el.center?.lon; if (a == null || o == null) return;
+        const name = el.tags?.name || el.tags?.brand || cfg.label;
+        const k = a.toFixed(3) + '_' + o.toFixed(3) + '_' + name; if (seen.has(k)) return; seen.add(k);
+        const dist = haversine(lat, lon, a, o).toFixed(1);
+        const city = [el.tags?.['addr:city'], el.tags?.['addr:state']].filter(Boolean).join(', ');
+        const esc = t => String(t).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+        const icon = L.divIcon({ className:'', iconSize:[32,32], iconAnchor:[16,16], popupAnchor:[0,-16],
+          html:'<div style="background:' + cfg.color + ';border:2.5px solid #fff;border-radius:50%;width:32px;height:32px;display:flex;align-items:center;justify-content:center;font-size:15px;box-shadow:0 2px 10px rgba(0,0,0,.45)">' + cfg.emoji + '</div>' });
+        L.marker([a, o], { icon }).bindPopup('<div style="font-family:\'DM Sans\',sans-serif;min-width:160px"><b style="font-size:15px">' + esc(name) + '</b>' +
+          '<div style="color:#64748b;font-size:12px;margin:2px 0 6px">' + esc(cfg.label) + (city ? ' · ' + esc(city) : '') + '</div>' +
+          '<div style="font-weight:800;margin-bottom:6px">📏 ' + dist + ' mi</div>' +
+          '<a href="https://www.google.com/maps/dir/?api=1&destination=' + a + ',' + o + '&travelmode=driving" target="_blank" style="color:#2563eb;font-weight:800">➤ Cómo llegar</a></div>').addTo(svcLayer);
+        pts.push([a, o]);
+      });
+      const n = pts.length - 1;
+      if (n) { try { m.fitBounds(pts, { padding:[60, 60], maxZoom:13 }); } catch(e){} }
+      showToast(n ? 'success' : 'warning', cfg.emoji, n ? n + ' ' + cfg.label : 'No se encontraron', n ? 'Toca un punto para ver detalles' : 'No hay ' + cfg.label.toLowerCase() + ' a ' + miles + ' mi', 5000);
+    } catch(e) {
+      showToast('danger','⚠️','Error de conexión','No se pudo cargar. Verifica tu internet.', 5000);
+    }
+  }
+  const ACTIONS = {
+    truck:   leave(() => searchNearbyPOI('truck')),
+    scale:   leave(() => searchNearbyPOI('weighstation')),
+    parking: leave(() => searchNearbyPOI('parking')),
+    fuel:    () => svcOnMap('diesel', 25),
+    repair:  () => svcOnMap('mechanics', 50),
+    walmart: () => svcOnMap('walmart', 50),
+    wash:    () => svcOnMap('truckwash', 50),
+    more:    leave(() => switchTab('community')),
+    wx:      () => openWeatherPanel()
+  };
+  const Q = [
+    ['truck','🍴','Truck Stops','#e2603f'], ['scale','⚖️','Básculas','#3a8a78'], ['parking','🅿️','Parqueo','#2563eb'], ['fuel','⛽','Combustible','#f0902f'],
+    ['repair','🛠️','Taller','#334155'], ['walmart','🛒','Walmart','#2563eb'], ['wash','🚿','Lavado','#3a8a78'], ['more','▦','Más','#e2603f']
+  ];
+  function build(sheet){
+    const box = document.createElement('div'); box.id = 'lfNoRoute';
+    box.innerHTML =
+      '<div class="nr-search"><button type="button" class="nr-input" data-act="plan">🔍 <span>¿A dónde vamos? Destino para camión</span></button>' +
+      '<button type="button" class="nr-route" data-act="plan" aria-label="Planear ruta">↱</button></div>' +
+      '<div class="nr-more">' +
+        '<div class="nr-trip"><div class="nr-trip-row"><i>📍</i><span><b>Busca lugares</b> a lo largo de tu ruta</span></div>' +
+        '<div class="nr-trip-row"><i>🚚</i><span><b>Mira tu llegada</b> y <b>recibe alertas</b></span></div>' +
+        '<button type="button" class="nr-create" data-act="plan">Crear viaje</button></div>' +
+        '<div class="nr-grid">' + Q.map(q => '<button type="button" class="nr-q" data-act="' + q[0] + '"><i style="background:' + q[3] + ';color:#fff">' + q[1] + '</i>' + q[2] + '</button>').join('') + '</div>' +
+        '<div class="nr-wx" data-act="wx"><div class="nr-wx-ico" id="nrWxIco">🌡️</div><div class="nr-wx-mid"><div class="nr-wx-city" id="nrWxCity">--</div>' +
+        '<div class="nr-wx-desc" id="nrWxDesc">Cargando clima…</div><div class="nr-wx-det" id="nrWxDet"></div></div><div class="nr-wx-temp" id="nrWxTemp">--</div></div>' +
+      '</div>';
+    box.addEventListener('click', e => {
+      const b = e.target.closest('[data-act]'); if (!b) return;
+      e.stopPropagation();
+      const a = b.dataset.act;
+      try { a === 'plan' ? goPlan() : ACTIONS[a](); } catch(x){}
+    });
+    const head = sheet.querySelector('.lf-head');
+    if (head) head.after(box); else sheet.appendChild(box);
+    // Con el panel abierto y sin ruta: deslizar por dentro no cierra el panel (solo la barrita o el título)
+    sheet.addEventListener('touchstart', e => {
+      if (sheet.classList.contains('open') && sheet.classList.contains('lf-noroute') && !e.target.closest('.lf-handle, .lf-head')) e.stopPropagation();
+    }, { capture:true, passive:true });
+  }
+  function weather(){
+    const wx = (typeof lastWxData !== 'undefined') ? lastWxData : null;
+    const city = (($('hosCityText') || {}).textContent || '').trim();
+    const set = (id, v) => { const e = $(id); if (e && e.textContent !== v) e.textContent = v; };
+    set('nrWxCity', city || 'Tu ubicación');
+    if (!wx) return;
+    let ico = '🌡️';
+    try { ico = (!wx.isDay && WX_ICONS_NIGHT[wx.code]) ? WX_ICONS_NIGHT[wx.code] : (WX_ICONS[wx.code] || '🌡️'); } catch(e){}
+    set('nrWxIco', ico);
+    set('nrWxDesc', (window._wxDescEs && window._wxDescEs[wx.desc]) || wx.desc || '');
+    set('nrWxDet', '💧 ' + (wx.humidity != null ? wx.humidity : '--') + '%   🌡️ ' + (wx.feelsLike != null ? wx.feelsLike : '--') + '°   💨 ' + (wx.wind != null ? wx.wind : '--') + ' mph');
+    set('nrWxTemp', wx.temp != null ? wx.temp + '°' : '--');
+  }
+  function tick(){
+    const sheet = $('lfSheet'); if (!sheet) return;
+    if (!$('lfNoRoute')) build(sheet);
+    const hasRoute = typeof destination !== 'undefined' && destination && destination.lat;
+    sheet.classList.toggle('lf-noroute', !hasRoute);
+    $('lfNoRoute').style.display = hasRoute ? 'none' : 'block';
+    if (!hasRoute) weather();
+  }
+  setInterval(tick, 1000);
+})();
+</script>
 </body>
 </html>
