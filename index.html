@@ -39498,6 +39498,16 @@ body.dark #lfNoRoute .nr-wx-desc, body.dark #lfNoRoute .nr-wx-det { color:#94a3b
       showToast('danger','⚠️','Error de conexión','No se pudo cargar. Verifica tu internet.', 5000);
     }
   }
+  // Botones de Servicios (Mecánicos, Lavado, Diésel…): abrían el mapa grande que ya no existe.
+  // Ahora abren el mapa del tablero y ponen ahí los lugares.
+  window.showServiceOnMap = function(type, miles){
+    const ready = () => document.getElementById('lfSheet') && typeof hosMinimapInst !== 'undefined' && hosMinimapInst;
+    const scr = $('hosDashScreen');
+    if (!(scr && scr.style.display !== 'none' && ready())) { try { showHosDashboard(); } catch(e){} }
+    let n = 0;
+    const go = () => { if (ready() || ++n > 40) setTimeout(() => svcOnMap(type, miles), 900); else setTimeout(go, 150); };
+    go();
+  };
   const ACTIONS = {
     truck:   leave(() => searchNearbyPOI('truck')),
     scale:   leave(() => searchNearbyPOI('weighstation')),
