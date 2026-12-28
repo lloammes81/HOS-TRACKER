@@ -38704,6 +38704,8 @@ function start(){
 #regFirst select{width:100%;box-sizing:border-box;background:#111827;border:1.5px solid #1f2937;border-radius:12px;color:#f0f4ff;padding:13px 14px;font:16px 'DM Sans',sans-serif;margin:0 0 14px;outline:none;-webkit-appearance:none;appearance:none}
 #regFirst .rf-2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 #regFirst .rf-req{color:#f87171}
+#regFirst .rf-mode{margin-top:18px;padding-top:14px;border-top:1px solid rgba(148,163,184,.2);text-align:center;color:#94a3b8;font:600 14px 'DM Sans',sans-serif}
+#regFirst .rf-mode button{background:none;border:0;color:#60a5fa;font:800 14px 'DM Sans',sans-serif;cursor:pointer;padding:6px}
 #regFirst .rf-del{display:block;width:100%;margin-top:18px;padding:12px;border-radius:12px;background:none;border:1px solid rgba(248,113,113,.5);color:#f87171;font:700 14px 'DM Sans',sans-serif;cursor:pointer}
 #regFirst .rf-delbox{margin-top:14px;padding:14px;border-radius:14px;border:1px solid rgba(248,113,113,.55);background:rgba(127,29,29,.18);font-size:13px;line-height:1.45}
 #regFirst .rf-delbox p{margin:8px 0}
@@ -38760,9 +38762,9 @@ function start(){
       <div id="rfMailBox">
         <label for="rfMail">Correo electrónico</label>
         <input id="rfMail" type="email" autocomplete="email" inputmode="email" placeholder="tucorreo@ejemplo.com">
-        <label for="rfPass">Contraseña (mínimo 6)</label>
+        <label for="rfPass" id="rfPassLbl">Contraseña (mínimo 6)</label>
         <input id="rfPass" type="password" autocomplete="new-password" placeholder="••••••">
-        <div class="rf-hint">Con este correo y contraseña podrás entrar en otro teléfono.</div>
+        <div class="rf-hint" id="rfPassHint">Con este correo y contraseña podrás entrar en otro teléfono.</div>
       </div>
       <div id="rfPhoneBox" style="display:none">
         <label for="rfPhone">Número de teléfono</label>
@@ -38771,6 +38773,7 @@ function start(){
       </div>
       <button type="button" class="rf-btn" id="rfSend">Continuar</button>
       <button type="button" class="rf-link" id="rfForgot" style="display:none">Olvidé mi contraseña</button>
+      <div class="rf-mode" id="rfModeBox"><span id="rfModeQ">¿No tienes cuenta?</span> <button type="button" id="rfModeLink">Crear cuenta</button></div>
     </div>
 
     <!-- Paso 2: correo enviado -->
@@ -39135,10 +39138,21 @@ async function sendMail(){
   const btn = $('rfSend'); setBusy(btn, true, 'Enviando...');
   try {
     let cred;
-    try { cred = await createUserWithEmailAndPassword(auth, mail, pass); }
-    catch(e){
-      if (e.code !== 'auth/email-already-in-use') throw e;
-      cred = await signInWithEmailAndPassword(auth, mail, pass);   // ya tenía cuenta (otro teléfono o reinstalación)
+    if (mode === 'login') {
+      try { cred = await signInWithEmailAndPassword(auth, mail, pass); }
+      catch(e){
+        if (/user-not-found|invalid-credential|invalid-login|wrong-password/.test(e.code || '')) {
+          $('rfForgot').style.display = 'block';
+          return err('El correo o la contraseña no son correctos. Si no tienes cuenta, toca "Crear cuenta" abajo.');
+        }
+        throw e;
+      }
+    } else {
+      try { cred = await createUserWithEmailAndPassword(auth, mail, pass); }
+      catch(e){
+        if (e.code !== 'auth/email-already-in-use') throw e;
+        cred = await signInWithEmailAndPassword(auth, mail, pass);   // ya tenía cuenta (otro teléfono o reinstalación)
+      }
     }
     if (cred.user.emailVerified) return finish(cred.user, mail);
     await sendEmailVerification(cred.user);
@@ -39147,7 +39161,7 @@ async function sendMail(){
   } catch(e){
     err(msgFor(e));
     if (/wrong-password|invalid-credential|invalid-login/.test(e.code || '')) $('rfForgot').style.display = 'block';
-  } finally { setBusy(btn, false, 'Continuar'); }
+  } finally { setBusy(btn, false, mode === 'login' ? 'Entrar' : 'Crear cuenta'); }
 }
 async function checkMail(silent){
   const u = auth && auth.currentUser;
@@ -39213,7 +39227,7 @@ async function sendSms(){
     err(msgFor(e));
     try { captcha && captcha.clear(); } catch(_){}
     captcha = null; $('rfCaptcha').innerHTML = '';
-  } finally { setBusy(btn, false, 'Continuar'); }
+  } finally { setBusy(btn, false, mode === 'login' ? 'Entrar' : 'Crear cuenta'); }
 }
 async function verifySms(){
   const code = $('rfCode').value.replace(/\D/g, '');
@@ -39236,6 +39250,24 @@ function tab(m){
   $('rfForgot').style.display = 'none';
   err('');
 }
+/* Entrar (por defecto) o Crear cuenta: abajo del formulario se cambia de uno a otro. */
+let mode = 'login';
+function setMode(m){
+  mode = m;
+  const login = m === 'login';
+  $('rfTitle').textContent = login ? 'Entra a tu cuenta' : 'Crea tu cuenta';
+  $('rfSub').textContent = login ? 'Entra con tu cuenta de Google, tu correo o tu teléfono.' : 'Regístrate para usar Truck Precision. Valida tu cuenta con tu correo o tu número de teléfono.';
+  $('rfSend').textContent = login ? 'Entrar' : 'Crear cuenta';
+  $('rfPassLbl').textContent = login ? 'Contraseña' : 'Contraseña (mínimo 6)';
+  $('rfPass').autocomplete = login ? 'current-password' : 'new-password';
+  $('rfPassHint').style.display = login ? 'none' : 'block';
+  $('rfModeQ').textContent = login ? '¿No tienes cuenta?' : '¿Ya tienes cuenta?';
+  $('rfModeLink').textContent = login ? 'Crear cuenta' : 'Entrar';
+  $('rfForgot').style.display = 'none';
+  err('');
+}
+$('rfModeLink').onclick = () => setMode(mode === 'login' ? 'signup' : 'login');
+setMode('login');
 $('rfGoogle').onclick = signGoogle;
 /* El botón de Google solo sale si Firebase ya tiene Google activado y, en la app
    nativa, si el APK trae el inicio de sesión nativo. */
@@ -39328,6 +39360,7 @@ $('rfDelYes').onclick = async () => {
     prevDriver = null;
     $('rfName').value = ''; $('rfMail').value = ''; tab('mail');
     try { const c = document.getElementById('rfDriverCard'); if (c) c.remove(); } catch(e){}
+    setMode('signup');
     $('rfTitle').textContent = 'Cuenta eliminada';
     $('rfSub').textContent = 'Tu cuenta y tus datos se borraron. Para volver a usar la app, crea una cuenta nueva.';
     open(); step(1);
@@ -39391,8 +39424,7 @@ function requireAgain(msg){
   if (acc.name) $('rfName').value = acc.name;
   if (acc.method === 'phone') { tab('phone'); $('rfPhone').value = acc.contact || ''; }
   else { tab('mail'); $('rfMail').value = acc.contact || ''; }
-  $('rfTitle').textContent = 'Entra a tu cuenta';
-  $('rfSub').textContent = 'Valida tu cuenta con tu correo o tu número de teléfono.';
+  setMode('login');
   open(); step(1); err(msg);
 }
 async function checkActive(){
@@ -39424,8 +39456,7 @@ window.hosLogout = async function(){
   prevDriver = null;
   $('rfName').value = '';
   if (acc.method === 'phone') { tab('phone'); $('rfPhone').value = ''; } else { tab('mail'); $('rfMail').value = ''; }
-  $('rfTitle').textContent = es ? 'Entra a tu cuenta' : 'Sign in to your account';
-  $('rfSub').textContent = es ? 'Valida tu cuenta con tu correo o tu número de teléfono.' : 'Verify your account with your email or phone number.';
+  setMode('login');
   try { renderCard(); } catch(e){}
   open(); step(1);
 };
