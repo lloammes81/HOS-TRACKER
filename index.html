@@ -38909,6 +38909,11 @@ function newRegCode(){
   return 'HT-' + Array.from(r, n => abc[n % abc.length]).join('');
 }
 let prevDriver = null;   // datos del conductor guardados antes de pedir entrar de nuevo
+/* Copia en el teléfono de la última cuenta que salió (cerrar sesión o sesión perdida):
+   si vuelve a entrar la MISMA cuenta, se recuperan sus datos aunque se haya cerrado la app. */
+const LS_PREV = 'hos_account_prev';
+function keepPrev(acc){ try { if (acc && acc.uid && acc.driver) localStorage.setItem(LS_PREV, JSON.stringify(acc)); } catch(e){} }
+function getPrev(uid){ try { const a = JSON.parse(localStorage.getItem(LS_PREV) || 'null'); return a && a.uid === uid ? a : null; } catch(e){ return null; } }
 /* ── Datos del registro guardados en la cuenta: accounts/{uid} (solo esa cuenta los lee).
    Al volver a entrar (mismo teléfono, otro teléfono o tras reinstalar) se recuperan,
    y no se piden otra vez. */
@@ -38927,7 +38932,7 @@ async function loadCloud(uid){
 async function finish(user, contact){
   const cloud = await loadCloud(user.uid);
   const name = $('rfName').value.trim().slice(0, 60) || (cloud && cloud.name) || '';
-  const old = prevDriver && prevDriver.uid === user.uid ? prevDriver : null;
+  const old = (prevDriver && prevDriver.uid === user.uid ? prevDriver : null) || getPrev(user.uid);
   const acc = { method, contact, name, uid: user.uid, verifiedAt: Date.now(), regCode: (cloud && cloud.regCode) || (old && old.regCode) || newRegCode() };
   const drv = (cloud && cloud.driver) || (old && old.driver);
   if (drv) { acc.driver = drv; if (drv.name) acc.name = drv.name; }
@@ -39356,7 +39361,7 @@ $('rfDelYes').onclick = async () => {
       throw e;
     }
     ['hos_driver_profile', 'hos_profile_photo', 'hos_truck_number', 'hos_device_registered'].forEach(k => { try { localStorage.removeItem(k); } catch(e){} });
-    try { localStorage.removeItem(LS_ACC); } catch(e){}
+    try { localStorage.removeItem(LS_ACC); localStorage.removeItem(LS_PREV); } catch(e){}
     prevDriver = null;
     $('rfName').value = ''; $('rfMail').value = ''; tab('mail');
     try { const c = document.getElementById('rfDriverCard'); if (c) c.remove(); } catch(e){}
@@ -39420,6 +39425,7 @@ renderCard();
 function requireAgain(msg){
   const acc = getAcc() || {};
   prevDriver = acc.uid ? acc : null;
+  keepPrev(acc);
   try { localStorage.removeItem(LS_ACC); } catch(e){}
   if (acc.name) $('rfName').value = acc.name;
   if (acc.method === 'phone') { tab('phone'); $('rfPhone').value = acc.contact || ''; }
@@ -39451,6 +39457,7 @@ window.hosLogout = async function(){
   const es = (typeof lang === 'undefined' || lang !== 'en');
   if (!confirm(es ? '¿Cerrar sesión? Para volver a usar la app tendrás que entrar con tu cuenta.' : 'Log out? You will need to sign in with your account to use the app again.')) return;
   const acc = getAcc() || {};
+  keepPrev(acc);
   try { if (auth) await signOut(auth); } catch(e){}
   try { localStorage.removeItem(LS_ACC); } catch(e){}
   prevDriver = null;
