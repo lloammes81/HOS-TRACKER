@@ -7748,6 +7748,7 @@ if (typeof AbortSignal !== 'undefined' && !AbortSignal.timeout) {
       <div class="scan-flt-chip" data-f="gray" onclick="setScanFilter('gray')">Gris</div>
       <div class="scan-flt-chip" data-f="bw" onclick="setScanFilter('bw')">B/N</div>
       <div class="scan-flt-chip" onclick="reAdjustScanPage()">✂️ Recortar</div>
+      <div class="scan-flt-chip" onclick="rotateScanPage()">↻ Girar</div>
     </div>
 
     <!-- Metadata (resumen) -->
@@ -29391,7 +29392,9 @@ function scanAdjRetake() {
 async function scanAdjDone() {
   const img = _scanAdj.img, quad = _scanAdj.quad, idx = _scanAdj.idx;
   if (!img) return;
-  const warped = warpScanQuad(img, quad);
+  let warped = warpScanQuad(img, quad);
+  // Si la página ya se había girado, se mantiene girada después de recortar
+  if (idx !== null && scanRawPages[idx] && scanRawPages[idx].rot) warped = _scanRotateCanvas(warped, scanRawPages[idx].rot);
   const srcUrl = warped.toDataURL('image/jpeg', 0.92);
   if (idx === null) {
     const filter = 'enhanced';
@@ -29669,6 +29672,37 @@ async function setScanFilter(mode) {
   renderThumbStrip();
   showScanPage(i);
   updateGalleryThumb();
+}
+// ── Girar la página 90° a la derecha (se recuerda al volver a recortar) ────
+function _scanRotateCanvas(src, turns) {
+  turns = ((turns % 4) + 4) % 4;
+  if (!turns) return src;
+  const c = document.createElement('canvas'), odd = turns % 2 === 1;
+  c.width = odd ? src.height : src.width; c.height = odd ? src.width : src.height;
+  const x = c.getContext('2d');
+  x.translate(c.width / 2, c.height / 2); x.rotate(turns * Math.PI / 2);
+  x.drawImage(src, -src.width / 2, -src.height / 2);
+  return c;
+}
+let _scanRotating = false;
+async function rotateScanPage() {
+  const i = scanActiveIdx;
+  if (_scanRotating || !scanPages[i]) return;
+  _scanRotating = true;
+  try {
+    const rot = async (url, q) => {
+      const im = await _scanLoadImg(url);
+      const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight;
+      c.getContext('2d').drawImage(im, 0, 0);
+      return _scanRotateCanvas(c, 1).toDataURL('image/jpeg', q);
+    };
+    if (scanSrcPages[i]) scanSrcPages[i] = await rot(scanSrcPages[i], 0.92);
+    scanPages[i] = await rot(scanPages[i], 0.9);
+    if (scanRawPages[i]) scanRawPages[i].rot = ((scanRawPages[i].rot || 0) + 1) % 4;
+    renderThumbStrip();
+    showScanPage(i);
+    updateGalleryThumb();
+  } finally { _scanRotating = false; }
 }
 function _syncScanFilterChips() {
   const f = scanPageFilter[scanActiveIdx];
