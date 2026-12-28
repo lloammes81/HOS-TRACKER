@@ -38694,7 +38694,7 @@ function start(){
 </div>
 <script type="module">
 import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getDatabase, ref, update, push, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+import { getDatabase, ref, update, push, get, remove, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendEmailVerification,
          sendPasswordResetEmail, RecaptchaVerifier, signInWithPhoneNumber,
          GoogleAuthProvider, signInWithPopup, signInWithCredential, signOut,
@@ -38773,18 +38773,49 @@ function newRegCode(){
   return 'HT-' + Array.from(r, n => abc[n % abc.length]).join('');
 }
 let prevDriver = null;   // datos del conductor guardados antes de pedir entrar de nuevo
-function finish(user, contact){
-  const name = $('rfName').value.trim().slice(0, 60);
+/* ── Datos del registro guardados en la cuenta: accounts/{uid} (solo esa cuenta los lee).
+   Al volver a entrar (mismo teléfono, otro teléfono o tras reinstalar) se recuperan,
+   y no se piden otra vez. */
+function saveCloud(acc){
+  if (!db || !acc || !acc.uid) return;
+  try { update(ref(db, 'accounts/' + acc.uid), { name: acc.name || '', method: acc.method || '', contact: String(acc.contact || '').slice(0, 80),
+    regCode: acc.regCode || '', driver: acc.driver || null, device: localStorage.getItem('hos_device_id') || '', updatedAt: serverTimestamp() }).catch(()=>{}); } catch(e){}
+}
+async function loadCloud(uid){
+  if (!db || !uid) return null;
+  try {
+    const snap = await Promise.race([get(ref(db, 'accounts/' + uid)), new Promise((_, r) => setTimeout(() => r('timeout'), 7000))]);
+    return snap && snap.exists() ? snap.val() : null;
+  } catch(e){ return null; }
+}
+async function finish(user, contact){
+  const cloud = await loadCloud(user.uid);
+  const name = $('rfName').value.trim().slice(0, 60) || (cloud && cloud.name) || '';
   const old = prevDriver && prevDriver.uid === user.uid ? prevDriver : null;
-  const acc = { method, contact, name, uid: user.uid, verifiedAt: Date.now(), regCode: (old && old.regCode) || newRegCode() };
-  if (old && old.driver) acc.driver = old.driver;
+  const acc = { method, contact, name, uid: user.uid, verifiedAt: Date.now(), regCode: (cloud && cloud.regCode) || (old && old.regCode) || newRegCode() };
+  const drv = (cloud && cloud.driver) || (old && old.driver);
+  if (drv) { acc.driver = drv; if (drv.name) acc.name = drv.name; }
   try { localStorage.setItem(LS_ACC, JSON.stringify(acc)); localStorage.removeItem('hos_reg_required'); } catch(e){}
+  // Otro teléfono o reinstalación: se usa la ficha que la cuenta ya tenía en el panel
+  // (así no queda repetida) y se borra la ficha vacía que se acababa de crear.
+  const here = localStorage.getItem('hos_device_id');
+  if (cloud && cloud.device && here && cloud.device !== here && /^dev_[a-z0-9]+$/.test(cloud.device)) {
+    if (db) { try { await Promise.race([update(ref(db, 'users/' + here), { name: null, company: null, state: null, truckType: null, platform: null, model: null,
+      appVersion: null, lastSeen: null, regCode: null, profileId: null, createdAt: null, account: null }), new Promise(r => setTimeout(r, 4000))]); } catch(e){} }
+    try { localStorage.setItem('hos_device_id', cloud.device); localStorage.setItem('hos_device_registered', '1'); } catch(e){}
+  }
   const dev = localStorage.getItem('hos_device_id');
+  saveCloud(acc);
   if (db && dev) {
     try { update(ref(db, 'users/' + dev + '/account'), { method, contact: contact.slice(0, 80), name, uid: user.uid, regCode: acc.regCode, verifiedAt: serverTimestamp() }).catch(()=>{}); } catch(e){}
   }
   try { if (typeof showToast === 'function') showToast('success', '✅', '¡Cuenta validada!', 'Ahora completa tus datos de conductor.', 3500); } catch(e){}
-  if (acc.driver) { close(); renderCard(); } else openDriver(false);
+  if (here && dev !== here) {
+    if (db && acc.driver) { try { await Promise.race([update(ref(db, 'users/' + dev + '/account'), { driver: acc.driver }), new Promise(r => setTimeout(r, 4000))]); } catch(e){} }
+    location.reload(); return;
+  }
+  if (acc.driver && acc.driver.birthDate) { if (db && dev) { try { update(ref(db, 'users/' + dev + '/account'), { driver: acc.driver }).catch(()=>{}); } catch(e){} } close(); renderCard(); }
+  else openDriver(false);
 }
 
 /* ── Datos del conductor: obligatorios, se muestran en la tarjeta del conductor ── */
@@ -38913,6 +38944,7 @@ function saveDriver(){
   if (db && dev) {
     try { update(ref(db, 'users/' + dev + '/account'), { name: d.name, regCode: acc.regCode || '', driver: d }).catch(()=>{}); } catch(e){}
   }
+  saveCloud(acc);
   close(); renderCard();
   try { if (typeof showToast === 'function') showToast('success', '🪪', 'Datos guardados', 'Tu código de registro es ' + (acc.regCode || '') + '.', 4000); } catch(e){}
 }
@@ -39148,6 +39180,7 @@ $('rfDelYes').onclick = async () => {
     const wipe = { account: null, name: null, company: null, state: null, truckType: null, regCode: null, profileId: null };
     if (db && dev) {
       try { await update(ref(db, 'users/' + dev), wipe); } catch(e){}
+      try { await remove(ref(db, 'accounts/' + u.uid)); } catch(e){}
       try { await push(ref(db, 'activity'), { ts: Date.now(), src: 'app', action: 'cuenta', device: dev,
         who: String(acc.name || 'Sin perfil').slice(0, 60), code: String(acc.regCode || '').slice(0, 16), detail: 'Eliminó su cuenta' }); } catch(e){}
     }
@@ -39201,6 +39234,8 @@ renderCard();
     renderCard();
   };
   if (!acc.regCode) { acc.regCode = newRegCode(); save({ regCode: acc.regCode }); }
+  // Cuentas de antes: copiar sus datos a la cuenta para que no se pidan al volver a entrar.
+  try { if (auth) { await auth.authStateReady(); if (auth.currentUser && auth.currentUser.uid === acc.uid) saveCloud(acc); } } catch(e){}
   const d = acc.driver;
   if (d && d.dot && !d.dotConfirmed && navigator.onLine) {
     try {
