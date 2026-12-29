@@ -38704,6 +38704,7 @@ function start(){
 #regFirst select{width:100%;box-sizing:border-box;background:#111827;border:1.5px solid #1f2937;border-radius:12px;color:#f0f4ff;padding:13px 14px;font:16px 'DM Sans',sans-serif;margin:0 0 14px;outline:none;-webkit-appearance:none;appearance:none}
 #regFirst .rf-2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 #regFirst .rf-req{color:#f87171}
+#regFirst .rf-datebtn{display:flex;align-items:center;justify-content:space-between;width:100%;box-sizing:border-box;text-align:left;cursor:pointer;background:#111827;border:1.5px solid #1f2937;border-radius:12px;color:#f0f4ff;padding:13px 14px;font:16px 'DM Sans',sans-serif;margin:0 0 14px;min-height:50px}
 #regFirst .rf-mode{margin-top:18px;padding-top:14px;border-top:1px solid rgba(148,163,184,.2);text-align:center;color:#94a3b8;font:600 14px 'DM Sans',sans-serif}
 #regFirst .rf-mode button{background:none;border:0;color:#60a5fa;font:800 14px 'DM Sans',sans-serif;cursor:pointer;padding:6px}
 #regFirst .rf-del{display:block;width:100%;margin-top:18px;padding:12px;border-radius:12px;background:none;border:1px solid rgba(248,113,113,.5);color:#f87171;font:700 14px 'DM Sans',sans-serif;cursor:pointer}
@@ -38798,7 +38799,8 @@ function start(){
       <label for="rfDName">Nombre completo <span class="rf-req">*</span></label>
       <input id="rfDName" type="text" autocomplete="name" maxlength="60">
       <label for="rfBirth">Fecha de nacimiento <span class="rf-req">*</span></label>
-      <input id="rfBirth" type="date" autocomplete="bday" min="1920-01-01">
+      <input id="rfBirth" type="hidden">
+      <button type="button" id="rfBirthBtn" class="rf-datebtn"><span id="rfBirthTxt">Elige tu fecha</span><span aria-hidden="true">📅</span></button>
       <label for="rfDot">Número DOT de la compañía <span style="color:#64748b;font-weight:600">(opcional)</span></label>
       <div class="rf-row"><input id="rfDot" type="text" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="Ej: 1234567"><button type="button" id="rfDotBtn">Buscar</button></div>
       <div class="rf-dot" id="rfDotInfo"></div>
@@ -39037,6 +39039,7 @@ function openDriver(editing){
   $('rfCompany').value = d.company || cu.company || '';
   $('rfDot').value = d.dot || '';
   $('rfBirth').value = d.birthDate || '';
+  try { window.rfBirthShow && window.rfBirthShow(); } catch(e){}
   $('rfBirth').max = new Date().toISOString().slice(0, 10);
   dotPick = d.dot && d.dotConfirmed ? { dot: d.dot, company: d.company, address: d.companyAddress || '', active: d.dotActive !== false, confirmed: true } : null;
   $('rfDotInfo').style.display = dotPick ? 'block' : 'none';
@@ -39777,6 +39780,119 @@ body.dark #lfNoRoute .nr-wx-desc, body.dark #lfNoRoute .nr-wx-det { color:#94a3b
     if (!hasRoute) weather();
   }
   setInterval(tick, 1000);
+})();
+</script>
+<!-- ══ Selector de fecha tipo ruedas (mes · día · año), como el del iPhone ══ -->
+<style id="wheelDateStyle">
+#wdSheet{position:fixed;inset:0;z-index:2147483600;display:none;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.45)}
+#wdSheet.on{display:flex}
+#wdSheet .wd-box{width:100%;max-width:520px;background:#111827;color:#f8fafc;border-radius:20px 20px 0 0;padding:14px 16px calc(18px + env(safe-area-inset-bottom,0px));box-shadow:0 -10px 40px rgba(0,0,0,.4);font-family:'DM Sans',sans-serif}
+body:not(.dark) #wdSheet .wd-box{background:#fff;color:#0f172a}
+#wdSheet .wd-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+#wdSheet .wd-top b{font-size:16px}
+#wdSheet .wd-top button{background:none;border:0;font:800 16px 'DM Sans',sans-serif;color:#3b82f6;cursor:pointer;padding:8px}
+#wdSheet .wd-top .wd-x{color:#94a3b8;font-weight:600}
+#wdSheet .wd-wheels{position:relative;display:flex;height:200px}
+#wdSheet .wd-band{position:absolute;left:0;right:0;top:80px;height:40px;border-radius:12px;background:rgba(148,163,184,.18);pointer-events:none}
+#wdSheet .wd-col{position:relative;flex:1;height:200px;overflow-y:scroll;scroll-snap-type:y mandatory;scrollbar-width:none;-webkit-overflow-scrolling:touch;
+  -webkit-mask-image:linear-gradient(180deg,transparent 0,#000 30%,#000 70%,transparent 100%);mask-image:linear-gradient(180deg,transparent 0,#000 30%,#000 70%,transparent 100%)}
+#wdSheet .wd-col::-webkit-scrollbar{display:none}
+#wdSheet .wd-col.m{flex:1.6}
+#wdSheet .wd-col div{height:40px;line-height:40px;text-align:center;scroll-snap-align:center;font-size:20px;color:#94a3b8;transition:color .15s,font-size .15s}
+#wdSheet .wd-col div.sel{color:inherit;font-size:23px;font-weight:600}
+#wdSheet .wd-col .pad{scroll-snap-align:none}
+</style>
+<div id="wdSheet" role="dialog" aria-modal="true" aria-label="Fecha de nacimiento">
+  <div class="wd-box">
+    <div class="wd-top"><button type="button" class="wd-x" id="wdCancel">Cancelar</button><b id="wdTitle">Fecha de nacimiento</b><button type="button" id="wdOk">Listo</button></div>
+    <div class="wd-wheels"><div class="wd-band"></div>
+      <div class="wd-col m" id="wdM"></div><div class="wd-col" id="wdD"></div><div class="wd-col" id="wdY"></div>
+    </div>
+  </div>
+</div>
+<script>
+(function(){
+  var H = 40, PAD = 2;
+  var MES = {es:['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'],
+             en:['January','February','March','April','May','June','July','August','September','October','November','December']};
+  function L(){ try { return (typeof lang !== 'undefined' && lang === 'en') ? 'en' : 'es'; } catch(e){ return 'es'; } }
+  function $(id){ return document.getElementById(id); }
+  var sheet = $('wdSheet'), cM = $('wdM'), cD = $('wdD'), cY = $('wdY'), inp = $('rfBirth'), btn = $('rfBirthBtn');
+  if (!sheet || !inp || !btn) return;
+  var now = new Date(), Y0 = 1920, Y1 = now.getFullYear();
+  var cur = { m: 0, d: 1, y: 1990 };
+  function dim(m, y){ return new Date(y, m + 1, 0).getDate(); }
+  function fill(col, items){
+    var h = '';
+    for (var i = 0; i < PAD; i++) h += '<div class="pad"></div>';
+    items.forEach(function(t){ h += '<div>' + t + '</div>'; });
+    for (var j = 0; j < PAD; j++) h += '<div class="pad"></div>';
+    col.innerHTML = h;
+  }
+  function idx(col){ return Math.round(col.scrollTop / H); }
+  function mark(col){
+    var k = idx(col), items = col.querySelectorAll('div:not(.pad)');
+    for (var i = 0; i < items.length; i++) items[i].classList.toggle('sel', i === k);
+  }
+  function go(col, k, smooth){ col.scrollTo({ top: k * H, behavior: smooth ? 'smooth' : 'auto' }); mark(col); }
+  function days(){
+    var n = dim(cur.m, cur.y), arr = [];
+    for (var i = 1; i <= n; i++) arr.push(i);
+    if (cD.querySelectorAll('div:not(.pad)').length !== n) { fill(cD, arr); if (cur.d > n) cur.d = n; go(cD, cur.d - 1); }
+  }
+  function read(){
+    cur.m = Math.min(11, Math.max(0, idx(cM)));
+    cur.y = Math.min(Y1, Math.max(Y0, Y0 + idx(cY)));
+    days();
+    cur.d = Math.min(dim(cur.m, cur.y), Math.max(1, idx(cD) + 1));
+  }
+  [cM, cD, cY].forEach(function(col){
+    var t = null;
+    col.addEventListener('scroll', function(){ mark(col); clearTimeout(t); t = setTimeout(read, 120); }, { passive: true });
+    col.addEventListener('click', function(e){
+      var el = e.target; if (!el || el.classList.contains('pad') || el.parentNode !== col) return;
+      var items = Array.prototype.slice.call(col.querySelectorAll('div:not(.pad)'));
+      var k = items.indexOf(el); if (k >= 0) go(col, k, true);
+    });
+  });
+  function fmt(v){
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v || ''); if (!m) return '';
+    return L() === 'en' ? MES.en[+m[2] - 1] + ' ' + (+m[3]) + ', ' + m[1] : (+m[3]) + ' de ' + MES.es[+m[2] - 1] + ' de ' + m[1];
+  }
+  // El botón toma los mismos colores que los demás cuadros (tema claro u oscuro).
+  function skin(){ try { var r = $('rfDot'); if (!r) return; var c = getComputedStyle(r);
+    btn.style.background = c.backgroundColor; btn.style.color = c.color; btn.style.borderColor = c.borderTopColor; } catch(e){} }
+  window.rfBirthShow = function(){
+    skin();
+    var t = fmt(inp.value), el = $('rfBirthTxt');
+    el.textContent = t || (L() === 'en' ? 'Choose your date' : 'Elige tu fecha');
+    el.style.opacity = t ? '1' : '.55';
+  };
+  function open(){
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(inp.value || '');
+    cur = m ? { y: +m[1], m: +m[2] - 1, d: +m[3] } : { y: 1990, m: 0, d: 1 };
+    var lg = L();
+    $('wdTitle').textContent = lg === 'en' ? 'Date of birth' : 'Fecha de nacimiento';
+    $('wdCancel').textContent = lg === 'en' ? 'Cancel' : 'Cancelar';
+    $('wdOk').textContent = lg === 'en' ? 'Done' : 'Listo';
+    fill(cM, MES[lg]);
+    var ys = []; for (var y = Y0; y <= Y1; y++) ys.push(y); fill(cY, ys);
+    cD.innerHTML = '';
+    sheet.classList.add('on');
+    requestAnimationFrame(function(){ go(cM, cur.m); go(cY, cur.y - Y0); days(); go(cD, cur.d - 1); });
+  }
+  function close(){ sheet.classList.remove('on'); }
+  btn.addEventListener('click', open);
+  $('wdCancel').addEventListener('click', close);
+  sheet.addEventListener('click', function(e){ if (e.target === sheet) close(); });
+  $('wdOk').addEventListener('click', function(){
+    read();
+    var v = cur.y + '-' + String(cur.m + 1).padStart(2, '0') + '-' + String(cur.d).padStart(2, '0');
+    var today = new Date().toISOString().slice(0, 10);
+    if (v > today) v = today;
+    inp.value = v; window.rfBirthShow(); close();
+  });
+  window.rfBirthShow();
 })();
 </script>
 </body>
