@@ -38805,7 +38805,7 @@ function start(){
       <div class="rf-row"><input id="rfDot" type="text" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="Ej: 1234567"><button type="button" id="rfDotBtn">Buscar</button></div>
       <div class="rf-dot" id="rfDotInfo"></div>
       <div id="rfCompanyBox">
-        <label for="rfCompany">Nombre de la compañía <span class="rf-req">*</span></label>
+        <label for="rfCompany">Nombre de la compañía <span style="color:#64748b;font-weight:600">(opcional)</span></label>
         <input id="rfCompany" type="text" maxlength="80" placeholder="Se llena solo con el DOT, o escríbelo">
       </div>
       <label for="rfTruckType">Tipo de camión <span class="rf-req">*</span></label>
@@ -39046,7 +39046,7 @@ function openDriver(editing){
   if (dotPick) $('rfDotInfo').innerHTML = '<b>' + escH(dotPick.company) + '</b>' + escH(dotPick.address) + '<br><span class="ok">✓ Confirmada en el registro del DOT</span>';
   $('rfTruckType').value = d.truckType || dp.truckType || '';
   $('rfTitle').textContent = 'Datos del conductor';
-  $('rfSub').textContent = 'Todos los campos son obligatorios. Se muestran en tu tarjeta de conductor.';
+  $('rfSub').textContent = 'Los campos con * son obligatorios. Se muestran en tu tarjeta de conductor.';
   $('rfCancelDriver').style.display = editing ? 'block' : 'none';
   $('rfDelZone').style.display = editing ? 'block' : 'none';
   $('rfDelBox').style.display = 'none'; $('rfDelOpen').style.display = 'block';
@@ -39068,7 +39068,7 @@ function saveDriver(){
   if (dotPick) { d.dotConfirmed = true; d.dotActive = !!dotPick.active; d.companyAddress = (dotPick.address || '').slice(0, 160); }
   else d.dotConfirmed = false;
   if (d.birthDate && (d.birthDate < '1920-01-01' || d.birthDate > new Date().toISOString().slice(0, 10))) return err('Revisa tu fecha de nacimiento.');
-  const miss = [['name','tu nombre completo'],['birthDate','tu fecha de nacimiento'],['company','la compañía'],['truckType','el tipo de camión']].filter(([k]) => !d[k]);
+  const miss = [['name','tu nombre completo'],['birthDate','tu fecha de nacimiento'],['truckType','el tipo de camión']].filter(([k]) => !d[k]);
   if (miss.length) return err('Falta ' + miss.map(m => m[1]).join(', ') + '.');
   const acc = getAcc(); if (!acc) return;
   if (acc.driver && acc.driver.cdl) d.cdl = acc.driver.cdl;   // la CDL ya no se pide; no borrar la que alguien guardó antes
@@ -39126,11 +39126,11 @@ function renderCard(){
   const FIELDS = ['name','birthDate','company','dot','truckType'];
   const pct = Math.round(FIELDS.filter(k => d[k]).length / FIELDS.length * 100);
   box.innerHTML = '<div class="h"><span class="t">Información del conductor</span><span class="ok">✓ Cuenta validada</span></div>'
-    + (pct < 100 ? '<div class="pct"><div class="pt"><span>Perfil ' + pct + '% completado</span><span>' + (d.dot ? '' : 'Falta: número DOT') + '</span></div><div class="pb"><i style="width:' + pct + '%"></i></div></div>' : '')
+    + (pct < 100 ? '<div class="pct"><div class="pt"><span>Perfil ' + pct + '% completado</span><span>' + ('Falta: ' + [d.company ? '' : 'compañía', d.dot ? '' : 'número DOT'].filter(Boolean).join(' y ')) + '</span></div><div class="pb"><i style="width:' + pct + '%"></i></div></div>' : '')
     + '<div class="code">' + e(acc.regCode || '—') + '<small>Código de registro · dáselo a soporte para verificarte</small></div>'
     + '<dl><dt>Nombre</dt><dd>' + e(d.name) + '</dd>'
     + '<dt>Nacimiento</dt><dd>' + e(fmtBirth(d.birthDate)) + '</dd>'
-    + '<dt>Compañía</dt><dd>' + e(d.company) + (d.dotConfirmed ? ' ✓' : '') + '</dd>'
+    + '<dt>Compañía</dt><dd>' + (d.company ? e(d.company) + (d.dotConfirmed ? ' ✓' : '') : '—') + '</dd>'
     + '<dt>DOT</dt><dd>' + (d.dot ? e(d.dot) + (d.dotConfirmed ? ' · confirmado' : ' · sin confirmar') : '—') + '</dd>'
     + '<dt>Tipo</dt><dd>' + e(truckLabel(d.truckType)) + '</dd>'
     + '<dt>' + (acc.method === 'phone' ? 'Teléfono' : acc.method === 'google' ? 'Google' : 'Correo') + '</dt><dd>' + e(acc.contact) + '</dd></dl>'
