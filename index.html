@@ -7156,7 +7156,7 @@ if (typeof AbortSignal !== 'undefined' && !AbortSignal.timeout) {
               <option value="other" data-es="Otros" data-en="Other">Otros</option>
             </select></div>
           </div>
-          <div class="veh-note" data-es="Lo que dejes vacío usa la medida típica de tu tipo de camión. Se usa para calcular la ruta." data-en="Anything left empty uses the typical size for your truck type. Used to calculate the route.">Lo que dejes vacío usa la medida típica de tu tipo de camión. Se usa para calcular la ruta.</div>
+          <div class="veh-note" data-es="Medidas estándar de tu tipo de camión. Cambian solas si cambias el tipo. Se usan para calcular la ruta." data-en="Standard sizes for your truck type. They change by themselves if you change the type. Used to calculate the route.">Medidas estándar de tu tipo de camión. Cambian solas si cambias el tipo. Se usan para calcular la ruta.</div>
         </div>
       </div>
 
@@ -15778,19 +15778,10 @@ function _hosTruckType() {
 }
 function _hosTruckSpec() {
   const base = HOS_TRUCK_SPECS[_hosTruckType()] || HOS_TRUCK_SPECS['18wheeler'];
-  // Medidas propias del conductor (Ajustes → Medidas de mi camión)
-  const c = _hosTruckCustom();
+  // Pedido del dueño: las medidas, el peso y los ejes son SIEMPRE los estándar del tipo
+  // de camión (no se usan medidas escritas a mano). Solo la carga peligrosa se elige.
   const v = _hosTruckVehicle();
-  const out = { ...base,
-    h:  c.hFt ? Math.round(c.hFt * 0.3048 * 100) / 100 : base.h,
-    kg: c.lb  ? Math.round(c.lb * 0.45359237) : base.kg };
-  // Ajustes → Vehículo (lo que esté vacío usa la medida típica del tipo de camión)
-  if (v.hM) out.h = v.hM;
-  if (v.wFt) out.w = Math.round(v.wFt * 0.3048 * 100) / 100;
-  if (v.lenFt) out.len = Math.round(v.lenFt * 0.3048 * 100) / 100;
-  if (v.lb) out.kg = Math.round(v.lb * 0.45359237);
-  if (v.axles) out.axles = v.axles;
-  if (v.axleLb) out.axleKg = Math.round(v.axleLb * 0.45359237);
+  const out = { ...base };
   if (v.hazmat && v.hazmat !== 'none') out.hazmat = v.hazmat;
   return out;
 }
@@ -39600,34 +39591,35 @@ html body #page-settings #restrSection .sett-toggle.on{background:#10b981 !impor
       el.textContent = en ? el.dataset.en : el.dataset.es;
     });
   }
-  // Medida típica del tipo de camión como guía
+  // Medidas estándar del tipo de camión: se muestran, no se cambian (pedido del dueño)
   function placeholders(){
     try {
       const sp = HOS_TRUCK_SPECS[_hosTruckType()] || HOS_TRUCK_SPECS['18wheeler'];
       const ft = sp.h / 0.3048, f = Math.floor(ft), i = Math.round((ft - f) * 12);
-      $('vehHFt').placeholder = i === 12 ? f + 1 : f; $('vehHIn').placeholder = i === 12 ? 0 : i;
-      $('vehWFt').placeholder = Math.round(sp.w / 0.3048 * 10) / 10;
-      $('vehLenFt').placeholder = Math.round(sp.len / 0.3048);
-      $('vehLb').placeholder = Math.round(sp.kg / 0.45359237 / 100) * 100;
-      $('vehAxles').placeholder = sp.axles || 5;
-      $('vehAxleLb').placeholder = '—';
+      $('vehHFt').value = i === 12 ? f + 1 : f; $('vehHIn').value = i === 12 ? 0 : i;
+      $('vehWFt').value = Math.round(sp.w / 0.3048 * 10) / 10;
+      $('vehLenFt').value = Math.round(sp.len / 0.3048);
+      $('vehLb').value = Math.round(sp.kg / 0.45359237 / 100) * 100;
+      $('vehAxles').value = sp.axles || 5;
+      ['vehHFt','vehHIn','vehWFt','vehLenFt','vehLb','vehAxles'].forEach(id => { $(id).disabled = true; $(id).style.opacity = '1'; });
+      const al = $('vehAxleLb'); if (al) { const row = al.closest('.sett-row'); if (row) row.style.display = 'none'; }
     } catch(e){}
   }
   function load(){
     const v = read('hos_truck_vehicle', {});
-    Object.entries(FIELDS).forEach(([id, k]) => { const el = $(id); if (el) el.value = v[k] != null && v[k] !== 0 ? v[k] : (id === 'vehHazmat' ? 'none' : ''); });
+    // Medidas escritas antes a mano: ya no se usan, se borran (se queda la carga peligrosa).
+    try { localStorage.setItem('hos_truck_vehicle', JSON.stringify({ hazmat: v.hazmat || 'none' })); localStorage.removeItem('hos_truck_custom'); } catch(e){}
+    if ($('vehHazmat')) $('vehHazmat').value = v.hazmat || 'none';
     const a = read('hos_route_avoid', {});
     document.querySelectorAll('#restrSection [data-avoid]').forEach(r => r.querySelector('.sett-toggle').classList.toggle('on', !!a[r.dataset.avoid]));
   }
   function save(){
-    const v = {};
-    Object.entries(FIELDS).forEach(([id, k]) => { const el = $(id); if (!el) return; v[k] = id === 'vehHazmat' ? el.value : (el.value === '' ? '' : +el.value); });
-    try { localStorage.setItem('hos_truck_vehicle', JSON.stringify(v)); } catch(e){}
+    try { localStorage.setItem('hos_truck_vehicle', JSON.stringify({ hazmat: ($('vehHazmat') || {}).value || 'none' })); } catch(e){}
   }
   function init(){
     if (!$('vehSection')) return;
     load(); placeholders(); texts();
-    Object.keys(FIELDS).forEach(id => { const el = $(id); if (el) el.addEventListener(id === 'vehHazmat' ? 'change' : 'input', save); });
+    if ($('vehHazmat')) $('vehHazmat').addEventListener('change', save);
     document.querySelectorAll('#restrSection [data-avoid]').forEach(r => r.addEventListener('click', () => {
       const a = read('hos_route_avoid', {}), k = r.dataset.avoid;
       a[k] = !a[k];
