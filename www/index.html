@@ -38843,7 +38843,24 @@ const $ = id => document.getElementById(id);
 const LS_ACC = 'hos_account';
 
 // Todo teléfono necesita una cuenta validada para usar la app.
-const getAcc = () => { try { return JSON.parse(localStorage.getItem(LS_ACC) || 'null'); } catch(e){ return null; } };
+// memAcc: copia en memoria por si el teléfono no deja guardar (almacenamiento lleno).
+let memAcc = null;
+const getAcc = () => { try { const v = localStorage.getItem(LS_ACC); if (v) return JSON.parse(v); } catch(e){} return memAcc; };
+function putAcc(acc){
+  memAcc = acc;
+  try { localStorage.setItem(LS_ACC, JSON.stringify(acc)); }
+  catch(e){
+    // Se avisa al panel (Errores) con lo que más ocupa, para saber por qué no se guarda.
+    try {
+      const big = []; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); big.push([k, (localStorage.getItem(k) || '').length]); }
+      big.sort((a, b) => b[1] - a[1]);
+      if (db) push(ref(db, 'errors'), { msg: 'No se pudo guardar la cuenta en el teléfono (' + (e && e.name || 'error') + ')',
+        stack: big.slice(0, 8).map(x => x[0] + '=' + x[1]).join(', ').slice(0, 1500), screen: 'regFirst',
+        model: String(navigator.userAgent || '').slice(0, 120), userId: localStorage.getItem('hos_device_id') || '', ts: Date.now() }).catch(()=>{});
+    } catch(x){}
+  }
+}
+function dropAcc(){ memAcc = null; try { localStorage.removeItem(LS_ACC); } catch(e){} }
 const needsReg = () => !getAcc();
 const needsDriver = () => { const a = getAcc(); return !!a && (!a.driver || !a.driver.birthDate); };
 
@@ -38938,7 +38955,7 @@ async function finish(user, contact){
   const acc = { method, contact, name, uid: user.uid, verifiedAt: Date.now(), regCode: (cloud && cloud.regCode) || (old && old.regCode) || newRegCode() };
   const drv = (cloud && cloud.driver) || (old && old.driver);
   if (drv) { acc.driver = drv; if (drv.name) acc.name = drv.name; }
-  try { localStorage.setItem(LS_ACC, JSON.stringify(acc)); localStorage.removeItem('hos_reg_required'); } catch(e){}
+  putAcc(acc); try { localStorage.removeItem('hos_reg_required'); } catch(e){}
   // Otro teléfono o reinstalación: se usa la ficha que la cuenta ya tenía en el panel
   // (así no queda repetida) y se borra la ficha vacía que se acababa de crear.
   const here = localStorage.getItem('hos_device_id');
@@ -39077,7 +39094,7 @@ function saveDriver(){
   if (acc.driver && acc.driver.state) d.state = acc.driver.state;
   acc.driver = d; acc.name = d.name;
   try {
-    localStorage.setItem(LS_ACC, JSON.stringify(acc));
+    putAcc(acc);
     let dp = {}; try { dp = JSON.parse(localStorage.getItem('hos_driver_profile') || '{}') || {}; } catch(e){}
     Object.assign(dp, { name: d.name, truckType: d.truckType });
     localStorage.setItem('hos_driver_profile', JSON.stringify(dp));
@@ -39364,7 +39381,7 @@ $('rfDelYes').onclick = async () => {
       throw e;
     }
     ['hos_driver_profile', 'hos_profile_photo', 'hos_truck_number', 'hos_device_registered'].forEach(k => { try { localStorage.removeItem(k); } catch(e){} });
-    try { localStorage.removeItem(LS_ACC); localStorage.removeItem(LS_PREV); } catch(e){}
+    dropAcc(); try { localStorage.removeItem(LS_PREV); } catch(e){}
     prevDriver = null;
     $('rfName').value = ''; $('rfMail').value = ''; tab('mail');
     try { const c = document.getElementById('rfDriverCard'); if (c) c.remove(); } catch(e){}
@@ -39393,7 +39410,26 @@ if (typeof window.acceptTerms === 'function') {
   window.acceptTerms = function(){ const r = origAccept.apply(this, arguments); setTimeout(open, 350); return r; };
 }
 // Al abrir: sin cuenta validada (y con los términos ya aceptados) sale la ventana.
-if ((needsReg() || needsDriver()) && localStorage.getItem('hos_tc_accepted')) setTimeout(open, 900);
+// Si el teléfono perdió la cuenta o los datos del conductor pero la sesión sigue abierta,
+// se recuperan de la cuenta en línea (accounts/{uid}) y no se piden otra vez.
+async function restoreFromCloud(){
+  try {
+    if (!auth || !navigator.onLine) return false;
+    await Promise.race([auth.authStateReady(), new Promise(r => setTimeout(r, 5000))]);
+    const u = auth.currentUser; if (!u || u.isAnonymous) return false;
+    const local = getAcc(); if (local && local.uid && local.uid !== u.uid) return false;
+    const cloud = await loadCloud(u.uid);
+    const drv = (cloud && cloud.driver) || (local && local.driver) || ((getPrev(u.uid) || {}).driver);
+    if (!drv || !drv.birthDate) return false;
+    const acc = Object.assign({}, local || {}, { method: (local && local.method) || (cloud && cloud.method) || 'mail', contact: (local && local.contact) || (cloud && cloud.contact) || u.email || '',
+      name: drv.name || (cloud && cloud.name) || '', uid: u.uid, regCode: (cloud && cloud.regCode) || (local && local.regCode) || newRegCode(), driver: drv, verifiedAt: (local && local.verifiedAt) || Date.now() });
+    putAcc(acc); saveCloud(acc);
+    try { localStorage.removeItem('hos_reg_required'); } catch(e){}
+    close(); renderCard();
+    return true;
+  } catch(e){ return false; }
+}
+if ((needsReg() || needsDriver()) && localStorage.getItem('hos_tc_accepted')) restoreFromCloud().then(ok => { if (!ok) setTimeout(open, 300); });
 renderCard();
 
 // Arreglos para cuentas hechas con versiones anteriores del registro:
@@ -39403,7 +39439,7 @@ renderCard();
   const acc = getAcc(); if (!acc || !acc.uid) return;
   const dev = localStorage.getItem('hos_device_id');
   const save = patch => {
-    try { localStorage.setItem(LS_ACC, JSON.stringify(acc)); } catch(e){}
+    putAcc(acc);
     if (db && dev) { try { update(ref(db, 'users/' + dev + '/account'), patch).catch(()=>{}); } catch(e){} }
     renderCard();
   };
@@ -39429,7 +39465,7 @@ function requireAgain(msg){
   const acc = getAcc() || {};
   prevDriver = acc.uid ? acc : null;
   keepPrev(acc);
-  try { localStorage.removeItem(LS_ACC); } catch(e){}
+  dropAcc();
   if (acc.name) $('rfName').value = acc.name;
   if (acc.method === 'phone') { tab('phone'); $('rfPhone').value = acc.contact || ''; }
   else { tab('mail'); $('rfMail').value = acc.contact || ''; }
@@ -39462,7 +39498,7 @@ window.hosLogout = async function(){
   const acc = getAcc() || {};
   keepPrev(acc);
   try { if (auth) await signOut(auth); } catch(e){}
-  try { localStorage.removeItem(LS_ACC); } catch(e){}
+  dropAcc();
   prevDriver = null;
   $('rfName').value = '';
   if (acc.method === 'phone') { tab('phone'); $('rfPhone').value = ''; } else { tab('mail'); $('rfMail').value = ''; }
