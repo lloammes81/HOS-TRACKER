@@ -12876,6 +12876,9 @@ function updateSpeedometer(mph) {
   }
 
   const over = (currentTruckSpeedLimit != null) && (mph > (currentTruckSpeedLimit + 0.5));
+  // En movimiento: lectura actual ≥ 5 mph o el estado de movimiento ya confirmado
+  // (evita que una lectura suelta en 0, p. ej. iPhone sin velocidad, lo esconda).
+  const _speedoMoving = mph >= 5 || (typeof fmVehicleMoving !== 'undefined' && !!fmVehicleMoving);
 
   // Actualizar panel de velocidad del dashboard (mini mapa overlay)
   // NOTA: debe ir ANTES del return por speedoVisible para que siempre se actualice
@@ -12893,13 +12896,13 @@ function updateSpeedometer(mph) {
   const _dashSpdoEl = document.getElementById('dashSpeedoWrap');
   if (_dashSpdoEl) _dashSpdoEl.classList.toggle('over', !!over);
   // Letrero YOUR SPEED: solo se muestra en movimiento (≥ 5 mph)
-  if (_dashSpdoEl) _dashSpdoEl.style.display = mph >= 5 ? '' : 'none';
+  if (_dashSpdoEl) _dashSpdoEl.style.display = _speedoMoving ? '' : 'none';
   updateDashRingGlow(mph, !!over);
 
   // Speedometer widget on main map — show while tracking, update speed
   if (typeof fmIsTracking !== 'undefined' && fmIsTracking) {
     // Solo se muestra cuando el vehículo está en movimiento (≥ 5 mph)
-    if (mph >= 5) { if (!speedoVisible) showSpeedometer(); }
+    if (_speedoMoving) { if (!speedoVisible) showSpeedometer(); }
     else if (speedoVisible) hideSpeedometer();
     const spw = document.getElementById('speedometerWidget');
     if (spw) {
