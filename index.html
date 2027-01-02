@@ -10340,7 +10340,7 @@ window.addEventListener('unhandledrejection', function(ev){ window._hosLogErr(ev
      FUEL STATIONS WIDGET
 ══════════════════════════════════════ -->
 <div id="fuelWidget" onclick="showFuelList()">
-  <div class="fuel-label">⛽ DIESEL MÁS BARATO</div>
+  <div class="fuel-label">⛽ DIÉSEL CERCA</div>
   <div class="fuel-price" id="fuelBestPrice">--</div>
   <div class="fuel-name" id="fuelBestName">Buscando...</div>
   <div class="fuel-dist" id="fuelBestDist"></div>
@@ -13919,6 +13919,60 @@ let lastFuelCheck   = 0;
 let fuelMarkers     = [];
 
 
+// Precio real del diésel: promedio semanal oficial de la EIA (gobierno de EE. UU.)
+// para la región del chofer. No hay fuente gratis con el precio de cada estación,
+// así que no se inventa: se muestra el promedio de la región.
+// EIA_KEY: 'DEMO_KEY' funciona con límite por teléfono; con una clave gratis de
+// https://www.eia.gov/opendata/register.php no hay ese límite.
+const EIA_KEY = 'DEMO_KEY';
+const EIA_AREA_NAMES = { R1X:'Nueva Inglaterra', R1Y:'Atlántico Central', R1Z:'Atlántico Sur', R20:'Medio Oeste',
+  R30:'Costa del Golfo', R40:'Montañas Rocosas', R5XCA:'Costa Oeste', SCA:'California', NUS:'EE. UU.' };
+const EIA_STATE_AREA = {
+  CT:'R1X', ME:'R1X', MA:'R1X', NH:'R1X', RI:'R1X', VT:'R1X',
+  DE:'R1Y', DC:'R1Y', MD:'R1Y', NJ:'R1Y', NY:'R1Y', PA:'R1Y',
+  FL:'R1Z', GA:'R1Z', NC:'R1Z', SC:'R1Z', VA:'R1Z', WV:'R1Z',
+  IL:'R20', IN:'R20', IA:'R20', KS:'R20', KY:'R20', MI:'R20', MN:'R20', MO:'R20', NE:'R20',
+  ND:'R20', SD:'R20', OH:'R20', OK:'R20', TN:'R20', WI:'R20',
+  AL:'R30', AR:'R30', LA:'R30', MS:'R30', NM:'R30', TX:'R30',
+  CO:'R40', ID:'R40', MT:'R40', UT:'R40', WY:'R40',
+  AK:'R5XCA', AZ:'R5XCA', HI:'R5XCA', NV:'R5XCA', OR:'R5XCA', WA:'R5XCA', CA:'SCA'
+};
+async function getDieselAvg(lat, lon) {
+  let st = null; try { st = _coordToStateCode(lat, lon); } catch (e) {}
+  const want = EIA_STATE_AREA[st] || 'NUS';
+  let c = null; try { c = JSON.parse(localStorage.getItem('hos_eia_diesel') || 'null'); } catch (e) {}
+  if (!c || !c.vals || Date.now() - c.ts > 12 * 3600 * 1000) {
+    try {
+      const start = new Date(Date.now() - 21 * 86400000).toISOString().slice(0, 10);
+      const url = 'https://api.eia.gov/v2/petroleum/pri/gnd/data/?api_key=' + EIA_KEY +
+        '&frequency=weekly&data[0]=value&facets[product][]=EPD2D&start=' + start +
+        '&sort[0][column]=period&sort[0][direction]=desc&length=100';
+      const r = await fetch(url);
+      if (!r.ok) throw new Error('EIA ' + r.status);
+      const rows = ((await r.json()).response || {}).data || [];
+      const vals = {}; let period = '';
+      rows.forEach(x => { if (!(x.duoarea in vals) && x.value != null) { vals[x.duoarea] = parseFloat(x.value); if (!period) period = x.period; } });
+      if (!Object.keys(vals).length) throw new Error('EIA sin datos');
+      c = { ts: Date.now(), period, vals };
+      try { localStorage.setItem('hos_eia_diesel', JSON.stringify(c)); } catch (e) {}
+    } catch (e) {
+      console.warn('Precio del diésel (EIA) no disponible:', e);
+      if (!c || !c.vals) return null;   // sin datos nuevos: se usa el último guardado si hay
+    }
+  }
+  const area = c.vals[want] != null ? want : 'NUS';
+  const price = c.vals[area];
+  if (price == null || isNaN(price)) return null;
+  return { price, area, name: EIA_AREA_NAMES[area], period: c.period };
+}
+function _dieselAvgNote(avg) {
+  if (!avg) return 'Precio no disponible ahora';
+  let d = ''; try { d = new Date(avg.period + 'T12:00:00').toLocaleDateString('es-US', { day: 'numeric', month: 'short' }); } catch (e) {}
+  return 'Promedio ' + avg.name + (d ? ' · semana del ' + d : '') + ' (EIA)';
+}
+let dieselAvg = null;
+function escapeHtmlFuel(t) { return String(t).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch])); }
+
 async function fetchCheapFuel(lat, lon) {
   if (!fuelActive) return;
   const now = Date.now();
@@ -13941,35 +13995,34 @@ async function fetchCheapFuel(lat, lon) {
     const data = await r.json();
     const elements = data.elements || [];
 
-    // Generate realistic diesel prices (since real-time API requires key)
-    // Base on current national avg ~$3.60-$4.20 with variation
-    const basePrice = 3.69 + (Math.random() * 0.51);
-    fuelStations = elements.map(el => {
-      const priceDelta = (Math.random() - 0.5) * 0.40;
-      return {
-        id: el.id,
-        lat: el.lat, lon: el.lon,
-        name: el.tags?.name || el.tags?.brand || 'Fuel Station',
-        price: parseFloat((basePrice + priceDelta).toFixed(2)),
-        brand: el.tags?.brand || '',
-      };
-    }).sort((a,b) => a.price - b.price);
+    // Estaciones reales (OpenStreetMap), ordenadas por distancia.
+    // Precio: promedio real de la región (EIA); no hay precio por estación.
+    dieselAvg = await getDieselAvg(lat, lon);
+    const seen = new Set();
+    fuelStations = elements.filter(el => el.lat != null && !seen.has(el.id) && seen.add(el.id)).map(el => ({
+      id: el.id,
+      lat: el.lat, lon: el.lon,
+      name: el.tags?.name || el.tags?.brand || 'Fuel Station',
+      brand: el.tags?.brand || '',
+      dist: parseFloat(haversine(lat, lon, el.lat, el.lon)) || 0,
+    })).sort((a,b) => a.dist - b.dist);
 
     if (!fuelStations.length) return;
 
     const best = fuelStations[0];
-    const dist = haversine(lat, lon, best.lat, best.lon);
-    document.getElementById('fuelBestPrice').textContent = `~$${best.price.toFixed(2)}`;
+    const dist = best.dist.toFixed(1);
+    document.getElementById('fuelBestPrice').textContent = dieselAvg ? `$${dieselAvg.price.toFixed(2)}` : '--';
     document.getElementById('fuelBestName').textContent = best.name;
-    document.getElementById('fuelBestDist').textContent = `📍 ${dist} mi · precio estimado`;
+    document.getElementById('fuelBestDist').textContent = `📍 ${dist} mi · ${_dieselAvgNote(dieselAvg)}`;
     document.getElementById('fuelWidget').classList.add('visible');
 
-    // Add markers on map for top 5
+    // Marcadores de las 8 estaciones más cercanas
     fuelMarkers.forEach(m => { try { fmMapInst?.removeLayer(m); } catch {} });
     fuelMarkers = [];
     if (fmMapInst) {
       fuelStations.slice(0,8).forEach((st, i) => {
         const isBest = i === 0;
+        const dist2 = st.dist.toFixed(1);
         const icon = L.divIcon({
           className: '',
           html: `<div style="
@@ -13981,18 +14034,18 @@ async function fetchCheapFuel(lat, lon) {
             ${isBest?'transform:scale(1.15);':''}
           ">
             <span style="font-size:12px">⛽</span>
-            <span style="font-family:'Bebas Neue',sans-serif;font-size:15px;color:#fff;letter-spacing:.5px">$${st.price.toFixed(2)}</span>
+            <span style="font-family:'Bebas Neue',sans-serif;font-size:15px;color:#fff;letter-spacing:.5px">${dist2} mi</span>
           </div>`,
           iconAnchor: [30, 15], popupAnchor: [0, -18]
         });
-        const dist2 = haversine(lat, lon, st.lat, st.lon);
         const m = L.marker([st.lat, st.lon], { icon }).addTo(fmMapInst)
           .bindPopup(`<div style="font-family:'DM Sans',sans-serif;min-width:150px">
             <div style="font-size:18px;margin-bottom:4px">⛽</div>
-            <div style="font-weight:800;font-size:14px">${st.name}</div>
-            <div style="font-family:'Bebas Neue',sans-serif;font-size:28px;color:#10b981;margin:4px 0">${'$'+st.price.toFixed(2)}</div>
-            <div style="font-size:11px;color:#6b7280">📍 ${dist2} mi · Diesel</div>
-            ${isBest?'<div style="background:#d1fae5;color:#065f46;border-radius:6px;padding:3px 8px;font-size:11px;font-weight:700;margin-top:4px">✓ MEJOR PRECIO</div>':''}
+            <div style="font-weight:800;font-size:14px">${escapeHtmlFuel(st.name)}</div>
+            <div style="font-size:11px;color:#6b7280;margin:4px 0">📍 ${dist2} mi · Diesel</div>
+            ${dieselAvg ? `<div style="font-family:'Bebas Neue',sans-serif;font-size:24px;color:#10b981">$${dieselAvg.price.toFixed(2)}</div>` : ''}
+            <div style="font-size:11px;color:#6b7280">${_dieselAvgNote(dieselAvg)}. El precio de cada estación puede variar.</div>
+            ${isBest?'<div style="background:#d1fae5;color:#065f46;border-radius:6px;padding:3px 8px;font-size:11px;font-weight:700;margin-top:4px">✓ MÁS CERCANA</div>':''}
           </div>`, { maxWidth: 220 });
         fuelMarkers.push(m);
       });
@@ -14003,10 +14056,9 @@ async function fetchCheapFuel(lat, lon) {
 
 function showFuelList() {
   if (!fuelStations.length) return;
-  const top3 = fuelStations.slice(0,3).map((st,i) =>
-    `${i===0?'🥇':i===1?'🥈':'🥉'} $${st.price.toFixed(2)} · ${st.name}`
-  ).join('\n');
-  showToast('info','⛽','Diesel Más Barato Cercano', top3.replace(/\n/g,' · '), 10000);
+  const top3 = fuelStations.slice(0,3).map(st => `${st.name} (${st.dist.toFixed(1)} mi)`).join(' · ');
+  const avg = dieselAvg ? `$${dieselAvg.price.toFixed(2)} — ${_dieselAvgNote(dieselAvg)}. ` : '';
+  showToast('info','⛽','Diésel cerca', avg + top3, 10000);
 }
 
 /* ════════════════════════════════════════════════════════════
@@ -37778,7 +37830,7 @@ body:not(.dark) #page-settings div[style*="color:var(--accent)"] { color:#047857
     'Notificaciones bloqueadas':'Notifications blocked',
     'Activa las notificaciones en la configuración del teléfono para recibir alarmas':'Turn on notifications in your phone settings to get alarms',
     'Alarmas canceladas':'Alarms canceled','No recibirás notificaciones de descanso':'You will not get rest notifications',
-    'Diesel Más Barato Cercano':'Cheapest Diesel Nearby','Sin ruta disponible':'No route available',
+    'Diesel Más Barato Cercano':'Cheapest Diesel Nearby','Diésel cerca':'Diesel nearby','⛽ DIÉSEL CERCA':'⛽ DIESEL NEARBY','Sin ruta disponible':'No route available',
     'Verifica tu conexión a internet y toca Reintentar.':'Check your internet connection and tap Retry.',
     '☕ PAUSA EN 1 HORA':'☕ BREAK IN 1 HOUR',
     'Llevas 7 horas manejando. En 1 hora necesitarás pausa obligatoria de 30 min (FMCSA).':'You have been driving 7 hours. In 1 hour you will need the mandatory 30-min break (FMCSA).',
