@@ -21,6 +21,12 @@ self.addEventListener('activate', (event) => {
           .filter((n) => n !== CACHE_NAME && n !== TILE_CACHE)
           .map((n) => caches.delete(n))
       ))
+      .then(() => caches.open(CACHE_NAME))
+      .then((c) => c.keys().then((keys) => Promise.all(
+        keys.filter((k) => { try { return !_isAppAsset(new URL(k.url)); } catch (e) { return true; } })
+          .map((k) => c.delete(k))
+      )))
+      .catch(() => {})
       .then(() => self.clients.claim())
       .then(() => self.clients.matchAll({ includeUncontrolled: true, type: 'window' }))
       .then((clients) => clients.forEach((c) => c.postMessage({ type: 'SW_UPDATED' })))
@@ -96,14 +102,35 @@ self.addEventListener('push', (event) => {
   event.waitUntil(_showHosNotification(data.title, data.body, data.tag, data.icon));
 });
 
+// Archivos de la app que sí se guardan para usarla sin señal: los de este sitio
+// y las librerías/fuentes que carga. Las respuestas de servicios (clima,
+// búsquedas, rutas, Firebase...) NO se guardan: antes se guardaba todo y el
+// espacio del teléfono crecía sin límite.
+const ASSET_HOSTS = ['unpkg.com', 'cdnjs.cloudflare.com', 'cdn.jsdelivr.net', 'fonts.googleapis.com', 'fonts.gstatic.com'];
+function _isAppAsset(url) {
+  if (url.origin === self.location.origin) return true;
+  if (ASSET_HOSTS.includes(url.hostname)) return true;
+  return url.hostname === 'www.gstatic.com' && url.pathname.startsWith('/firebasejs/');
+}
+// Tiles de mapa (TomTom, OpenStreetMap, ArcGIS, Carto, OpenFreeMap).
+const TILE_HOSTS = ['tile.openstreetmap.org', 'server.arcgisonline.com', 'basemaps.cartocdn.com', 'tiles.openfreemap.org'];
+function _isTile(url) {
+  if (url.hostname === 'api.tomtom.com') return url.pathname.startsWith('/map/') && url.pathname.includes('/tile');
+  return TILE_HOSTS.some((h) => url.hostname === h || url.hostname.endsWith('.' + h));
+}
+// Con señal débil la red puede tardar muchísimo: si ya hay copia guardada,
+// se espera la red como máximo este tiempo y luego se usa la copia.
+const NET_WAIT_MS = 4000;
+
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
+  let url; try { url = new URL(req.url); } catch (e) { return; }
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') return;
 
-  // ── Tiles del mapa (TomTom) → CACHE-FIRST ─────────────────────────
-  // Único recurso que sigue siendo cache-first: son pesados, no cambian,
-  // y son críticos para usar el mapa sin señal en carretera.
-  if (req.url.includes('api.tomtom.com/map/') && req.url.includes('/tile')) {
+  // ── Tiles del mapa → CACHE-FIRST (caché propio con tope) ──────────
+  // Son pesados, no cambian, y son críticos para usar el mapa sin señal.
+  if (_isTile(url)) {
     event.respondWith(
       caches.open(TILE_CACHE).then((cache) =>
         cache.match(req).then((cached) => {
@@ -120,32 +147,41 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // ── Todo lo demás → NETWORK-FIRST ─────────────────────────────────
-  // Con señal: siempre descarga la versión más nueva y actualiza el caché.
-  // Sin señal: usa lo que haya en caché como respaldo offline.
-  event.respondWith(
-    fetch(req)
-      .then((res) => {
-        if (res && res.status === 200) {
-          const copy = res.clone();
-          caches.open(CACHE_NAME).then((c) => c.put(req, copy)).catch(() => {});
-        }
-        return res;
-      })
-      .catch(() =>
-        caches.match(req).then((cached) =>
-          cached ||
-          (req.mode === 'navigate'
-            ? caches.match('./index.html').then(
-                (r) => r || new Response('<h1>Offline - Truck Precision</h1>', {
-                  status: 503,
-                  headers: { 'Content-Type': 'text/html' }
-                })
-              )
-            : undefined)
-        )
-      )
-  );
+  // ── Servicios externos → directo a la red, sin guardar nada ───────
+  if (!_isAppAsset(url)) return;
+
+  // ── Archivos de la app → NETWORK-FIRST con tiempo límite ──────────
+  // Con buena señal: siempre la versión más nueva (y se actualiza el caché).
+  // Con señal débil: si hay copia guardada, a los pocos segundos se usa esa
+  // (la descarga sigue y deja la copia al día para la próxima vez).
+  // Sin señal: copia guardada.
+  event.respondWith((async () => {
+    const network = fetch(req).then((res) => {
+      if (res && res.status === 200) {
+        const copy = res.clone();
+        event.waitUntil(caches.open(CACHE_NAME).then((c) => c.put(req, copy)).catch(() => {}));
+      }
+      return res;
+    });
+    network.catch(() => {});
+    const cached = await caches.match(req);
+    if (cached) {
+      const timeout = new Promise((r) => setTimeout(() => r(null), NET_WAIT_MS));
+      const res = await Promise.race([network.catch(() => null), timeout]);
+      return res || cached;
+    }
+    try {
+      return await network;
+    } catch (e) {
+      if (req.mode === 'navigate') {
+        const shell = await caches.match('./index.html') || await caches.match('./');
+        return shell || new Response('<h1>Offline - Truck Precision</h1>', {
+          status: 503, headers: { 'Content-Type': 'text/html' }
+        });
+      }
+      throw e;
+    }
+  })());
 });
 
 let _tileTrimCounter = 0;

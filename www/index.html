@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <!-- CSP: limita los orígenes de scripts/estilos para contener cualquier XSS.
      'unsafe-inline' es necesario por los handlers onclick inline existentes. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://apis.google.com https://unpkg.com https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://unpkg.com https://cdn.jsdelivr.net; font-src 'self' data: https://fonts.gstatic.com https://cdn.jsdelivr.net https://unpkg.com; img-src 'self' data: blob: https:; connect-src 'self' https: wss: blob: data:; worker-src 'self' blob:; frame-src 'self' blob: data: about: https://truck-precision.firebaseapp.com https://accounts.google.com; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://apis.google.com https://*.firebaseio.com https://unpkg.com https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://unpkg.com https://cdn.jsdelivr.net; font-src 'self' data: https://fonts.gstatic.com https://cdn.jsdelivr.net https://unpkg.com; img-src 'self' data: blob: https:; connect-src 'self' https: wss: blob: data:; worker-src 'self' blob:; frame-src 'self' blob: data: about: https://truck-precision.firebaseapp.com https://accounts.google.com; media-src 'self' blob: data:; object-src 'none'; base-uri 'self'">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
 <meta http-equiv="Pragma" content="no-cache" />
 <meta http-equiv="Expires" content="0" />
@@ -4924,6 +4924,17 @@ body.dark #fullMap .leaflet-tile-pane {
     border-radius: 0 0 20px 20px;
     margin: -16px -16px 16px;
     position: relative; overflow: hidden;
+  }
+  /* El encabezado llega justo al borde de la pantalla (antes se salía 4 px y
+     la página se podía arrastrar de lado). Igual al relleno de .container. */
+  .container > .tools-page-header, .container > .comm-page-header {
+    margin-left: calc(-12px - var(--sal)); margin-right: calc(-12px - var(--sar));
+  }
+  @media (max-width: 375px) {
+    .container > .tools-page-header, .container > .comm-page-header { margin-left: -10px; margin-right: -10px; }
+  }
+  @media (min-width: 428px) {
+    .container > .tools-page-header, .container > .comm-page-header { margin-left: -14px; margin-right: -14px; }
   }
   .comm-page-header::before {
     content: '';
@@ -10670,12 +10681,12 @@ let themeMode = localStorage.getItem('hos_theme') || 'auto';
 let isDark = themeMode === 'dark' || (themeMode === 'auto' && _hosIsNightNow());
 let use30min = localStorage.getItem('hos_30min') !== 'false';
 let selectedCountry = localStorage.getItem('hos_country') || '';
-let savedDrives = JSON.parse(localStorage.getItem('hos_drives') || '[]');
+let savedDrives = (() => { try { return JSON.parse(localStorage.getItem('hos_drives') || '[]'); } catch (e) { return []; } })();
 let truckIconMode = localStorage.getItem('hos_truck_icon') || 'emoji:🚛';
 let truckUploadData = localStorage.getItem('hos_truck_upload') || '';
 localStorage.removeItem('hos_speedometer_pos');
 let speedometerPos   = null;
-let driveHoursPos    = JSON.parse(localStorage.getItem('hos_drivehours_pos')   || 'null');
+let driveHoursPos    = (() => { try { return JSON.parse(localStorage.getItem('hos_drivehours_pos') || 'null'); } catch (e) { return null; } })();
 let defaultSpeed = parseInt(localStorage.getItem('hos_speed') || '60', 10);
 let currentTab = 'plan';
 
@@ -14001,7 +14012,7 @@ function showFuelList() {
 /* ════════════════════════════════════════════════════════════
    🆘  SOS EMERGENCY CONTACT
 ════════════════════════════════════════════════════════════ */
-let sosContact = JSON.parse(localStorage.getItem('hos_sos') || '{}');
+let sosContact = (() => { try { return JSON.parse(localStorage.getItem('hos_sos') || '{}'); } catch (e) { return {}; } })();
 let sosBtnActive = localStorage.getItem('hos_sosbtn') !== 'false';
 let sosLat = null, sosLon = null;
 
@@ -17560,7 +17571,7 @@ const fmPoiActive = { scale: true, truck: true, rest: true, parking: true, check
 let   fmPoiLoaded = { scale: false, truck: false, rest: false, restrict: false, parking: false, checkpoint: false };
 
 // Community reports (stored in localStorage, shared within session)
-let communityReports = JSON.parse(localStorage.getItem('hos_reports') || '[]');
+let communityReports = (() => { try { return JSON.parse(localStorage.getItem('hos_reports') || '[]'); } catch (e) { return []; } })();
 // Remove reports older than 2 minutes
 communityReports = communityReports.filter(r => Date.now() - r.ts < 120000);
 localStorage.setItem('hos_reports', JSON.stringify(communityReports));
@@ -17669,7 +17680,7 @@ setInterval(() => {
 }, 20000);
 
 // Current logged-in user
-let currentUser = JSON.parse(localStorage.getItem('hos_user') || 'null');
+let currentUser = (() => { try { return JSON.parse(localStorage.getItem('hos_user') || 'null'); } catch (e) { return null; } })();
 
 function launchTrackingDirect() {
   if (!origin || !destination) { alert(t ? t('errSel') : 'Select origin and destination'); return; }
@@ -23434,7 +23445,7 @@ const INCIDENT_TYPES = {
 };
 
 // Load saved incident type states
-let activeIncidentTypes = JSON.parse(localStorage.getItem('hos_inc_types') || '{}');
+let activeIncidentTypes = (() => { try { return JSON.parse(localStorage.getItem('hos_inc_types') || '{}'); } catch (e) { return {}; } })();
 
 
 function updateActiveIncidentIcons() {
@@ -24333,7 +24344,7 @@ async function checkRoadRestrictions(lat, lon) {
    👥  COMMUNITY REPORTS (MEJORADO)
 ════════════════════════════════════════════════════════════ */
 let commFilter = 'all';
-let votedReports = JSON.parse(localStorage.getItem('hos_voted') || '[]');
+let votedReports = (() => { try { return JSON.parse(localStorage.getItem('hos_voted') || '[]'); } catch (e) { return []; } })();
 
 /* ── Side Tab Menu Toggle ── */
 function toggleSideTabMenu() {
@@ -25086,7 +25097,7 @@ function selectAltRoute(idx) {
 /* ════════════════════════════════════════════════════════════
    🕐  ROUTE HISTORY
 ════════════════════════════════════════════════════════════ */
-let routeHistory = JSON.parse(localStorage.getItem('hos_route_history') || '[]');
+let routeHistory = (() => { try { return JSON.parse(localStorage.getItem('hos_route_history') || '[]'); } catch (e) { return []; } })();
 
 // El historial guarda solo las rutas de la semana actual (lunes a domingo):
 // cada lunes a las 00:00 se borran las de la semana anterior.
@@ -26382,7 +26393,7 @@ async function searchNearbyPOI(type) {
 // Auto-fetch EIA price on load
 fetchEIAPrice();
 
-let driverProfile = JSON.parse(localStorage.getItem('hos_driver_profile') || '{}');
+let driverProfile = (() => { try { return JSON.parse(localStorage.getItem('hos_driver_profile') || '{}'); } catch (e) { return {}; } })();
 
 function loadDriverProfile() {
   const nameEl   = document.getElementById('driverNameInput');
@@ -34961,7 +34972,7 @@ setInterval(function() {
   #isCards .isc-sign{gap:4px;padding:8px 6px;}
   #isCards #isSign{box-shadow:none;padding:3px;border-radius:7px;}
   #isCards #isSign .in{width:clamp(62px,17vw,76px);padding:4px 0 3px;}
-  #isCards #isSign .t{font-size:clamp(9px,2.6vw,11px);}
+  #isCards #isSign .t{font-size:clamp(8.5px,2.4vw,10.5px);letter-spacing:0;}
   #isCards #isLimit{font-size:clamp(30px,8.5vw,38px);margin-top:1px;}
   #isCards #isTrucks{box-shadow:none;padding:2px;}
   #isCards #isTrucks span{font-size:9px;padding:1px 8px;}
@@ -35694,7 +35705,7 @@ setInterval(function() {
     const set = (id, v) => { const e = $(id); if (e) e.textContent = v; };
     const txt = id => { const e = $(id); return e ? (e.textContent || '').trim() : ''; };
     const fmtH = h => { const t = Math.max(0, Math.round(h * 60)); return Math.floor(t / 60) + 'h ' + String(t % 60).padStart(2, '0') + 'm'; };
-    const fmtT = d => { try { return new Date(d).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false }); } catch (e) { return ''; } };
+    const fmtT = d => { try { return new Date(d).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).toUpperCase(); } catch (e) { return ''; } };
     set('isRDest', '🏁 ' + destination.name.split(',').slice(0, 2).join(',').trim());
     const rp = routeProg();
     let rem = rp ? rp.rem : (typeof window._dashRemainingMi === 'number' && window._dashRemainingMi > 0) ? window._dashRemainingMi
@@ -38601,6 +38612,8 @@ function reportError(msg, stack){
   if (!db || errSent >= 5) return;
   msg = String(msg || '').slice(0, 300);
   if (!msg || msg === 'Script error.' || errSeen.has(msg)) return;
+  // Aviso inofensivo del navegador (no es un error de la app): no ensuciar el panel.
+  if (/^ResizeObserver loop/.test(msg)) return;
   errSeen.add(msg); errSent++;
   safe(push(ref(db, 'errors'), { msg, stack: String(stack || '').slice(0, 1500), screen: screenName(), platform: platform(), model: model(), appVersion: APP_VERSION, userId: DEVICE, ts: Date.now() }));
 }
