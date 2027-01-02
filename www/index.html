@@ -40129,5 +40129,96 @@ body.dark .dc-title-ico{color:#34d399}
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();
 </script>
+<!-- ══ Salida: solo hoy o mañana (año y mes fijos) + la hora ══ -->
+<style id="salidaHoyManana">
+#departureInput{pointer-events:none !important}
+#dpSheet{position:fixed;inset:0;z-index:100000;display:none;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.55)}
+#dpSheet.open{display:flex}
+#dpSheet .dp-box{width:100%;max-width:520px;background:#fff;color:#0f172a;border-radius:22px 22px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom,0px));font-family:'DM Sans',sans-serif;box-shadow:0 -10px 30px rgba(0,0,0,.35)}
+body.dark #dpSheet .dp-box{background:#1b2232;color:#f0f4ff}
+#dpSheet .dp-title{font:800 18px 'DM Sans',sans-serif;margin:0 0 4px}
+#dpSheet .dp-sub{font:600 13px 'DM Sans',sans-serif;color:#64748b;margin:0 0 14px}
+body.dark #dpSheet .dp-sub{color:#94a3b8}
+#dpSheet .dp-days{display:flex;gap:10px;margin-bottom:16px}
+#dpSheet .dp-day{flex:1;border:2px solid #dbe1ea;background:transparent;color:inherit;border-radius:16px;padding:12px 8px;font:800 15px 'DM Sans',sans-serif;cursor:pointer;line-height:1.3}
+body.dark #dpSheet .dp-day{border-color:#334155}
+#dpSheet .dp-day small{display:block;font-weight:600;font-size:12px;opacity:.75}
+#dpSheet .dp-day.on{border-color:#10b981;background:rgba(16,185,129,.14)}
+#dpSheet label{display:block;font:700 13px 'DM Sans',sans-serif;margin:0 0 6px}
+#dpSheet input[type=time]{width:100%;box-sizing:border-box;font:800 22px 'DM Sans',sans-serif;padding:10px 12px;border-radius:14px;border:2px solid #dbe1ea;background:transparent;color:inherit;color-scheme:light}
+body.dark #dpSheet input[type=time]{border-color:#334155;color-scheme:dark}
+#dpSheet .dp-ok{width:100%;margin-top:16px;border:0;border-radius:999px;background:#10b981;color:#fff;font:800 16px 'DM Sans',sans-serif;padding:14px;cursor:pointer}
+#dpSheet .dp-cancel{width:100%;margin-top:8px;border:0;background:transparent;color:inherit;opacity:.7;font:700 14px 'DM Sans',sans-serif;padding:10px;cursor:pointer}
+</style>
+<div id="dpSheet" role="dialog" aria-modal="true" aria-labelledby="dpTitle">
+  <div class="dp-box">
+    <div class="dp-title" id="dpTitle">Día y hora de salida</div>
+    <div class="dp-sub" id="dpSub">Puedes salir hoy o mañana</div>
+    <div class="dp-days">
+      <button type="button" class="dp-day" data-d="0"><span class="dp-dn">Hoy</span><small></small></button>
+      <button type="button" class="dp-day" data-d="1"><span class="dp-dn">Mañana</span><small></small></button>
+    </div>
+    <label for="dpTime" id="dpTimeLbl">Hora</label>
+    <input type="time" id="dpTime">
+    <button type="button" class="dp-ok" id="dpOk">Listo</button>
+    <button type="button" class="dp-cancel" id="dpCancel">Cancelar</button>
+  </div>
+</div>
+<script>
+/* Salida: el chofer solo elige HOY o MAÑANA y la hora. El año y el mes no se
+   pueden cambiar (se usan los del día elegido). El valor se guarda en
+   #departureInput como antes, así el cálculo de la ruta no cambia. */
+(function(){
+  var sheet = document.getElementById('dpSheet');
+  var input = document.getElementById('departureInput');
+  if (!sheet || !input) return;
+  var time = document.getElementById('dpTime');
+  var dayBtns = sheet.querySelectorAll('.dp-day');
+  var pick = 0;
+  function es(){ return typeof lang === 'undefined' || lang !== 'en'; }
+  function dayDate(n){ var d = new Date(); d.setHours(0,0,0,0); d.setDate(d.getDate() + n); return d; }
+  function pad(n){ return String(n).padStart(2,'0'); }
+  function setPick(n){ pick = n; dayBtns.forEach(function(b){ b.classList.toggle('on', +b.dataset.d === n); }); }
+  function open(){
+    var E = es();
+    document.getElementById('dpTitle').textContent = E ? 'Día y hora de salida' : 'Departure day and time';
+    document.getElementById('dpSub').textContent = E ? 'Puedes salir hoy o mañana' : 'You can leave today or tomorrow';
+    document.getElementById('dpTimeLbl').textContent = E ? 'Hora' : 'Time';
+    document.getElementById('dpOk').textContent = E ? 'Listo' : 'Done';
+    document.getElementById('dpCancel').textContent = E ? 'Cancelar' : 'Cancel';
+    dayBtns.forEach(function(b){
+      var d = dayDate(+b.dataset.d);
+      b.querySelector('.dp-dn').textContent = +b.dataset.d === 0 ? (E ? 'Hoy' : 'Today') : (E ? 'Mañana' : 'Tomorrow');
+      b.querySelector('small').textContent = d.toLocaleDateString(E ? 'es-US' : 'en-US', { weekday:'short', day:'numeric', month:'short' });
+    });
+    // Lo ya elegido, si es hoy o mañana; si no, hoy a la hora actual.
+    var cur = input.value ? new Date(input.value) : new Date();
+    if (isNaN(cur)) cur = new Date();
+    var c0 = new Date(cur); c0.setHours(0,0,0,0);
+    var diff = Math.round((c0 - dayDate(0)) / 86400000);
+    if (diff !== 0 && diff !== 1) { cur = new Date(); diff = 0; }
+    setPick(diff);
+    time.value = pad(cur.getHours()) + ':' + pad(cur.getMinutes());
+    sheet.classList.add('open');
+  }
+  function close(){ sheet.classList.remove('open'); }
+  dayBtns.forEach(function(b){ b.addEventListener('click', function(){ setPick(+b.dataset.d); }); });
+  document.getElementById('dpCancel').addEventListener('click', close);
+  sheet.addEventListener('click', function(e){ if (e.target === sheet) close(); });
+  document.getElementById('dpOk').addEventListener('click', function(){
+    var d = dayDate(pick);
+    var hm = (time.value || '').split(':');
+    var now = new Date();
+    d.setHours(hm.length === 2 ? +hm[0] : now.getHours(), hm.length === 2 ? +hm[1] : now.getMinutes(), 0, 0);
+    input.value = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+    if (typeof updateDepartureDisplay === 'function') updateDepartureDisplay();
+    try { input.dispatchEvent(new Event('change', { bubbles: true })); } catch(e){}
+    close();
+  });
+  var box = input.parentElement;
+  if (box) box.addEventListener('click', function(e){ e.preventDefault(); open(); });
+  window.openDeparturePicker = open;
+})();
+</script>
 </body>
 </html>
